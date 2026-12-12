@@ -61,13 +61,13 @@ all data comes live from Home Assistant.
 
 ## Fact ownership
 
-| Fact | Owner |
-| --- | --- |
-| Panel code, subpages, shared components | this repository |
-| Released panel version (pinned, never `latest`) | configuration repository |
-| `panel_custom` registration | configuration repository |
-| User-to-subpage table, keyed by account name | configuration repository |
-| User IDs, states, history, registries | Home Assistant at runtime |
+| Fact                                            | Owner                     |
+| ----------------------------------------------- | ------------------------- |
+| Panel code, subpages, shared components         | this repository           |
+| Released panel version (pinned, never `latest`) | configuration repository  |
+| `panel_custom` registration                     | configuration repository  |
+| User-to-subpage table, keyed by account name    | configuration repository  |
+| User IDs, states, history, registries           | Home Assistant at runtime |
 
 ## Delivery
 
@@ -87,5 +87,8 @@ all data comes live from Home Assistant.
 - HA subscriptions: `home-assistant-js-websocket`, bundled into
   `ha-panel.js` because HA does not expose it to custom panels.
 - Lint and format: Biome.
-- Still to decide: bundler, test framework, TypeScript major version. The
-  placeholder skeleton uses Vite and TypeScript 7 until this is decided.
+- Bundler: Vite. Tests: Vitest. Type check: TypeScript 7 (`tsc --noEmit`;
+  Vite strips types when building).
+- CI: GitHub Actions with `jdx/mise-action`. Every push runs `npm run
+  check`; a `v*` tag also publishes a release with `ha-panel.js` and its
+  sha256.

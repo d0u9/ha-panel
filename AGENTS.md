@@ -50,13 +50,13 @@ the user-to-subpage table) belong to the configuration repository.
 Look here before writing a helper, a loop or a type. A second caller of
 something without a row adds the row and its owner in the same change.
 
-| To do | Use | Do not write |
-| --- | --- | --- |
-| Read entity states | `hass.states` | a cached copy of states |
-| History, statistics, registries | `hass.connection` websocket commands | a second websocket, REST calls, a stored token |
-| Subscribe to HA data | `getCollection` from `home-assistant-js-websocket` | reference counting, grace timers or reconnect handling by hand |
-| Call a service | `hass.callService` | a raw websocket `call_service` message |
-| Identify the current user | `hass.user` | user lookups by name |
+| To do                           | Use                                                | Do not write                                                   |
+| ------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
+| Read entity states              | `hass.states`                                      | a cached copy of states                                        |
+| History, statistics, registries | `hass.connection` websocket commands               | a second websocket, REST calls, a stored token                 |
+| Subscribe to HA data            | `getCollection` from `home-assistant-js-websocket` | reference counting, grace timers or reconnect handling by hand |
+| Call a service                  | `hass.callService`                                 | a raw websocket `call_service` message                         |
+| Identify the current user       | `hass.user`                                        | user lookups by name                                           |
 
 ## Changing code
 
@@ -68,21 +68,27 @@ something without a row adds the row and its owner in the same change.
   version shims. The configuration repository changes its table format when
   it moves to the panel version that needs it.
 - A function stays within 60 lines, unless it is one flat table.
-- Checks to run before committing are listed here once the tooling is
-  chosen.
+- Run `npm run check` (Biome lint and format check, Vitest, type check and
+  build) before every commit. `npm run format` applies Biome's fixes. CI runs
+  the same check on every push.
 
 ## Guards
 
-No guard tests exist yet. Each rule below gets its test with the first code
-it applies to; until then it is kept by review.
+Guarded now:
 
-| Rule | Planned guard | Why none yet |
-| --- | --- | --- |
-| Subpage IDs are unique | registry test | no registry yet |
-| Only the registry imports a subpage | import boundary test | no subpages yet |
-| Only collection modules call `subscribeMessage` | source scan test | no collections yet |
-| Function length | length test | no test framework chosen |
-| Ownership table matches the code | table check | no test framework chosen |
+- Function length: Biome rule `noExcessiveLinesPerFunction` with
+  `maxLines: 60` in `biome.json`. Never raise the limit; a flat table gets a
+  per-file override there.
+
+Each rule below gets its test with the first code it applies to; until then
+it is kept by review.
+
+| Rule                                            | Planned guard        | Why none yet             |
+| ----------------------------------------------- | -------------------- | ------------------------ |
+| Subpage IDs are unique                          | registry test        | no registry yet          |
+| Only the registry imports a subpage             | import boundary test | no subpages yet          |
+| Only collection modules call `subscribeMessage` | source scan test     | no collections yet       |
+| Ownership table matches the code                | table check          | only `hass` owners exist |
 
 Rules no test can see, kept by review:
 
@@ -96,5 +102,4 @@ Rules no test can see, kept by review:
 
 A change that cannot keep a rule adds its line here.
 
-- The placeholder skeleton has no lint, format or test checks yet. Add them
-  before the next code change.
+None at present.

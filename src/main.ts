@@ -1,4 +1,4 @@
-import { LitElement, css, html } from "lit";
+import { css, html, LitElement } from "lit";
 
 // Entry element for the Home Assistant panel_custom registration.
 class HaPanelHome extends LitElement {

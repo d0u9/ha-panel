@@ -4,14 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run --passWithNoTests",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "npm run lint && npm run test && npm run build"
   },
   "dependencies": {
     "home-assistant-js-websocket": "^9.10.0",
     "lit": "^3.3.3"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }
