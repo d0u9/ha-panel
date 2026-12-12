@@ -1,0 +1,51 @@
+# No default_config: it enables zeroconf, ssdp, dhcp, bluetooth and usb
+# discovery, which would find real devices on the network.
+frontend:
+config:
+history:
+logbook:
+recorder:
+person:
+
+panel_custom:
+  - name: my-home-panel
+    url_path: my-home
+    sidebar_title: My Home
+    sidebar_icon: mdi:view-dashboard
+    module_url: !env_var HA_PANEL_MODULE_URL
+    # Loaded from the Vite dev server on another machine; skip the trust prompt.
+    trust_external_script: true
+
+# Virtual entities. Change the inputs to move the sensors.
+input_number:
+  example_temperature_store:
+    name: Example temperature store
+    min: -10
+    max: 40
+    step: 0.5
+    initial: 21
+  example_humidity_store:
+    name: Example humidity store
+    min: 0
+    max: 100
+    step: 1
+    initial: 50
+
+input_boolean:
+  example_light:
+    name: Example light
+
+template:
+  - sensor:
+      - name: Example temperature
+        unique_id: example_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: "{{ states('input_number.example_temperature_store') }}"
+      - name: Example humidity
+        unique_id: example_humidity
+        unit_of_measurement: "%"
+        device_class: humidity
+        state_class: measurement
+        state: "{{ states('input_number.example_humidity_store') }}"

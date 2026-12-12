@@ -1,0 +1,17 @@
+# Throwaway Home Assistant for developing the panel. It has only the virtual
+# entities in configuration.yaml and no discovery, so it never finds a real
+# device. Deployed by dev/deploy.sh.
+services:
+  ha:
+    container_name: ha-panel-test
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    restart: unless-stopped
+    environment:
+      HA_PANEL_MODULE_URL: ${HA_PANEL_MODULE_URL:?set by deploy.sh}
+    ports:
+      - "8124:8123"
+    volumes:
+      - config:/config
+      - ./configuration.yaml:/config/configuration.yaml:ro
+volumes:
+  config:

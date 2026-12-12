@@ -1,6 +1,7 @@
 # AGENTS.md
 
-ha-panel is a custom Home Assistant sidebar panel (`panel_custom`). Read the
+ha-panel builds My Home, a custom Home Assistant sidebar panel
+(`panel_custom`). Read the
 [project requirements](docs/project.md) before changing behaviour. They
 describe the target design, not finished functionality, and their
 [fact ownership table](docs/project.md#fact-ownership) says which system owns
@@ -14,7 +15,7 @@ repository.
 The repository holds code only. Deployment facts (users, rooms, entity IDs,
 the user-to-subpage table) belong to the configuration repository.
 
-- `ha-panel.js` is served from `/local/` without login. It never contains
+- `my-home.js` is served from `/local/` without login. It never contains
   deployment data.
 - Use invented data in tests, examples and docs: users `alice`, `bob`;
   entities such as `sensor.example_temperature`; areas such as `area-a`.

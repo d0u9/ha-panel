@@ -71,24 +71,35 @@ all data comes live from Home Assistant.
 
 ## Delivery
 
-- The build produces one file, `ha-panel.js`, defining the element
-  `ha-panel-home`. The build output is not committed.
-- A release publishes `ha-panel.js` with its sha256. The configuration
+- The build produces one file, `my-home.js`, defining the element
+  `my-home-panel`, shown in the sidebar as My Home at `/my-home`. Element names never start with `ha-`: Home Assistant
+  uses that prefix for its own elements (it already defines
+  `ha-panel-home`). The build output is not committed.
+- A release publishes `my-home.js` with its sha256. The configuration
   repository installs a pinned release into `/config/www/`, checks the
   sha256, and registers `module_url` with the version as a query, for
-  example `/local/ha-panel.js?v=0.1.0`, so browsers drop the cached file.
-- For local testing, the built file replaces the deployed one on a
-  development instance; no release is needed.
+  example `/local/my-home.js?v=0.1.0`, so browsers drop the cached file.
 
 ## Tooling
 
 - mise pins tool versions (`mise.toml`); the npm lockfile pins packages.
 - Language and framework: TypeScript and Lit.
 - HA subscriptions: `home-assistant-js-websocket`, bundled into
-  `ha-panel.js` because HA does not expose it to custom panels.
+  `my-home.js` because HA does not expose it to custom panels.
 - Lint and format: Biome.
 - Bundler: Vite. Tests: Vitest. Type check: TypeScript 7 (`tsc --noEmit`;
   Vite strips types when building).
 - CI: GitHub Actions with `jdx/mise-action`. Every push runs `npm run
-  check`; a `v*` tag also publishes a release with `ha-panel.js` and its
+  check`; a `v*` tag also publishes a release with `my-home.js` and its
   sha256.
+
+## Development
+
+- `dev/ha/` is a throwaway Home Assistant for developing the panel: only
+  virtual `example_*` entities, no `default_config`, so no discovery ever
+  finds a real device. It is not the configuration repository's deployment.
+- `dev/deploy.sh <ssh-host>` copies it to `/path/to/ha-panel-test` on that
+  host and starts it on port 8124. The first visit creates the admin account.
+- `npm run dev` starts the Vite dev server. The test HA loads `src/main.ts`
+  from it (`module_url`, set by `deploy.sh` to this machine's address), so a
+  browser refresh shows each change without building or deploying.
