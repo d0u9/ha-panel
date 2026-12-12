@@ -1,0 +1,100 @@
+# AGENTS.md
+
+ha-panel is a custom Home Assistant sidebar panel (`panel_custom`). Read the
+[project requirements](docs/project.md) before changing behaviour. They
+describe the target design, not finished functionality, and their
+[fact ownership table](docs/project.md#fact-ownership) says which system owns
+each fact.
+
+The global rules apply here. This file adds only what is specific to this
+repository.
+
+## Data in the repository — mandatory
+
+The repository holds code only. Deployment facts (users, rooms, entity IDs,
+the user-to-subpage table) belong to the configuration repository.
+
+- `ha-panel.js` is served from `/local/` without login. It never contains
+  deployment data.
+- Use invented data in tests, examples and docs: users `alice`, `bob`;
+  entities such as `sensor.example_temperature`; areas such as `area-a`.
+- Never copy real entity IDs, user names, user IDs or HA URLs from a running
+  instance.
+
+## Panel model — mandatory
+
+- **Subpages go behind one interface.** Each subpage implements the subpage
+  interface in its own file and is listed once in the subpage registry.
+  Navigation, routing and per-user filtering iterate the registry. Only the
+  registry imports a subpage module.
+- **Users are matched by ID.** The panel compares `hass.user.id` with the
+  IDs in `panel.config`. It never matches by user name.
+- **Mutable state lives in the element instance.** Module-level values are
+  constants only, such as the registry.
+- **One subscription per data stream.** Every HA subscription is a
+  collection from `getCollection` (`home-assistant-js-websocket`), defined
+  once in the module that owns that data. Its key starts with `_haPanel/`
+  and includes any parameters, such as
+  `_haPanel/history/sensor.example_temperature`. The collection counts
+  subscribers, opens the stream for the first, closes it 5 seconds after the
+  last leaves, replays the current value to late subscribers and refetches
+  after a reconnect. Only collection modules call `subscribeMessage`.
+- **Subscribe and unsubscribe in pairs.** An element subscribes in
+  `connectedCallback` and calls the returned unsubscribe function in
+  `disconnectedCallback`.
+- **Hiding is not access control.** Per-user filtering only shapes the
+  interface. Never describe it, in code or docs, as a security boundary.
+
+## Ownership
+
+Look here before writing a helper, a loop or a type. A second caller of
+something without a row adds the row and its owner in the same change.
+
+| To do | Use | Do not write |
+| --- | --- | --- |
+| Read entity states | `hass.states` | a cached copy of states |
+| History, statistics, registries | `hass.connection` websocket commands | a second websocket, REST calls, a stored token |
+| Subscribe to HA data | `getCollection` from `home-assistant-js-websocket` | reference counting, grace timers or reconnect handling by hand |
+| Call a service | `hass.callService` | a raw websocket `call_service` message |
+| Identify the current user | `hass.user` | user lookups by name |
+
+## Changing code
+
+- **Look before writing — mandatory.** Check the JavaScript standard library
+  and Lit before this repository. In particular: `Array.prototype` methods,
+  `Object.entries`/`fromEntries`, `structuredClone`, `URL` and
+  `URLSearchParams`, `Intl` for number and date formatting.
+- Formats change in place: the `panel.config` schema has no aliases or
+  version shims. The configuration repository changes its table format when
+  it moves to the panel version that needs it.
+- A function stays within 60 lines, unless it is one flat table.
+- Checks to run before committing are listed here once the tooling is
+  chosen.
+
+## Guards
+
+No guard tests exist yet. Each rule below gets its test with the first code
+it applies to; until then it is kept by review.
+
+| Rule | Planned guard | Why none yet |
+| --- | --- | --- |
+| Subpage IDs are unique | registry test | no registry yet |
+| Only the registry imports a subpage | import boundary test | no subpages yet |
+| Only collection modules call `subscribeMessage` | source scan test | no collections yet |
+| Function length | length test | no test framework chosen |
+| Ownership table matches the code | table check | no test framework chosen |
+
+Rules no test can see, kept by review:
+
+- Hiding is not access control: a statement about wording, not code shape.
+- Subscribe and unsubscribe in pairs: pairing across two callbacks is not
+  visible to a source scan.
+- No deployment data in the repository: invented data is not detectable by
+  pattern.
+
+## Known violations
+
+A change that cannot keep a rule adds its line here.
+
+- The placeholder skeleton has no lint, format or test checks yet. Add them
+  before the next code change.

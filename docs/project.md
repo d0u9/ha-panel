@@ -1,0 +1,91 @@
+# Project requirements
+
+This document records decided requirements. It describes the target design,
+not finished functionality.
+
+## Purpose
+
+A redesigned Home Assistant dashboard, built as a custom sidebar panel
+(`panel_custom`) instead of generated Lovelace YAML. Pages are fully custom;
+all data comes live from Home Assistant.
+
+## Requirements
+
+- **Inside Home Assistant only.** The panel is served and loaded by the HA
+  frontend. A standalone web application is out of scope.
+- **HA login.** Only logged-in HA users see the panel. The panel holds no
+  token; it uses the session HA gives it. The panel code itself is served
+  from `/local/` without login, so it carries no deployment data.
+- **Live data.** States come from `hass.states` and update on push. History,
+  statistics and the area, device and entity registries come from
+  `hass.connection` websocket commands. Services are called with
+  `hass.callService`. Nothing is copied into a static snapshot.
+- **One stream per data source.** However many elements show the same data,
+  the panel holds one HA subscription for it, shared through a
+  reference-counted collection (`getCollection` from
+  `home-assistant-js-websocket`). The stream closes 5 seconds after its last
+  viewer leaves, so switching subpages does not resubscribe.
+- **Fully custom pages.** Layout and styling are written in code, not
+  limited to the Lovelace card grid.
+- **Per-user subpages.** The panel shows only the subpages the
+  user-to-subpage table allows for the current user (`hass.user.id`).
+  - A user missing from the table sees an empty page asking them to contact
+    an administrator for access.
+  - This only shapes the interface. HA users can still read entities through
+    the API, and every user who sees the panel receives the whole table in
+    `panel.config`. Real isolation needs HA's own admin boundary
+    (`require_admin`).
+
+## User-to-subpage table
+
+- The maintainer writes the table in the configuration repository, keyed by
+  that repository's account names, for example
+  `alice: [overview, temperature]`.
+- At install, the configuration repository looks up each account's HA user
+  ID (`config/auth/list`, admin only) and renders the table keyed by ID into
+  `panel.config`. An account name with no HA user fails the install.
+- The panel matches only `hass.user.id`. Display names can change and are
+  never keys.
+- Changing the table or recreating a user takes a new install.
+- A role layer (user to role, role to subpages) is added only when several
+  users share the same subpages.
+
+## Structure
+
+- One sidebar entry with its own navigation between subpages, such as an
+  overview and a temperature page.
+- Each subpage has its own URL under the panel path, taken from the `route`
+  property HA passes, so it can be bookmarked and the back button works.
+- A subpage that must be one click away, or admin-only, may also get its own
+  `panel_custom` entry pointing at the same code.
+
+## Fact ownership
+
+| Fact | Owner |
+| --- | --- |
+| Panel code, subpages, shared components | this repository |
+| Released panel version (pinned, never `latest`) | configuration repository |
+| `panel_custom` registration | configuration repository |
+| User-to-subpage table, keyed by account name | configuration repository |
+| User IDs, states, history, registries | Home Assistant at runtime |
+
+## Delivery
+
+- The build produces one file, `ha-panel.js`, defining the element
+  `ha-panel-home`. The build output is not committed.
+- A release publishes `ha-panel.js` with its sha256. The configuration
+  repository installs a pinned release into `/config/www/`, checks the
+  sha256, and registers `module_url` with the version as a query, for
+  example `/local/ha-panel.js?v=0.1.0`, so browsers drop the cached file.
+- For local testing, the built file replaces the deployed one on a
+  development instance; no release is needed.
+
+## Tooling
+
+- mise pins tool versions (`mise.toml`); the npm lockfile pins packages.
+- Language and framework: TypeScript and Lit.
+- HA subscriptions: `home-assistant-js-websocket`, bundled into
+  `ha-panel.js` because HA does not expose it to custom panels.
+- Lint and format: Biome.
+- Still to decide: bundler, test framework, TypeScript major version. The
+  placeholder skeleton uses Vite and TypeScript 7 until this is decided.
