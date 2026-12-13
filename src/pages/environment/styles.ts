@@ -1,7 +1,7 @@
 import { css } from "lit";
 
 export const styles = css`
-  :host { display: block; }
+  :host { display: flex; flex-direction: column; min-height: 0; }
   header, .actions, .filters, .entities li {
     display: flex;
     align-items: center;
@@ -10,9 +10,35 @@ export const styles = css`
   }
   header { justify-content: space-between; margin-block-end: var(--ha-space-3); }
   h1 { margin: 0; font-size: var(--ha-font-size-xl); }
-  .workspace { display: grid; gap: var(--ha-space-4); align-items: start; }
+  .workspace {
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    gap: var(--ha-space-4);
+  }
+  .workspace.editing.narrow { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  aside { display: flex; flex-direction: column; min-height: 0; }
   .workspace.editing:not(.narrow) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-  .plan { position: relative; }
+  .plan-viewport {
+    container-type: size;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: safe center;
+    overflow: clip;
+  }
+  .plan-viewport[data-zoomed="true"] {
+    overflow: auto;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    cursor: grab;
+    user-select: none;
+  }
+  .plan-viewport[data-zoomed="true"]:active { cursor: grabbing; }
+  .plan {
+    position: relative;
+    inline-size: calc(min(100cqw, 100cqh * var(--plan-aspect)) * var(--plan-zoom));
+  }
   img { display: block; width: 100%; height: auto; }
   .marker {
     position: absolute;
@@ -50,7 +76,7 @@ export const styles = css`
   button[aria-pressed="true"] { border-color: var(--primary-color); color: var(--primary-color); }
   input { width: 100%; box-sizing: border-box; }
   .filters, .entities { margin-block: var(--ha-space-2); }
-  .entities { list-style: none; padding: 0; max-block-size: 60vh; overflow: auto; }
+  .entities { list-style: none; padding: 0; min-height: 0; overflow: auto; }
   .entities li { margin-block-end: var(--ha-space-2); }
   .entity { flex: 1; text-align: start; min-inline-size: 0; overflow-wrap: anywhere; }
   .entity > * { display: block; }

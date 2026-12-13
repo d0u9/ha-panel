@@ -15,12 +15,13 @@ import {
   place,
   remove,
   roundedFraction,
-  toFraction,
   validate,
 } from "./layout";
 import { renderMarker } from "./markers/registry";
+import { PlanNavigation } from "./plan-navigation";
 import { styles } from "./styles";
 import { copyLayout, downloadLayout } from "./transfer";
+import { maxZoom, minZoom, zoomStep } from "./zoom";
 
 export const environment: Subpage<Layout> = {
   id: "environment",
@@ -56,6 +57,7 @@ class MyHomeEnvironment extends LitElement {
     filter: { state: true },
     selected: { state: true },
     imageFailed: { state: true },
+    imageAspect: { state: true },
     notice: { state: true },
   };
 
@@ -68,6 +70,8 @@ class MyHomeEnvironment extends LitElement {
   private filter: Filter = "all";
   private selected?: string;
   private imageFailed = false;
+  private imageAspect = 1;
+  private readonly navigation = new PlanNavigation(this, () => this.planImage);
   private notice = "";
   private drag?: { id: string; pointer: number; dx: number; dy: number };
 
@@ -117,7 +121,10 @@ class MyHomeEnvironment extends LitElement {
       this.editing = false;
       this.drag = undefined;
     }
-    if (changed.has("data")) this.imageFailed = false;
+    if (changed.has("data")) {
+      this.imageFailed = false;
+      this.navigation.reset();
+    }
   }
 
   protected updated() {
@@ -163,18 +170,14 @@ class MyHomeEnvironment extends LitElement {
     this.notice = "";
   }
 
-  private pointAt(clientX: number, clientY: number) {
-    const rect = this.planImage?.getBoundingClientRect();
-    if (rect?.width && rect.height) return toFraction(rect, clientX, clientY);
-  }
-
   private placeAt(id: string | undefined, clientX: number, clientY: number) {
     if (!id || !Object.hasOwn(this.states, id)) return;
-    const point = this.pointAt(clientX, clientY);
+    const point = this.navigation.pointAt(clientX, clientY);
     if (point) this.updatePoint(id, point);
   }
 
   private onPlanClick(event: MouseEvent) {
+    if (this.navigation.consumePanClick()) return;
     this.placeAt(this.selected, event.clientX, event.clientY);
   }
 
@@ -201,7 +204,7 @@ class MyHomeEnvironment extends LitElement {
   private moveDrag(event: PointerEvent) {
     const drag = this.drag;
     if (!drag || drag.pointer !== event.pointerId) return;
-    const point = this.pointAt(event.clientX - drag.dx, event.clientY - drag.dy);
+    const point = this.navigation.pointAt(event.clientX - drag.dx, event.clientY - drag.dy);
     if (point) this.updatePoint(drag.id, point);
   }
 
@@ -253,10 +256,22 @@ class MyHomeEnvironment extends LitElement {
     `;
   }
 
+  private onImageLoad(event: Event) {
+    const { naturalWidth, naturalHeight } = event.currentTarget as HTMLImageElement;
+    if (naturalHeight) this.imageAspect = naturalWidth / naturalHeight;
+  }
+
   private renderPlan(layout: Layout, folder: URL) {
     if (this.imageFailed) return html`<p role="alert">Could not load ${layout.floorplan}.</p>`;
     const imageUrl = new URL(encodeURIComponent(layout.floorplan), folder);
+    const { zoom } = this.navigation;
     return html`
+      <div class="plan-viewport" data-zoomed=${zoom > minZoom}
+        role="region" aria-label="Floor plan" tabindex=${zoom > minZoom ? 0 : -1}
+        @wheel=${this.navigation.wheelZoom}
+        @pointerdown=${this.navigation.startPan} @pointermove=${this.navigation.movePan}
+        @pointerup=${this.navigation.endPan} @pointercancel=${this.navigation.endPan} @lostpointercapture=${this.navigation.endPan}
+        style=${styleMap({ "--plan-aspect": String(this.imageAspect), "--plan-zoom": String(zoom) })}>
       <div class=${this.admin && this.editing && this.selected ? "plan placing" : "plan"}
         @dragover=${(event: DragEvent) => {
           if (this.admin && this.editing && event.dataTransfer?.types.includes(dragType))
@@ -264,7 +279,7 @@ class MyHomeEnvironment extends LitElement {
         }}
         @drop=${this.onDrop}>
         <img src=${imageUrl.href} alt="Floor plan" draggable="false" @click=${this.onPlanClick}
-          @error=${() => {
+          @load=${this.onImageLoad} @error=${() => {
             this.imageFailed = true;
           }}>
         ${repeat(
@@ -272,6 +287,23 @@ class MyHomeEnvironment extends LitElement {
           ([id]) => id,
           ([id, point]) => this.marker(id, point),
         )}
+      </div>
+      </div>
+    `;
+  }
+
+  private renderZoom() {
+    if (this.imageFailed) return;
+    const { zoom } = this.navigation;
+    return html`
+      <div class="actions" role="group" aria-label="Floor plan zoom">
+        <button type="button" aria-label="Zoom out" ?disabled=${zoom === minZoom}
+          @click=${() => void this.navigation.zoomTo(zoom / zoomStep)}>−</button>
+        <button type="button" aria-label="Fit to view" @click=${() => void this.navigation.zoomTo(minZoom)}>
+          ${zoom === minZoom ? "Fit" : `${Math.round(zoom * 100)}%`}
+        </button>
+        <button type="button" aria-label="Zoom in" ?disabled=${zoom === maxZoom}
+          @click=${() => void this.navigation.zoomTo(zoom * zoomStep)}>+</button>
       </div>
     `;
   }
@@ -300,7 +332,7 @@ class MyHomeEnvironment extends LitElement {
   private renderWorkspace(layout: Layout, folder: URL) {
     const editing = this.admin && this.editing;
     return html`
-      <header><h1>Environment</h1>${this.renderActions(layout)}</header>
+      <header><h1>Environment</h1><div class="actions">${this.renderZoom()}${this.renderActions(layout)}</div></header>
       ${this.notice ? html`<p role="status">${this.notice}</p>` : ""}
       <div class="workspace ${editing ? "editing" : ""} ${this.narrow ? "narrow" : ""}">
         ${this.renderPlan(layout, folder)}

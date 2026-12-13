@@ -24,14 +24,16 @@ export class MyHomeShell extends LitElement {
 
   static styles = css`
     :host {
-      display: block;
-      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
       background: var(--primary-background-color);
       color: var(--primary-text-color);
       font-family: var(--ha-font-family-body);
       padding: var(--ha-space-4);
       box-sizing: border-box;
     }
+    [data-page] { flex: 1; min-height: 0; }
   `;
 
   // Home Assistant sets hass on every state change. The shell does not render
