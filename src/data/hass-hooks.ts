@@ -1,8 +1,10 @@
 import type { HassEntityStates } from "home-assistant-js-websocket";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import type { PanelRegistry } from "../core/panel";
 import { type HassStore, selectEntities } from "./hass-store";
 
 const emptyStates: HassEntityStates = {};
+const emptyPanels: PanelRegistry = {};
 export const HassStoreContext = createContext<HassStore | null>(null);
 
 export function useHassStore() {
@@ -36,4 +38,9 @@ export function useUser() {
 export function useDarkMode() {
   const store = useHassStore();
   return useSyncExternalStore(store.subscribe, () => store.get()?.themes?.darkMode === true);
+}
+
+export function usePanels() {
+  const store = useHassStore();
+  return useSyncExternalStore(store.subscribe, () => store.get()?.panels ?? emptyPanels);
 }

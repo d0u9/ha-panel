@@ -30,8 +30,12 @@ the user-to-subpage table) belong to the configuration repository.
   Assistant.
 - **Subpages go behind one interface.** Each subpage implements the subpage
   interface in its own file and is listed once in the subpage registry.
-  Navigation, routing and per-user filtering iterate the registry. Only the
+  Navigation, routing and page visibility iterate the registry. Only the
   registry imports a subpage module.
+- **Administrator-only standalone pages use HA’s boundary.** They mount
+  only through a `panel_custom` entry with `require_admin: true`. The shell
+  uses `hass.user.is_admin` for UI visibility and `hass.panels` for registered
+  destinations. `tests/navigation.test.ts` checks both conditions.
 - **Users are matched by ID.** The panel compares `hass.user.id` with the
   IDs in `panel.config`. It never matches by user name.
 - **Mutable state lives in the element instance.** Module-level values are
@@ -93,6 +97,8 @@ registry).
   `src/theme/` when a second page needs it, not before.
 - **Own tokens only.** Colours, fonts and spacing come from `src/theme/`.
   Home Assistant supplies the dark-mode flag and no styling variables.
+  Dark mode is wired (flag, `.dark` class, `dark:` variant) but has no
+  token values yet, so the panel always looks light.
 - **Portals stay in the shadow root.** Portal targets come from the
   `PortalContainer` context.
 
@@ -101,14 +107,15 @@ registry).
 Look here before writing a helper, a loop or a type. A second caller of
 something without a row adds the row and its owner in the same change.
 
-| To do                           | Use                                                | Do not write                                                   |
-| ------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| Read entity states              | `hass.states`                                      | a cached copy of states                                        |
-| History, statistics, registries | `hass.connection` websocket commands               | a second websocket, REST calls, a stored token                 |
-| Subscribe to HA data            | `getCollection` from `home-assistant-js-websocket` | reference counting, grace timers or reconnect handling by hand |
-| Call a service                  | `hass.callService`                                 | a raw websocket `call_service` message                         |
-| Observe frontend HA updates     | `src/data/hass-store.ts` and its hooks             | rerendering the React root for every HA update                 |
-| Identify the current user       | `hass.user`                                        | user lookups by name                                           |
+| To do                                      | Use                                                | Do not write                                                   |
+| ------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------- |
+| Read entity states                         | `hass.states`                                      | a cached copy of states                                        |
+| Read placed entities for Environment views | `src/pages/environment/usePlacedEntities.ts`       | resolving the same marker bindings separately in each view     |
+| History, statistics, registries            | `hass.connection` websocket commands               | a second websocket, REST calls, a stored token                 |
+| Subscribe to HA data                       | `getCollection` from `home-assistant-js-websocket` | reference counting, grace timers or reconnect handling by hand |
+| Call a service                             | `hass.callService`                                 | a raw websocket `call_service` message                         |
+| Observe frontend HA updates                | `src/data/hass-store.ts` and its hooks             | rerendering the React root for every HA update                 |
+| Identify the current user                  | `hass.user`                                        | user lookups by name                                           |
 
 ## Changing code
 

@@ -56,8 +56,14 @@ all data comes live from Home Assistant.
   overview and a temperature page.
 - Each subpage has its own URL under the panel path, taken from the `route`
   property HA passes, so it can be bookmarked and the back button works.
-- A subpage that must be one click away, or admin-only, may also get its own
-  `panel_custom` entry pointing at the same code.
+- A standalone subpage uses a second `panel_custom` entry pointing at the
+  same code. The configuration repository marks the app entries with
+  `config.my_home` and sets `config.my_home.entry` to the page ID on each
+  standalone entry. The shell reads destinations from `hass.panels`.
+- Settings has a standalone entry with `require_admin: true`. It is linked
+  from My Home for administrators. Settings shows the version embedded by
+  the build. Releases use the Git tag and development builds use the
+  package version.
 - `panel.config` holds one section per subpage, read only by that subpage.
   It says where the subpage's data is, never the data itself.
 

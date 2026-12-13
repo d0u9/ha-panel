@@ -17,6 +17,8 @@ jobs:
       - uses: jdx/mise-action@v5
       - run: npm ci
       - run: npm run check
+        env:
+          HA_PANEL_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: my-home

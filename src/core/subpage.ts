@@ -1,17 +1,32 @@
 import type { ComponentType } from "react";
 
-export interface PageProps<T> {
-  data: PageData<T>;
+export interface PageViewProps {
   narrow: boolean;
 }
 
-export interface Subpage<T> {
+export interface PageProps<T> extends PageViewProps {
+  data: PageData<T>;
+}
+
+interface PageDefinition {
   id: string;
   title: string;
+  adminOnly?: boolean;
+  standalone?: boolean;
+}
+
+export interface DataSubpage<T> extends PageDefinition {
   Component: ComponentType<PageProps<T>>;
-  dataFiles: string[];
+  dataFiles: readonly string[];
   validate(files: Record<string, unknown>): T;
 }
+
+interface StaticSubpage extends PageDefinition {
+  Component: ComponentType<PageViewProps>;
+  dataFiles?: undefined;
+}
+
+export type Subpage<T> = DataSubpage<T> | StaticSubpage;
 
 export type PageData<T> =
   | { status: "loading" }

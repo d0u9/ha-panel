@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+/* Dark mode: PanelRoot adds .dark when Home Assistant is dark. No dark
+   token values exist yet; add a .panel-theme.dark block to implement it. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
@@ -18,29 +20,141 @@
   }
 
   .panel-theme {
-    --panel-background: #fafafa;
+    --panel-background: #f5f5f7;
     --panel-surface: #fff;
-    --panel-text: #212121;
-    --panel-muted: #727272;
-    --panel-divider: #e0e0e0;
-    --panel-accent: #039be5;
-    @apply h-full bg-panel text-content;
-    font-family: Roboto, system-ui, sans-serif;
+    --panel-text: #1d1d1f;
+    --panel-muted: #62626a;
+    --panel-divider: #e3e4e8;
+    --panel-accent: #0066cc;
+    --panel-accent-soft: #eaf4ff;
+    --panel-canvas: #eceef2;
+    --panel-shadow: 0 1px 2px #1d1d1f0a, 0 8px 26px #1d1d1f0d;
+    --panel-popover-shadow: 0 2px 8px #11182718, 0 8px 24px #11182718;
+    @apply h-full bg-panel text-content antialiased;
+    color-scheme: light;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
   }
 
-  .panel-theme.dark {
-    --panel-background: #111;
-    --panel-surface: #1c1c1c;
-    --panel-text: #e1e1e1;
-    --panel-muted: #a6a6a6;
-    --panel-divider: #393939;
-    --panel-accent: #03a9f4;
-    color-scheme: dark;
+  :where(button, input, section):focus-visible {
+    outline: 2px solid var(--panel-accent);
+    outline-offset: 3px;
   }
 }
 
 @layer components {
+  .panel-shell {
+    @apply mx-auto flex h-full w-full max-w-[1600px] flex-col gap-5 px-4 pb-4 pt-4 sm:px-7 sm:pb-6 sm:pt-5;
+  }
+
+  .panel-navigation {
+    @apply flex items-center gap-3 border-b border-divider pb-3 text-sm;
+  }
+
+  .panel-tab {
+    @apply rounded-full px-3 py-1 text-[13px] font-medium text-muted;
+  }
+
+  .panel-tab[aria-current="page"] {
+    background: var(--panel-accent-soft);
+    color: var(--panel-accent);
+  }
+
   .panel-control {
-    @apply rounded-sm border border-divider bg-surface p-2 text-inherit enabled:cursor-pointer disabled:opacity-50 aria-pressed:border-accent aria-pressed:text-accent;
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-divider bg-surface px-3 py-1.5 text-[13px] font-medium text-inherit enabled:cursor-pointer disabled:opacity-50;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .panel-control:enabled:hover,
+  .panel-control[aria-pressed="true"] {
+    background: var(--panel-accent-soft);
+    color: var(--panel-accent);
+  }
+
+  .panel-control[data-primary] {
+    @apply border-transparent bg-accent text-surface;
+  }
+
+  .panel-control[data-primary]:enabled:hover {
+    background: color-mix(in srgb, var(--panel-accent), var(--panel-text) 12%);
+    color: var(--panel-surface);
+  }
+
+  .environment-tabs {
+    @apply inline-flex items-center rounded-full border border-divider bg-surface p-0.5;
+  }
+
+  .environment-tabs .panel-control {
+    @apply min-h-8 border-0 px-3;
+  }
+
+  .environment-tabs .panel-control[aria-selected="true"] {
+    background: var(--panel-accent-soft);
+    color: var(--panel-accent);
+  }
+
+  .zoom-controls {
+    @apply inline-flex items-center rounded-full border border-divider bg-surface p-0.5;
+  }
+
+  .zoom-controls .panel-control {
+    @apply min-h-8 min-w-8 border-0 px-2;
+  }
+
+  .floor-plan-canvas {
+    @apply rounded-3xl border border-divider;
+    background: radial-gradient(ellipse at top, var(--panel-surface), var(--panel-canvas));
+    box-shadow: var(--panel-shadow);
+  }
+
+  .floor-plan-image {
+    @apply rounded-xl;
+  }
+
+  .marker {
+    @apply inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-full border border-divider px-1.5 py-1 text-xs leading-tight font-semibold tabular-nums;
+    background: color-mix(in srgb, var(--panel-surface) 92%, transparent);
+    box-shadow: var(--panel-popover-shadow);
+    backdrop-filter: blur(10px);
+  }
+
+  .marker[aria-pressed="true"] {
+    border-color: var(--panel-accent);
+    color: var(--panel-accent);
+  }
+
+  .marker-tooltip {
+    @apply absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-xl border border-divider bg-surface px-3 py-2 text-start text-xs text-content;
+    box-shadow: var(--panel-popover-shadow);
+  }
+
+  .panel-card {
+    @apply rounded-3xl border border-divider bg-surface p-3 sm:p-4;
+    box-shadow: var(--panel-shadow);
+  }
+
+  .entity-search {
+    @apply w-full rounded-xl border border-divider bg-panel py-2 pr-3 pl-9 text-sm placeholder:text-muted;
+  }
+
+  .entity-row {
+    @apply block w-full min-w-0 rounded-xl border border-transparent p-2.5 text-start enabled:cursor-pointer;
+  }
+
+  .entity-row:enabled:hover {
+    @apply bg-panel;
+  }
+
+  .entity-row[aria-pressed="true"] {
+    background: var(--panel-accent-soft);
+    border-color: var(--panel-divider);
+  }
+
+  .placed-badge {
+    @apply inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium;
+    background: var(--panel-accent-soft);
+    color: var(--panel-accent);
   }
 }

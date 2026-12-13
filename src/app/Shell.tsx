@@ -1,16 +1,11 @@
+import { House } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { PageData, Subpage } from "../core/subpage";
+import type { Panel, Route } from "../core/panel";
+import type { DataSubpage, PageData } from "../core/subpage";
+import { usePanels, useUser } from "../data/hass-hooks";
 import { loadPageData } from "../data/load";
+import { panelNavigation } from "./navigation";
 import { subpages } from "./registry";
-
-export interface Panel {
-  config?: Record<string, { data?: string } | undefined>;
-}
-
-export interface Route {
-  prefix: string;
-  path: string;
-}
 
 interface ShellProps {
   panel?: Panel;
@@ -20,7 +15,7 @@ interface ShellProps {
 
 const loading: PageData<never> = { status: "loading" };
 
-function usePageData(page: Subpage<unknown>, folder: string | undefined) {
+function usePageData(page: DataSubpage<unknown>, folder: string | undefined) {
   const [result, setResult] = useState<{ folder?: string; data: PageData<unknown> }>();
 
   useEffect(() => {
@@ -36,12 +31,12 @@ function usePageData(page: Subpage<unknown>, folder: string | undefined) {
   return result && result.folder === folder ? result.data : loading;
 }
 
-function Page({
+function LoadedPage({
   page,
   folder,
   narrow,
 }: {
-  page: Subpage<unknown>;
+  page: DataSubpage<unknown>;
   folder?: string;
   narrow: boolean;
 }) {
@@ -49,17 +44,47 @@ function Page({
   return <page.Component data={data} narrow={narrow} />;
 }
 
-export function Shell({ panel, narrow }: ShellProps) {
-  const selected = subpages[0];
+export function Shell({ panel, route, narrow }: ShellProps) {
+  const user = useUser();
+  const panels = usePanels();
+  const { selected, links } = panelNavigation(
+    subpages,
+    panel,
+    route,
+    panels,
+    user?.is_admin === true,
+  );
+
   return (
-    <div className="flex h-full flex-col p-4">
-      <nav aria-label="My Home">
-        {subpages.map(({ id, title }) => (
-          <span key={id}>{title}</span>
+    <div className="panel-shell">
+      <nav className="panel-navigation" aria-label="My Home">
+        <span className="inline-flex items-center gap-2 font-semibold">
+          <House aria-hidden="true" size={17} /> My Home
+        </span>
+        {links.map(({ id, title, href }) => (
+          <a
+            className="panel-tab"
+            key={id}
+            href={href}
+            aria-current={id === selected?.id ? "page" : undefined}
+          >
+            {title}
+          </a>
         ))}
       </nav>
-      {selected && (
-        <Page page={selected} folder={panel?.config?.[selected.id]?.data} narrow={narrow} />
+      {!user ? (
+        <p role="status">Waiting for Home Assistant…</p>
+      ) : selected?.dataFiles ? (
+        <LoadedPage
+          key={selected.id}
+          page={selected}
+          folder={panel?.config?.[selected.id]?.data}
+          narrow={narrow}
+        />
+      ) : selected ? (
+        <selected.Component narrow={narrow} />
+      ) : (
+        <p role="alert">This page is unavailable.</p>
       )}
     </div>
   );

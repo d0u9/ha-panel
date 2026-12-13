@@ -1,13 +1,16 @@
 import {
   AppWindow,
+  Battery,
   CircleCheck,
   CircleOff,
   DoorClosed,
   DoorOpen,
+  Droplet,
   type LucideIcon,
   PanelTopOpen,
   Radar,
   ScanLine,
+  Thermometer,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { type Binding, formatValue } from "../../../binding/state";
@@ -25,13 +28,28 @@ const binaryIcons: Record<string, BinaryIcons> = {
 };
 const defaultIcons: BinaryIcons = [CircleOff, CircleCheck];
 
+const sensorIcons: Readonly<Record<string, LucideIcon>> = {
+  temperature: Thermometer,
+  humidity: Droplet,
+  battery: Battery,
+};
+
 export const markerRenderers: Readonly<Record<string, MarkerRenderer>> = {
-  sensor: ({ value, unit }) => formatValue(value, unit),
+  sensor: ({ state, value, unit }) => {
+    const device = state.attributes.device_class ?? "";
+    const Icon = Object.hasOwn(sensorIcons, device) ? sensorIcons[device] : undefined;
+    return (
+      <>
+        {Icon && <Icon className="text-accent" aria-hidden="true" size={13} />}
+        {formatValue(value, unit)}
+      </>
+    );
+  },
   binary_sensor: ({ state }) => {
     const device = state.attributes.device_class ?? "";
     const icons = Object.hasOwn(binaryIcons, device) ? binaryIcons[device] : defaultIcons;
     const Icon = icons[state.state === "on" ? 1 : 0];
-    return <Icon size={24} aria-hidden="true" />;
+    return <Icon className="text-accent" size={17} aria-hidden="true" />;
   },
 };
 

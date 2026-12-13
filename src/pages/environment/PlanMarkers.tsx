@@ -1,9 +1,7 @@
-import { type PointerEvent, useMemo, useRef } from "react";
-import { bindState } from "../../binding/state";
-import { useEntities } from "../../data/hass-hooks";
-import { entityName } from "./entities";
+import { type PointerEvent, useRef } from "react";
 import { type Layout, type Marker, roundedFraction } from "./layout";
 import { renderMarker } from "./markers/registry";
+import { usePlacedEntities } from "./usePlacedEntities";
 
 const arrowMoves: Readonly<Record<string, Marker>> = {
   ArrowLeft: { x: -0.005, y: 0 },
@@ -56,8 +54,7 @@ function useMarkerDrag({ editing, select, move, pointAt }: PlanMarkersProps) {
 
 export function PlanMarkers(props: PlanMarkersProps) {
   const { markers, admin, editing, selected, move, remove, select } = props;
-  const ids = useMemo(() => Object.keys(markers), [markers]);
-  const states = useEntities(ids);
+  const entities = usePlacedEntities(markers, admin);
   const drag = useMarkerDrag(props);
 
   function onKey(event: React.KeyboardEvent<HTMLButtonElement>, id: string, point: Marker) {
@@ -74,19 +71,15 @@ export function PlanMarkers(props: PlanMarkersProps) {
     move(id, { x: roundedFraction(point.x + offset.x), y: roundedFraction(point.y + offset.y) });
   }
 
-  return ids.map((id, index) => {
-    const state = states[index];
-    const binding = bindState(state);
-    if (!binding.ok && binding.issue === "missing" && !admin) return null;
-    const point = markers[id];
-    const label = `${entityName(id, state)} · ${state?.state ?? "Missing"}`;
+  return entities.map(({ id, binding, point, name, stateText }) => {
+    const label = `${name} · ${stateText}`;
     return (
       <button
         key={id}
         type="button"
         aria-label={label}
         aria-pressed={editing ? selected === id : undefined}
-        className={`panel-control marker group absolute z-1 -translate-1/2 whitespace-nowrap border-accent hover:z-2 focus:z-2 ${editing ? "enabled:cursor-grab touch-none" : ""} ${binding.ok ? "" : "text-muted"}`}
+        className={`marker group absolute z-1 -translate-1/2 whitespace-nowrap hover:z-2 focus:z-2 ${editing ? "enabled:cursor-grab touch-none" : ""} ${binding.ok ? "" : "text-muted"}`}
         style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
         onClick={(event) => event.currentTarget.focus()}
         onPointerDown={(event) => drag.start(event, id)}
@@ -95,12 +88,13 @@ export function PlanMarkers(props: PlanMarkersProps) {
         onPointerCancel={drag.end}
         onKeyDown={(event) => onKey(event, id, point)}
       >
-        {binding.ok || admin ? renderMarker(binding, id) : state?.state}
+        {binding.ok || admin ? renderMarker(binding, id) : stateText}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-full left-1/2 hidden -translate-x-1/2 border border-divider bg-panel p-2 group-hover:block group-focus:block"
+          className="marker-tooltip pointer-events-none hidden group-hover:block group-focus:block"
         >
-          {label}
+          <span className="block font-semibold">{name}</span>
+          <span className="mt-0.5 block font-normal text-muted">{stateText}</span>
         </span>
       </button>
     );

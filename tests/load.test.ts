@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { Subpage } from "../src/core/subpage";
+import type { DataSubpage } from "../src/core/subpage";
 import { loadPageData } from "../src/data/load";
 
-const subpage: Subpage<unknown> = {
+const subpage: DataSubpage<unknown> = {
   id: "example",
   title: "Example",
   Component: () => null,

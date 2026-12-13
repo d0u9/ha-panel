@@ -1,8 +1,10 @@
-import { useContext, useEffect, useState } from "react";
+import { Check, Copy, Download, Pencil, RotateCcw } from "lucide-react";
+import { useContext, useEffect, useId, useState } from "react";
 import { PortalContainer } from "../../core/portal";
 import type { PageProps } from "../../core/subpage";
 import { useHassStore, useUser } from "../../data/hass-hooks";
 import { EntityPanel } from "./EntityPanel";
+import { EnvironmentList, EnvironmentTabs, type EnvironmentView } from "./EnvironmentViews";
 import type { Filter } from "./entities";
 import { FloorPlan, PlanZoom } from "./FloorPlan";
 import { exportLayout, type Layout, type Marker, place, remove } from "./layout";
@@ -93,8 +95,14 @@ function EditActions({ editor }: { editor: Editor }) {
         className="panel-control"
         type="button"
         aria-pressed={editor.editing}
+        data-primary
         onClick={editor.toggle}
       >
+        {editor.editing ? (
+          <Check aria-hidden="true" size={15} />
+        ) : (
+          <Pencil aria-hidden="true" size={14} />
+        )}
         {editor.editing ? "Done" : "Edit"}
       </button>
       {editor.editing && (
@@ -104,10 +112,10 @@ function EditActions({ editor }: { editor: Editor }) {
             type="button"
             onClick={() => downloadLayout(exportLayout(editor.layout))}
           >
-            Export
+            <Download aria-hidden="true" size={15} /> Export
           </button>
           <button className="panel-control" type="button" onClick={() => void copy()}>
-            Copy
+            <Copy aria-hidden="true" size={15} /> Copy
           </button>
           <button
             className="panel-control"
@@ -115,7 +123,7 @@ function EditActions({ editor }: { editor: Editor }) {
             disabled={!editor.dirty}
             onClick={editor.reset}
           >
-            Reset
+            <RotateCcw aria-hidden="true" size={15} /> Reset
           </button>
         </>
       )}
@@ -123,24 +131,27 @@ function EditActions({ editor }: { editor: Editor }) {
   );
 }
 
-function EnvironmentWorkspace({
-  loaded,
-  folder,
+function FloorView({
+  admin,
   narrow,
+  editor,
+  navigation,
+  imageUrl,
+  imageFailed,
+  onImageError,
+  store,
 }: {
-  loaded: Layout;
-  folder: URL;
+  admin: boolean;
   narrow: boolean;
+  editor: Editor;
+  navigation: ReturnType<typeof usePlanNavigation>;
+  imageUrl: URL;
+  imageFailed: boolean;
+  onImageError: () => void;
+  store: ReturnType<typeof useHassStore>;
 }) {
-  const admin = useUser()?.is_admin === true;
-  const store = useHassStore();
-  const editor = useDraft(loaded, admin);
-  const navigation = usePlanNavigation();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [failedUrl, setFailedUrl] = useState<string>();
-  const imageUrl = new URL(encodeURIComponent(editor.layout.floorplan), folder);
-  const imageFailed = failedUrl === imageUrl.href;
   const split = narrow ? "grid-rows-2" : "grid-rows-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
   function placeAt(id: string | undefined, x: number, y: number) {
@@ -151,24 +162,23 @@ function EnvironmentWorkspace({
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Environment</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {!imageFailed && <PlanZoom navigation={navigation} />}
-          {admin && <EditActions editor={editor} />}
-        </div>
-      </header>
-      {editor.notice && <p role="status">{editor.notice}</p>}
+    <>
+      {editor.notice && (
+        <p className="mb-3 text-sm text-muted" role="status">
+          {editor.notice}
+        </p>
+      )}
       <div className={`grid min-h-0 flex-1 gap-4 ${editor.editing ? split : "grid-rows-1"}`}>
         {imageFailed ? (
-          <p role="alert">Could not load {editor.layout.floorplan}.</p>
+          <p className="floor-plan-canvas p-5 text-sm" role="alert">
+            Could not load {editor.layout.floorplan}.
+          </p>
         ) : (
           <FloorPlan
             key={imageUrl.href}
             imageUrl={imageUrl}
             markers={editor.layout.markers}
-            onError={() => setFailedUrl(imageUrl.href)}
+            onError={onImageError}
             navigation={navigation}
             admin={admin}
             editing={editor.editing}
@@ -191,6 +201,68 @@ function EnvironmentWorkspace({
             onRemove={editor.remove}
           />
         )}
+      </div>
+    </>
+  );
+}
+
+function EnvironmentWorkspace({
+  loaded,
+  folder,
+  narrow,
+}: {
+  loaded: Layout;
+  folder: URL;
+  narrow: boolean;
+}) {
+  const admin = useUser()?.is_admin === true;
+  const store = useHassStore();
+  const editor = useDraft(loaded, admin);
+  const navigation = usePlanNavigation();
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const imageUrl = new URL(encodeURIComponent(editor.layout.floorplan), folder);
+  const imageFailed = failedUrl === imageUrl.href;
+  const [view, setView] = useState<EnvironmentView>("floor");
+  const prefix = useId();
+
+  return (
+    <section className="flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only">Environment</h1>
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <EnvironmentTabs prefix={prefix} view={view} onSelect={setView} />
+        {view === "floor" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!imageFailed && <PlanZoom navigation={navigation} />}
+            {admin && <EditActions editor={editor} />}
+          </div>
+        )}
+      </header>
+      <div
+        id={`${prefix}-floor-view`}
+        role="tabpanel"
+        aria-labelledby={`${prefix}-floor-tab`}
+        hidden={view !== "floor"}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <FloorView
+          admin={admin}
+          narrow={narrow}
+          editor={editor}
+          navigation={navigation}
+          imageUrl={imageUrl}
+          imageFailed={imageFailed}
+          onImageError={() => setFailedUrl(imageUrl.href)}
+          store={store}
+        />
+      </div>
+      <div
+        id={`${prefix}-list-view`}
+        role="tabpanel"
+        aria-labelledby={`${prefix}-list-tab`}
+        hidden={view !== "list"}
+        className="min-h-0 flex-1 overflow-auto"
+      >
+        {view === "list" && <EnvironmentList markers={editor.layout.markers} admin={admin} />}
       </div>
     </section>
   );

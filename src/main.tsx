@@ -1,7 +1,8 @@
 import { type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { type Panel, type Route, Shell } from "./app/Shell";
+import { Shell } from "./app/Shell";
 import { defineElement } from "./core/elements";
+import type { Panel, Route } from "./core/panel";
 import { PortalContainer } from "./core/portal";
 import { HassStoreContext, useDarkMode } from "./data/hass-hooks";
 import { createHassStore, type HassSnapshot } from "./data/hass-store";
