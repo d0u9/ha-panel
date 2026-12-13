@@ -8,7 +8,7 @@ import { EnvironmentList, EnvironmentTabs, type EnvironmentView } from "./Enviro
 import type { Filter } from "./entities";
 import { FloorPlan, PlanZoom } from "./FloorPlan";
 import { HistoryInteractions } from "./history/HistoryInteractions";
-import { exportLayout, type Layout, type Marker, place, remove } from "./layout";
+import { exportLayout, type Layout, type Marker, place, remove, withImageSize } from "./layout";
 import { copyLayout, downloadLayout } from "./transfer";
 import { usePlanNavigation } from "./usePlanNavigation";
 
@@ -29,6 +29,8 @@ function useDraft(loaded: Layout, admin: boolean) {
   const [editMode, setEditMode] = useState(false);
   const [selected, select] = useState<string>();
   const [notice, setNotice] = useState("");
+  // The loaded image's natural size, as the browser reported it.
+  const [image, setImage] = useState<{ file: string; width: number; height: number }>();
 
   const layout = (admin && draft) || loaded;
   const editing = admin && editMode;
@@ -62,11 +64,24 @@ function useDraft(loaded: Layout, admin: boolean) {
     setNotice("");
   }
 
+  // A size that differs from the layout's is derived, never written into
+  // the draft: it shows a notice, and Export saves the image's size.
+  const { floorplan } = layout;
+  const sized =
+    image?.file === floorplan.file ? withImageSize(layout, image.width, image.height) : layout;
+  const sizeNotice =
+    sized === layout
+      ? ""
+      : `${floorplan.file} is ${sized.floorplan.width}×${sized.floorplan.height}, not the ${floorplan.width}×${floorplan.height} the layout gives.` +
+        (admin ? " Export the layout to save the new size." : "");
+
   return {
     layout,
+    exportText: () => exportLayout(sized),
+    imageSize: (width: number, height: number) => setImage({ file: floorplan.file, width, height }),
     editing,
     dirty,
-    notice,
+    notice: notice || sizeNotice,
     setNotice,
     selected,
     select,
@@ -83,7 +98,7 @@ function EditActions({ editor }: { editor: Editor }) {
   const portal = useContext(PortalContainer);
   async function copy() {
     try {
-      await copyLayout(exportLayout(editor.layout), portal);
+      await copyLayout(editor.exportText(), portal);
       editor.setNotice("Copied.");
     } catch {
       editor.setNotice("Could not copy. Use Export to download the layout.");
@@ -111,7 +126,7 @@ function EditActions({ editor }: { editor: Editor }) {
           <button
             className="panel-control"
             type="button"
-            onClick={() => downloadLayout(exportLayout(editor.layout))}
+            onClick={() => downloadLayout(editor.exportText())}
           >
             <Download aria-hidden="true" size={15} /> Export
           </button>
@@ -172,7 +187,7 @@ function FloorView({
       <div className={`grid min-h-0 flex-1 gap-4 ${editor.editing ? split : "grid-rows-1"}`}>
         {imageFailed ? (
           <p className="floor-plan-canvas p-5 text-sm" role="alert">
-            Could not load {editor.layout.floorplan}.
+            Could not load {editor.layout.floorplan.file}.
           </p>
         ) : (
           <FloorPlan
@@ -180,6 +195,7 @@ function FloorView({
             imageUrl={imageUrl}
             layout={editor.layout}
             onError={onImageError}
+            onImageSize={editor.imageSize}
             navigation={navigation}
             admin={admin}
             editing={editor.editing}
@@ -221,7 +237,7 @@ function EnvironmentWorkspace({
   const editor = useDraft(loaded, admin);
   const navigation = usePlanNavigation();
   const [failedUrl, setFailedUrl] = useState<string>();
-  const imageUrl = new URL(encodeURIComponent(editor.layout.floorplan), folder);
+  const imageUrl = new URL(encodeURIComponent(editor.layout.floorplan.file), folder);
   const imageFailed = failedUrl === imageUrl.href;
   const [view, setView] = useState<EnvironmentView>("floor");
   const prefix = useId();

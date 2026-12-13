@@ -150,6 +150,11 @@ Guarded now:
   raw colors do not appear outside `src/theme/`.
 - Tests are type checked: `tsconfig.json` includes `tests/`.
 
+- The layout is homedash-glance's `homedash.layout` contract:
+  `tests/layout-contract.test.ts` runs its valid and invalid samples and its
+  placement vectors from `contracts/homedash/`, a copy of the owner's files
+  that is never edited here.
+
 Each rule below gets its test with the first code it applies to; until then
 it is kept by review.
 
@@ -164,6 +169,9 @@ Rules no test can see, kept by review:
   source scan.
 - No deployment data in the repository: invented data is not detectable by
   pattern.
+- The floor plan's CSS places markers as `markerAt` does (the image shown
+  whole at the layout's declared aspect, markers centred on their point):
+  the vectors test `markerAt`, not the rendered CSS.
 
 ## Known violations
 

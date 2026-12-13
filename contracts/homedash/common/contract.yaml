@@ -1,0 +1,7 @@
+id: homedash.common
+version: 1
+kind: types
+owner: homedash-glance
+producer: none
+consumer: every homedash-glance contract
+schema: schema.json

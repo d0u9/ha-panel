@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homedash-glance.contracts/common/schema.json",
+  "title": "Shared types",
+  "description": "Types every homedash-glance contract references. A concept has one shape: kinds reference these, never redefine them.",
+  "$defs": {
+    "Id": {
+      "description": "A stable identifier: lower-case letters, digits and hyphens. It never changes for the same thing.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "Instant": {
+      "description": "A moment in time, RFC 3339 in UTC with a Z suffix.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "Date": {
+      "description": "A calendar date, YYYY-MM-DD, with no time zone. Its zone is the one its kind names.",
+      "type": "string",
+      "format": "date"
+    },
+    "TimeZone": {
+      "format": "iana-time-zone",
+      "description": "An IANA time zone name, such as Europe/Paris.",
+      "type": "string",
+      "minLength": 1
+    },
+    "Name": {
+      "description": "Text shown to people as the thing's name, in the producer's chosen language.",
+      "type": "string",
+      "minLength": 1
+    },
+    "Ref": {
+      "description": "A producer's own id for the thing a value is about, such as an entity id of a home automation system. Opaque: compared only for equality.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "Series": {
+      "description": "A time series: points in time order, each [time, value]. A null value is a gap.",
+      "type": "object",
+      "required": ["points"],
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [{ "$ref": "#/$defs/Instant" }, { "type": ["number", "null"] }],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "Interval": {
+      "description": "A span of time from start (inclusive) to end (exclusive).",
+      "type": "object",
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "$ref": "#/$defs/Instant" },
+        "end": { "$ref": "#/$defs/Instant" }
+      }
+    }
+  }
+}

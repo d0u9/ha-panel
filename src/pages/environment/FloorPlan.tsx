@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { type CSSProperties, type DragEvent, useState } from "react";
+import type { CSSProperties, DragEvent } from "react";
 import { entityDragType } from "./EntityPanel";
 import type { Layout, Marker } from "./layout";
 import { PlanMarkers } from "./PlanMarkers";
@@ -13,6 +13,7 @@ interface FloorPlanProps {
   layout: Layout;
   navigation: Navigation;
   onError: () => void;
+  onImageSize: (width: number, height: number) => void;
   admin: boolean;
   editing: boolean;
   selected?: string;
@@ -31,6 +32,7 @@ export function FloorPlan({
   layout,
   navigation,
   onError,
+  onImageSize,
   admin,
   editing,
   selected,
@@ -39,7 +41,9 @@ export function FloorPlan({
   move,
   remove,
 }: FloorPlanProps) {
-  const [aspect, setAspect] = useState(1);
+  // The declared size places markers, as homedash.layout says, so they
+  // land where homedash-glance shows them even before the image loads.
+  const aspect = layout.floorplan.width / layout.floorplan.height;
   const { zoom, startPan, movePan, endPan, viewportRef, imageRef, consumePanClick, pointAt } =
     navigation;
   const zoomed = zoom > minZoom;
@@ -82,7 +86,7 @@ export function FloorPlan({
           }}
           onLoad={(event) => {
             const { naturalWidth, naturalHeight } = event.currentTarget;
-            if (naturalHeight) setAspect(naturalWidth / naturalHeight);
+            if (naturalWidth && naturalHeight) onImageSize(naturalWidth, naturalHeight);
           }}
           onError={onError}
         />

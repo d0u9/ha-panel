@@ -1,27 +1,51 @@
 import { expect, it } from "vitest";
-import sample from "../examples/data/environment.json";
-import { exportLayout, place, remove, toFraction, validate } from "../src/pages/environment/layout";
+import sample from "../examples/data/layout.json";
+import {
+  exportLayout,
+  type Layout,
+  place,
+  remove,
+  toFraction,
+  validate,
+  withImageSize,
+} from "../src/pages/environment/layout";
+
+const point = (layout: Layout, id: string) => layout.items.find((item) => item.id === id);
 
 it.each([
-  ["sensor.example", { x: Infinity, y: 0 }],
-  ["sensor.example", { x: NaN, y: 0 }],
-  ["sensor.example", { x: 0, y: -0.1 }],
-  ["sensor.example", { x: 1.01, y: 1 }],
-  ["sensor.example", { x: "0.1", y: 0 }],
-  ["invalid", { x: 0, y: 1 }],
-])("reports invalid marker %s", (id, point) => {
-  expect(() => validate({ ...sample, markers: { [id]: point } })).toThrow(id);
+  [{ x: Infinity, y: 0 }],
+  [{ x: Number.NaN, y: 0 }],
+  [{ x: 0, y: -0.1 }],
+  [{ x: 1.01, y: 1 }],
+  [{ x: "0.1", y: 0 }],
+])("reports an invalid point %o", (p) => {
+  const items = [{ id: "door", name: null, refs: ["binary_sensor.door"], ...p }];
+  expect(() => validate({ ...sample, items })).toThrow("door");
 });
 
-it("places and removes markers without mutating authored layout", () => {
+it("requires Home Assistant entity IDs as refs", () => {
+  const items = [{ id: "door", name: null, x: 0, y: 0, refs: ["Door"] }];
+  expect(() => validate({ ...sample, items })).toThrow("Door");
+});
+
+it("places, moves and removes markers without mutating the authored layout", () => {
   const layout = validate(sample);
   const id = "sensor.example_battery";
-  const point = { x: 0, y: 1 };
-  const placed = place(layout, id, point);
-  expect(placed.markers[id]).toEqual(point);
-  expect(layout.markers[id]).toBeUndefined();
+  const placed = place(layout, id, { x: 0, y: 1 });
+  expect(point(placed, "sensor-example-battery")).toMatchObject({ x: 0, y: 1, refs: [id] });
+  expect(layout.items).toHaveLength(2);
   expect(remove(placed, id)).toEqual(layout);
-  expect(placed.markers[id]).toEqual(point);
+  const moved = place(placed, "sensor-example-battery", { x: 0.5, y: 0.5 });
+  expect(point(moved, "sensor-example-battery")).toMatchObject({ x: 0.5, y: 0.5 });
+});
+
+it("gives a new marker an ID no other marker has", () => {
+  const layout = place(validate(sample), "sensor.a_b", { x: 0, y: 0 });
+  const second = {
+    ...layout,
+    items: layout.items.map((i) => (i.refs[0] === "sensor.a_b" ? { ...i, refs: ["sensor.c"] } : i)),
+  };
+  expect(place(second, "sensor.a_b", { x: 0, y: 0 }).items.at(-1)?.id).toBe("sensor-a-b-2");
 });
 
 it("clamps and rounds image coordinates", () => {
@@ -30,46 +54,45 @@ it("clamps and rounds image coordinates", () => {
   expect(toFraction(rect, 0, 221)).toEqual({ x: 0, y: 1 });
 });
 
-it("exports sorted IDs and round-trips", () => {
+it("exports in a stable form that round-trips", () => {
   const layout = place(validate(sample), "binary_sensor.another_door", { x: 0, y: 1 });
   const output = exportLayout(layout);
-  const parsed = JSON.parse(output);
-  expect(Object.keys(parsed.markers)).toEqual(Object.keys(layout.markers).sort());
-  expect(output).toBe(`${JSON.stringify(parsed, null, 2)}\n`);
-  expect(validate(parsed)).toEqual(layout);
-  expect(exportLayout(validate(parsed))).toBe(output);
+  expect(output).toBe(`${JSON.stringify(JSON.parse(output), null, 2)}\n`);
+  expect(validate(JSON.parse(output))).toEqual(layout);
+  expect(exportLayout(validate(JSON.parse(output)))).toBe(output);
 });
 
-const primary = "sensor.example_temperature";
 const humidity = "sensor.example_humidity";
 const pressure = "sensor.example_pressure";
-const climate = {
-  name: "Example climate",
-  x: 0.4,
-  y: 0.5,
-  primary,
-  additional: [humidity, pressure],
-};
-const authoredGroup = { floorplan: "plan.svg", markers: {}, groups: { climate } };
 
-it("round-trips grouped entities and rejects duplicate placements", () => {
-  const grouped = validate(authoredGroup);
-  expect(validate(JSON.parse(exportLayout(grouped)))).toEqual(grouped);
-  expect(() => validate({ ...authoredGroup, markers: { [humidity]: { x: 0, y: 0 } } })).toThrow(
-    humidity,
-  );
-  expect(() =>
-    validate({ ...authoredGroup, groups: { climate: { ...climate, additional: [primary] } } }),
-  ).toThrow(primary);
+it("moves a group together and keeps the other readings when one is removed", () => {
+  const grouped = validate(sample);
+  const moved = place(grouped, humidity, { x: 0.7, y: 0.6 });
+  expect(point(moved, "example-climate")).toMatchObject({ x: 0.7, y: 0.6 });
+  expect(point(grouped, "example-climate")?.x).toBe(0.27);
+  const edited = remove(moved, "sensor.example_temperature");
+  expect(point(edited, "example-climate")?.refs).toEqual([humidity, pressure]);
+  expect(point(remove(remove(edited, humidity), pressure), "example-climate")).toBeUndefined();
+  expect(point(remove(grouped, "example-climate"), "example-climate")).toBeUndefined();
 });
 
-it("moves a grouped location together and preserves the remaining readings when one is removed", () => {
-  const grouped = validate(authoredGroup);
-  const moved = place(grouped, humidity, { x: 0.7, y: 0.6 });
-  expect(moved.groups?.climate).toMatchObject({ x: 0.7, y: 0.6 });
-  expect(grouped.groups?.climate.x).toBe(0.4);
-  const edited = remove(moved, primary);
-  expect(edited.groups?.climate).toMatchObject({ primary: humidity, additional: [pressure] });
-  expect(remove(edited, humidity).markers[pressure]).toEqual({ x: 0.7, y: 0.6 });
-  expect(remove(grouped, "climate").groups).toEqual({});
+it("rejects an entity placed twice and a marker ID used twice", () => {
+  const [door, climate] = validate(sample).items;
+  if (!door || !climate) throw new Error("two markers expected");
+  expect(() =>
+    validate({ ...sample, items: [door, { ...climate, refs: [...climate.refs, ...door.refs] }] }),
+  ).toThrow("already placed");
+  expect(() => validate({ ...sample, items: [door, { ...climate, id: door.id }] })).toThrow(
+    "used twice",
+  );
+});
+
+it("records a replaced image's size", () => {
+  const layout = validate(sample);
+  expect(withImageSize(layout, 1000, 600)).toBe(layout);
+  expect(withImageSize(layout, 800, 400).floorplan).toEqual({
+    file: "floorplan.svg",
+    width: 800,
+    height: 400,
+  });
 });

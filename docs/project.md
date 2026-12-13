@@ -86,28 +86,39 @@ A floor plan with live entity markers.
 
 - Data: the subpage's `panel.config` section gives the data folder URL, for
   example `environment: {data: /local/my-home-<random>/}`. The folder holds
-  `environment.json`, which names the floor plan image in the same folder
-  and places entities on it:
+  `layout.json`, which names the floor plan image in the same folder and
+  places entities on it. Its format is homedash-glance's `homedash.layout`
+  contract (a copy is in `contracts/homedash/`), so homedash-glance shows
+  the same file:
 
   ```json
   {
-    "floorplan": "floorplan.webp",
-    "markers": {
-      "sensor.example_temperature": { "x": 0.42, "y": 0.31 }
-    }
+    "floorplan": { "file": "floorplan.webp", "width": 888, "height": 598 },
+    "items": [
+      {
+        "id": "living",
+        "name": "Living room",
+        "x": 0.42,
+        "y": 0.31,
+        "refs": ["sensor.example_temperature", "sensor.example_humidity"]
+      }
+    ]
   }
   ```
 
-  `x` and `y` are fractions of the image width and height, so a sharper
-  image with the same framing keeps every position. Replacing the image or
-  the JSON and redeploying changes the page; nothing is rebuilt.
-- A layout can also declare `groups` keyed by group ID. Each group gives
-  `name`, `x`, `y`, `primary` and an ordered `additional` list of entity
-  IDs. Each entity belongs to one map location. The marker displays the
-  primary value above up to two additional readings in configured order.
-  A +N badge counts any remaining readings. Its preview shows every
-  reading with its own 24-hour trend, and the detail charts
-  share one time range and cursor.
+  `x` and `y` are fractions of the image width and height, from its
+  top-left corner, and a marker is centred on its point; the image is
+  shown whole at the declared size's aspect. `refs` are entity IDs; each
+  entity belongs to one marker. Replacing the image or the JSON and
+  redeploying changes the page; nothing is rebuilt. When the loaded image
+  has another size, the page says so, and an administrator's Export saves
+  the new size.
+- A marker with several refs is one map location: it displays the first
+  as the primary value above up to two more readings in order. A +N badge
+  counts any remaining readings. Its preview shows every reading with its
+  own 24-hour trend, and the detail charts share one time range and
+  cursor. A marker placed by the editor gets an ID derived from its
+  entity ID.
 - Everyone sees the deployed layout. A marker's look depends on its entity
   (a value with unit, an on/off icon, home or away). Floor plan and List
   show a 24-hour history preview on hover. Clicking opens a panel dialog
@@ -120,7 +131,7 @@ A floor plan with live entity markers.
   - placing an entity by dragging it onto the plan or by choosing it and
     clicking the plan; moving and removing markers;
   - a draft kept only in that browser, invisible to other users;
-  - Export, which gives the complete `environment.json` to save into the
+  - Export, which gives the complete `layout.json` to save into the
     configuration repository. A draft that is not exported is discarded by
     the next deploy or by Discard.
 - Markers whose entity no longer exists are hidden for viewers and flagged in
@@ -143,7 +154,8 @@ A floor plan with live entity markers.
 | Released panel version (pinned, never `latest`) | configuration repository  |
 | `panel_custom` registration                     | configuration repository  |
 | User-to-subpage table, keyed by account name    | configuration repository  |
-| Floor plan image and `environment.json`         | configuration repository  |
+| Floor plan image and `layout.json`              | configuration repository  |
+| The `homedash.layout` format                    | homedash-glance           |
 | User IDs, states, history, registries           | Home Assistant at runtime |
 
 ## Delivery

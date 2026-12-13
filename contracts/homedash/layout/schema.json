@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://homedash-glance.contracts/layout/schema.json",
+  "x-source-kind": true,
+  "title": "homedash.layout",
+  "description": "Markers placed on a floor plan image. A point is a fraction of the image's width and height from its top-left corner, and a marker is centred on it. The image is shown whole and keeps its aspect ratio (CSS object-fit: contain); vectors.json fixes the arithmetic.",
+  "type": "object",
+  "required": ["floorplan", "items"],
+  "properties": {
+    "floorplan": {
+      "type": "object",
+      "required": ["file", "width", "height"],
+      "properties": {
+        "file": {
+          "description": "The image's file name, in the same folder as the layout.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.[A-Za-z0-9]+$"
+        },
+        "width": {
+          "description": "The image's natural width in pixels.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "description": "The image's natural height in pixels.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "items": {
+      "description": "Markers, drawn in array order. ids and refs are unique across all markers.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/Marker" }
+    }
+  },
+  "$defs": {
+    "Fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+    "Marker": {
+      "type": "object",
+      "required": ["id", "name", "x", "y", "refs"],
+      "properties": {
+        "id": { "$ref": "../common/schema.json#/$defs/Id" },
+        "name": {
+          "description": "The marker's own name; null to use the first ref's name.",
+          "oneOf": [{ "$ref": "../common/schema.json#/$defs/Name" }, { "type": "null" }]
+        },
+        "x": { "$ref": "#/$defs/Fraction" },
+        "y": { "$ref": "#/$defs/Fraction" },
+        "refs": {
+          "description": "The things shown at this marker, by their producers' refs. The first is the primary reading.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "../common/schema.json#/$defs/Ref" }
+        }
+      }
+    }
+  }
+}

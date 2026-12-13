@@ -1,0 +1,19 @@
+{
+  "floorplan": { "file": "floorplan.svg", "width": 1000, "height": 600 },
+  "items": [
+    {
+      "id": "binary-sensor-example-door",
+      "name": null,
+      "x": 0.345,
+      "y": 0.6,
+      "refs": ["binary_sensor.example_door"]
+    },
+    {
+      "id": "example-climate",
+      "name": "Example climate sensor",
+      "x": 0.27,
+      "y": 0.4,
+      "refs": ["sensor.example_temperature", "sensor.example_humidity", "sensor.example_pressure"]
+    }
+  ]
+}

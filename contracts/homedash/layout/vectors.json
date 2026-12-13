@@ -1,0 +1,113 @@
+{
+  "description": "Where a marker's centre lands. The image (width x height) is scaled by s = min(box_width / width, box_height / height), centred in the box, and the point (x, y) lands at left = (box_width - width*s)/2 + x*width*s, top = (box_height - height*s)/2 + y*height*s, in pixels from the box's top-left. Compare with a tolerance of 0.001 px.",
+  "cases": [
+    {
+      "image": {
+        "width": 1200,
+        "height": 800
+      },
+      "box": {
+        "width": 600,
+        "height": 400
+      },
+      "point": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "at": {
+        "left": 300.0,
+        "top": 200.0
+      }
+    },
+    {
+      "image": {
+        "width": 1200,
+        "height": 800
+      },
+      "box": {
+        "width": 600,
+        "height": 600
+      },
+      "point": {
+        "x": 0,
+        "y": 0
+      },
+      "at": {
+        "left": 0.0,
+        "top": 100.0
+      }
+    },
+    {
+      "image": {
+        "width": 1200,
+        "height": 800
+      },
+      "box": {
+        "width": 600,
+        "height": 600
+      },
+      "point": {
+        "x": 1,
+        "y": 1
+      },
+      "at": {
+        "left": 600.0,
+        "top": 500.0
+      }
+    },
+    {
+      "image": {
+        "width": 800,
+        "height": 1200
+      },
+      "box": {
+        "width": 600,
+        "height": 600
+      },
+      "point": {
+        "x": 0.25,
+        "y": 0.75
+      },
+      "at": {
+        "left": 200.0,
+        "top": 450.0
+      }
+    },
+    {
+      "image": {
+        "width": 1000,
+        "height": 1000
+      },
+      "box": {
+        "width": 300,
+        "height": 500
+      },
+      "point": {
+        "x": 0.1,
+        "y": 0.9
+      },
+      "at": {
+        "left": 30.0,
+        "top": 370.0
+      }
+    },
+    {
+      "image": {
+        "width": 1600,
+        "height": 900
+      },
+      "box": {
+        "width": 1600,
+        "height": 900
+      },
+      "point": {
+        "x": 0.345,
+        "y": 0.6
+      },
+      "at": {
+        "left": 552.0,
+        "top": 540.0
+      }
+    }
+  ]
+}

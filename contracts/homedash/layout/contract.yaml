@@ -1,0 +1,17 @@
+id: homedash.layout
+version: 1
+kind: message
+owner: homedash-glance
+producer: a layout editor, such as ha-panel's floor plan editor
+consumer: homedash-glance, ha-panel
+schema: schema.json
+# vectors.json holds placement vectors every consumer's tests run.
+invalid:
+  bad-file.json: /floorplan/file
+  out-of-range.json: /items/0/x
+  no-refs.json: /items/0/refs
+  duplicate-id.json: /items/1/id
+  duplicate-ref.json: /items/1/refs/0
+unique:
+  - /items/*/id
+  - /items/*/refs/*
