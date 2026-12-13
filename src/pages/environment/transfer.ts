@@ -9,18 +9,19 @@ export function downloadLayout(text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export async function copyLayout(text: string): Promise<void> {
+export async function copyLayout(text: string, container: HTMLElement | null): Promise<void> {
   if (navigator.clipboard) {
     await navigator.clipboard.writeText(text);
     return;
   }
 
   // A local HA instance can be served over HTTP, where Clipboard API is absent.
+  if (!container) throw new Error("Clipboard unavailable");
   const field = document.createElement("textarea");
   field.value = text;
   field.style.position = "fixed";
   field.style.opacity = "0";
-  document.body.append(field);
+  container.append(field);
   field.select();
   try {
     if (!document.execCommand("copy")) throw new Error("Clipboard unavailable");

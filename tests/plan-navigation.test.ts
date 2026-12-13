@@ -1,29 +1,25 @@
-import type { LitElement } from "lit";
+import { createElement, type PointerEvent } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { PlanNavigation } from "../src/pages/environment/plan-navigation";
+import { usePlanNavigation } from "../src/pages/environment/usePlanNavigation";
 
-async function createPan() {
-  const bounds = { left: 0, top: 0, width: 100, height: 100 };
+function createPan() {
   const viewport = {
+    dataset: { zoomed: "true" },
     scrollLeft: 12,
     scrollTop: 15,
-    getBoundingClientRect: () => bounds,
     setPointerCapture: vi.fn(),
-    scrollBy: vi.fn(),
     scrollTo: vi.fn(),
   };
-  const image = {
-    closest: () => viewport,
-    getBoundingClientRect: () => bounds,
-    isConnected: true,
-  } as unknown as HTMLImageElement;
-  const host = {
-    addController: vi.fn(),
-    requestUpdate: vi.fn(),
-    updateComplete: Promise.resolve(true),
-  } as unknown as LitElement;
-  const navigation = new PlanNavigation(host, () => image);
-  await navigation.zoomTo(2);
+
+  let navigation: ReturnType<typeof usePlanNavigation> | undefined;
+  function Harness() {
+    // Render with React so the real hook initializes its gesture refs.
+    navigation = usePlanNavigation();
+    return null;
+  }
+  renderToStaticMarkup(createElement(Harness));
+  if (!navigation) throw new Error("Plan navigation did not mount.");
   const pointer = (x: number, y: number) =>
     ({
       pointerId: 1,
@@ -35,12 +31,12 @@ async function createPan() {
       clientY: y,
       currentTarget: viewport,
       target: { closest: () => null },
-    }) as unknown as PointerEvent;
+    }) as unknown as PointerEvent<HTMLElement>;
   return { navigation, viewport, pointer };
 }
 
-it("suppresses the click after a pan even if pointer capture has ended", async () => {
-  const { navigation, viewport, pointer } = await createPan();
+it("suppresses the click after a pan even if pointer capture has ended", () => {
+  const { navigation, viewport, pointer } = createPan();
   navigation.startPan(pointer(0, 0));
   navigation.movePan(pointer(0, 8));
   navigation.endPan(pointer(0, 8));
@@ -50,8 +46,8 @@ it("suppresses the click after a pan even if pointer capture has ended", async (
   expect(navigation.consumePanClick()).toBe(false);
 });
 
-it("preserves normal clicks and clears stale suppression when a new press begins", async () => {
-  const { navigation, viewport, pointer } = await createPan();
+it("preserves normal clicks and clears stale suppression when a new press begins", () => {
+  const { navigation, viewport, pointer } = createPan();
   navigation.startPan(pointer(0, 0));
   navigation.movePan(pointer(2, 1));
   navigation.endPan(pointer(2, 1));

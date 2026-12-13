@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { bind, changedEntities, formatValue } from "../src/binding/state";
+import { bind, formatValue } from "../src/binding/state";
 import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
@@ -32,14 +32,4 @@ it("keeps categorical values and rejects scientific notation without a unit", ()
 it("formats one decimal with the requested locale", () => {
   expect(formatValue(21.53, "°C", "de-DE")).toBe("21,5 °C");
   expect(formatValue("home", undefined, "de-DE")).toBe("home");
-});
-
-it("compares selected states by identity", () => {
-  const state = entity(id, "21");
-  const previous = { [id]: state };
-  expect(
-    changedEntities(previous, { ...previous, "sensor.other": entity("sensor.other", "2") }, [id]),
-  ).toBe(false);
-  expect(changedEntities(previous, { [id]: { ...state } }, [id])).toBe(true);
-  expect(changedEntities(previous, {}, [id])).toBe(true);
 });

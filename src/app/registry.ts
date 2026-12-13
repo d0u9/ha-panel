@@ -1,4 +1,9 @@
 import type { Subpage } from "../core/subpage";
 import { environment } from "../pages/environment";
 
-export const subpages: readonly Subpage<unknown>[] = [environment];
+function register<T>(page: Subpage<T>): Subpage<unknown> {
+  // The shell passes the output of this page's validate only to its own Component.
+  return page as Subpage<unknown>;
+}
+
+export const subpages: readonly Subpage<unknown>[] = [register(environment)];

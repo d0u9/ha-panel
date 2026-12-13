@@ -44,9 +44,9 @@ the user-to-subpage table) belong to the configuration repository.
   subscribers, opens the stream for the first, closes it 5 seconds after the
   last leaves, replays the current value to late subscribers and refetches
   after a reconnect. Only collection modules call `subscribeMessage`.
-- **Subscribe and unsubscribe in pairs.** An element subscribes in
-  `connectedCallback` and calls the returned unsubscribe function in
-  `disconnectedCallback`.
+- **Subscribe and unsubscribe in pairs.** React components return the
+  unsubscribe function from `useEffect`, or pass the subscription to
+  `useSyncExternalStore`.
 - **Hiding is not access control.** Per-user filtering only shapes the
   interface. Never describe it, in code or docs, as a security boundary.
 
@@ -66,8 +66,8 @@ registry).
 - **Elements are defined through `defineElement`** (`src/core/elements.ts`),
   never `customElements.define` directly.
 - **Hosts fetch, widgets render.** A widget receives its input and options
-  as properties and only renders them. It never reads `hass`, subscribes or
-  fetches. The widget host resolves the binding, validates the input and
+  as props and only renders them. It never reads `hass`, uses the HA store
+  hooks, subscribes or fetches. The widget host resolves the binding, validates the input and
   renders the widget; a widget that throws or gets invalid input shows an
   error in its own place and leaves the page working.
 - **One binding rule.** One function turns an entity's state into a binding
@@ -91,8 +91,10 @@ registry).
   enough.
 - **Share on the second use.** A component moves to `src/widgets/` or
   `src/theme/` when a second page needs it, not before.
-- **Theme variables only.** Colours, fonts and spacing come from Home
-  Assistant's CSS variables, so light and dark themes both work.
+- **Own tokens only.** Colours, fonts and spacing come from `src/theme/`.
+  Home Assistant supplies the dark-mode flag and no styling variables.
+- **Portals stay in the shadow root.** Portal targets come from the
+  `PortalContainer` context.
 
 ## Ownership
 
@@ -105,12 +107,13 @@ something without a row adds the row and its owner in the same change.
 | History, statistics, registries | `hass.connection` websocket commands               | a second websocket, REST calls, a stored token                 |
 | Subscribe to HA data            | `getCollection` from `home-assistant-js-websocket` | reference counting, grace timers or reconnect handling by hand |
 | Call a service                  | `hass.callService`                                 | a raw websocket `call_service` message                         |
+| Observe frontend HA updates     | `src/data/hass-store.ts` and its hooks             | rerendering the React root for every HA update                 |
 | Identify the current user       | `hass.user`                                        | user lookups by name                                           |
 
 ## Changing code
 
 - **Look before writing — mandatory.** Check the JavaScript standard library
-  and Lit before this repository. In particular: `Array.prototype` methods,
+  and React before this repository. In particular: `Array.prototype` methods,
   `Object.entries`/`fromEntries`, `structuredClone`, `URL` and
   `URLSearchParams`, `Intl` for number and date formatting.
 - Formats change in place: the `panel.config` schema has no aliases or
@@ -129,11 +132,13 @@ Guarded now:
   `maxLines: 60` in `biome.json`. Never raise the limit; a flat table gets a
   per-file override there.
 
-- `tests/guards.test.ts` checks unique subpage IDs and element tags, reserves
+- `tests/guards.test.ts` checks unique subpage IDs, reserves
   `ha-` element names, allows `customElements.define` only in
   `defineElement`, and enforces the layer import boundaries (pages, widgets,
   binding, core, data). Page internals are private to their own subpage.
-  The guard also prevents widgets and bindings from reading the `hass` object.
+  It also prevents widgets and bindings from using the `hass` object or store
+  hooks, disallows `document.body`, and checks that HA CSS variables and
+  raw colors do not appear outside `src/theme/`.
 - Tests are type checked: `tsconfig.json` includes `tests/`.
 
 Each rule below gets its test with the first code it applies to; until then
@@ -147,8 +152,8 @@ it is kept by review.
 Rules no test can see, kept by review:
 
 - Hiding is not access control: a statement about wording, not code shape.
-- Subscribe and unsubscribe in pairs: pairing across two callbacks is not
-  visible to a source scan.
+- Subscribe and unsubscribe in pairs: cleanup pairing is not visible to a
+  source scan.
 - No deployment data in the repository: invented data is not detectable by
   pattern.
 

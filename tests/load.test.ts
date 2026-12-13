@@ -5,7 +5,7 @@ import { loadPageData } from "../src/data/load";
 const subpage: Subpage<unknown> = {
   id: "example",
   title: "Example",
-  element: "my-home-example",
+  Component: () => null,
   dataFiles: ["layout.json", "image.svg"],
   validate: (files) => files,
 };

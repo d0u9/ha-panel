@@ -116,7 +116,7 @@ A floor plan with live entity markers.
   registry, as in the HomeDash design: one series shape, chart libraries as
   renderers loaded with dynamic `import()`, indicators computed outside the
   chart as pure functions. Not built until a page needs a chart.
-- If HomeDash's frontend also uses Lit, shared modules (binding, widget
+- If HomeDash's frontend also uses React, shared modules (binding, widget
   host, chart) may later move into a package both projects use.
 
 ## Fact ownership
@@ -144,7 +144,7 @@ A floor plan with live entity markers.
 ## Tooling
 
 - mise pins tool versions (`mise.toml`); the npm lockfile pins packages.
-- Language and framework: TypeScript and Lit.
+- Language and framework: TypeScript, React and Tailwind CSS.
 - HA subscriptions: `home-assistant-js-websocket`, bundled into
   `my-home.js` because HA does not expose it to custom panels.
 - Lint and format: Biome.

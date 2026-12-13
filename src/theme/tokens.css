@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-panel: var(--panel-background);
+  --color-surface: var(--panel-surface);
+  --color-content: var(--panel-text);
+  --color-muted: var(--panel-muted);
+  --color-divider: var(--panel-divider);
+  --color-accent: var(--panel-accent);
+}
+
+@layer base {
+  :host {
+    display: block;
+    height: 100dvh;
+  }
+
+  .panel-theme {
+    --panel-background: #fafafa;
+    --panel-surface: #fff;
+    --panel-text: #212121;
+    --panel-muted: #727272;
+    --panel-divider: #e0e0e0;
+    --panel-accent: #039be5;
+    @apply h-full bg-panel text-content;
+    font-family: Roboto, system-ui, sans-serif;
+  }
+
+  .panel-theme.dark {
+    --panel-background: #111;
+    --panel-surface: #1c1c1c;
+    --panel-text: #e1e1e1;
+    --panel-muted: #a6a6a6;
+    --panel-divider: #393939;
+    --panel-accent: #03a9f4;
+    color-scheme: dark;
+  }
+}
+
+@layer components {
+  .panel-control {
+    @apply rounded-sm border border-divider bg-surface p-2 text-inherit enabled:cursor-pointer disabled:opacity-50 aria-pressed:border-accent aria-pressed:text-accent;
+  }
+}

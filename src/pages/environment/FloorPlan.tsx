@@ -1,0 +1,136 @@
+import { type CSSProperties, type DragEvent, useState } from "react";
+import { entityDragType } from "./EntityPanel";
+import type { Marker } from "./layout";
+import { PlanMarkers } from "./PlanMarkers";
+import type { usePlanNavigation } from "./usePlanNavigation";
+import { maxZoom, minZoom, zoomStep } from "./zoom";
+
+type Navigation = ReturnType<typeof usePlanNavigation>;
+
+interface FloorPlanProps {
+  imageUrl: URL;
+  file: string;
+  markers: Record<string, Marker>;
+  navigation: Navigation;
+  failed: boolean;
+  onError: () => void;
+  admin: boolean;
+  editing: boolean;
+  selected?: string;
+  select: (id: string) => void;
+  placeAt: (id: string | undefined, x: number, y: number) => void;
+  move: (id: string, point: Marker) => void;
+  remove: (id: string) => void;
+}
+
+function acceptsEntity(event: DragEvent, editing: boolean) {
+  return editing && event.dataTransfer.types.includes(entityDragType);
+}
+
+export function FloorPlan({
+  imageUrl,
+  file,
+  markers,
+  navigation,
+  failed,
+  onError,
+  admin,
+  editing,
+  selected,
+  select,
+  placeAt,
+  move,
+  remove,
+}: FloorPlanProps) {
+  const [aspect, setAspect] = useState(1);
+  const { zoom, startPan, movePan, endPan, viewportRef, imageRef, consumePanClick, pointAt } =
+    navigation;
+  const zoomed = zoom > minZoom;
+  if (failed) return <p role="alert">Could not load {file}.</p>;
+
+  return (
+    <section
+      className="grid size-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-clip [container-type:size] [place-items:safe_center] data-[zoomed=true]:cursor-grab data-[zoomed=true]:overflow-auto data-[zoomed=true]:overscroll-contain data-[zoomed=true]:select-none data-[zoomed=true]:[scrollbar-width:none] data-[zoomed=true]:active:cursor-grabbing"
+      data-zoomed={zoomed}
+      aria-label="Floor plan"
+      tabIndex={zoomed ? 0 : -1}
+      ref={viewportRef}
+      onPointerDown={startPan}
+      onPointerMove={movePan}
+      onPointerUp={endPan}
+      onPointerCancel={endPan}
+      onLostPointerCapture={endPan}
+    >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: Dropping uses the coordinates within the image. */}
+      <div
+        className="relative w-[calc(min(100cqw,100cqh*var(--plan-aspect))*var(--plan-zoom))]"
+        style={{ "--plan-aspect": aspect, "--plan-zoom": zoom } as CSSProperties}
+        onDragOver={(event) => {
+          if (acceptsEntity(event, editing)) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (!acceptsEntity(event, editing)) return;
+          event.preventDefault();
+          placeAt(event.dataTransfer.getData(entityDragType), event.clientX, event.clientY);
+        }}
+      >
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: Placing a new marker uses the clicked position. Placed markers support arrow keys. */}
+        <img
+          src={imageUrl.href}
+          alt="Floor plan"
+          draggable={false}
+          ref={imageRef}
+          className={`block h-auto w-full ${editing && selected ? "cursor-crosshair" : ""}`}
+          onClick={(event) => {
+            if (!consumePanClick()) placeAt(selected, event.clientX, event.clientY);
+          }}
+          onLoad={(event) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            if (naturalHeight) setAspect(naturalWidth / naturalHeight);
+          }}
+          onError={onError}
+        />
+        <PlanMarkers
+          markers={markers}
+          admin={admin}
+          editing={editing}
+          selected={selected}
+          pointAt={pointAt}
+          select={select}
+          move={move}
+          remove={remove}
+        />
+      </div>
+    </section>
+  );
+}
+
+export function PlanZoom({ navigation }: { navigation: Navigation }) {
+  const { zoom, fit, zoomBy } = navigation;
+
+  return (
+    <fieldset className="flex flex-wrap items-center gap-2" aria-label="Floor plan zoom">
+      <button
+        className="panel-control"
+        type="button"
+        aria-label="Zoom out"
+        disabled={zoom === minZoom}
+        onClick={() => zoomBy(1 / zoomStep)}
+      >
+        −
+      </button>
+      <button className="panel-control" type="button" aria-label="Fit to view" onClick={fit}>
+        {zoom === minZoom ? "Fit" : `${Math.round(zoom * 100)}%`}
+      </button>
+      <button
+        className="panel-control"
+        type="button"
+        aria-label="Zoom in"
+        disabled={zoom === maxZoom}
+        onClick={() => zoomBy(zoomStep)}
+      >
+        +
+      </button>
+    </fieldset>
+  );
+}

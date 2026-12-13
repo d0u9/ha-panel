@@ -9,7 +9,10 @@ const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 const exponent = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+$/;
 
 export function bind(states: HassEntityStates, entityId: string): Binding {
-  const state = states[entityId];
+  return bindState(states[entityId]);
+}
+
+export function bindState(state: HassEntityState | undefined): Binding {
   if (!state) return { ok: false, issue: "missing" };
 
   const raw = state.state;
@@ -31,12 +34,4 @@ export function formatValue(value: string | number, unit?: string, locale?: stri
       ? new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)
       : value;
   return unit ? `${formatted} ${unit}` : formatted;
-}
-
-export function changedEntities(
-  previous: HassEntityStates,
-  next: HassEntityStates,
-  ids: readonly string[],
-): boolean {
-  return ids.some((id) => previous[id] !== next[id]);
 }

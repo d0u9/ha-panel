@@ -1,0 +1,47 @@
+import { expect, it, vi } from "vitest";
+import { createHassStore, selectEntities } from "../src/data/hass-store";
+import { entity } from "./entity-fixtures";
+
+const id = "sensor.example_temperature";
+const state = entity(id, "21");
+const snapshot = { states: { [id]: state }, user: { is_admin: false } };
+
+it("stores the HA snapshot by identity and notifies subscriptions only on change", () => {
+  const store = createHassStore();
+  const listener = vi.fn(() => store.get());
+  const unsubscribe = store.subscribe(listener);
+
+  expect(store.get()).toBeUndefined();
+  store.set(snapshot);
+  store.set(snapshot);
+  expect(store.get()).toBe(snapshot);
+  expect(listener).toHaveBeenCalledOnce();
+  expect(listener.mock.results[0].value).toBe(snapshot);
+  unsubscribe();
+
+  store.set({ ...snapshot, themes: { darkMode: true } });
+  expect(listener).toHaveBeenCalledOnce();
+  expect(createHassStore().get()).toBeUndefined();
+});
+
+it("preserves the selection identity until a selected entity changes", () => {
+  const store = createHassStore();
+  const select = selectEntities(store, [id]);
+  expect(select()).toEqual([undefined]);
+  store.set(snapshot);
+  const selection = select();
+  expect(selection[0]).toBe(state);
+
+  store.set({
+    ...snapshot,
+    states: { ...snapshot.states, "sensor.other": entity("sensor.other", "1") },
+  });
+  expect(select()).toBe(selection);
+  const next = { ...state, state: "22" };
+  store.set({ ...snapshot, states: { [id]: next } });
+  expect(select()).not.toBe(selection);
+  expect(select()[0]).toBe(next);
+
+  store.set({ ...snapshot, states: {} });
+  expect(select()).toEqual([undefined]);
+});
