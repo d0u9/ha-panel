@@ -1,24 +1,26 @@
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { html as staticHtml, unsafeStatic } from "lit/static-html.js";
+import type { PageData, Subpage } from "../core/subpage";
 import { loadPageData } from "../data/load";
 import { subpages } from "./registry";
-import type { PageData, Subpage } from "./subpage";
+
+type PanelConfig = Record<string, { data?: string } | undefined>;
 
 export class MyHomeShell extends LitElement {
   static properties = {
-    hass: { attribute: false },
     panel: { attribute: false },
     route: { attribute: false },
     narrow: { attribute: false },
     data: { state: true },
   };
 
-  declare hass?: unknown;
-  declare panel?: { config?: Record<string, { data?: string }> };
+  declare panel?: { config?: PanelConfig };
   declare route?: { prefix: string; path: string };
   declare narrow?: boolean;
   private data: PageData<unknown> = { status: "loading" };
+  private folder?: string;
   private pending?: Promise<PageData<unknown>>;
+  private currentHass?: unknown;
 
   static styles = css`
     :host {
@@ -32,12 +34,27 @@ export class MyHomeShell extends LitElement {
     }
   `;
 
+  // Home Assistant sets hass on every state change. The shell does not render
+  // it; it hands the new value to the page, which decides whether to update.
+  set hass(hass: unknown) {
+    this.currentHass = hass;
+    const page = this.renderRoot?.querySelector<HTMLElement & { hass?: unknown }>("[data-page]");
+    if (page) page.hass = hass;
+  }
+
+  get hass(): unknown {
+    return this.currentHass;
+  }
+
   protected willUpdate(changed: PropertyValues<this>) {
     const selected = subpages[0];
     if (!changed.has("panel") || !selected) return;
+    const folder = this.panel?.config?.[selected.id]?.data;
+    if (folder === this.folder && this.pending) return;
 
+    this.folder = folder;
     this.data = { status: "loading" };
-    const pending = loadPageData(selected, this.panel?.config?.[selected.id]?.data, fetch);
+    const pending = loadPageData(selected, folder, fetch);
     this.pending = pending;
     void pending.then((data) => {
       if (this.pending === pending) this.data = data;
@@ -46,7 +63,7 @@ export class MyHomeShell extends LitElement {
 
   private renderPage(page: Subpage<unknown>) {
     const tag = unsafeStatic(page.element);
-    return staticHtml`<${tag} .hass=${this.hass} .data=${this.data}></${tag}>`;
+    return staticHtml`<${tag} data-page .hass=${this.currentHass} .data=${this.data}></${tag}>`;
   }
 
   render() {

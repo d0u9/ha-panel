@@ -1,3 +1,4 @@
 import { MyHomeShell } from "./app/shell";
+import { defineElement } from "./core/elements";
 
-customElements.define("my-home-panel", MyHomeShell);
+defineElement("my-home-panel", MyHomeShell);

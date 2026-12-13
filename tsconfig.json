@@ -5,7 +5,9 @@
     "moduleResolution": "bundler",
     "strict": true,
     "useDefineForClassFields": false,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src", "tests"]
 }

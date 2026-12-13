@@ -1,18 +1,35 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { subpages } from "../src/app/registry";
 
-const sources = readdirSync("src", { recursive: true })
-  .filter((file) => /\.[cm]?[jt]sx?$/.test(file))
-  .map((file) => ({ file, code: readFileSync(resolve("src", file), "utf8") }));
+// Source text of every module under src/, keyed by its path inside src/.
+const raw = import.meta.glob<string>("../src/**/*.{ts,js}", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const sources = Object.entries(raw).map(([key, code]) => ({
+  file: key.replace("../src/", ""),
+  code,
+}));
 
+// Paths inside src/ that a module imports through relative specifiers.
 function imports(file: string, code: string) {
   const specifiers = code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.[^"']+)["']/g);
   return Array.from(specifiers, ([, specifier]) =>
-    relative("src", resolve("src", dirname(file), specifier)),
+    new URL(specifier, `file:///src/${file}`).pathname.replace("/src/", ""),
   );
 }
+
+function violations(source: RegExp, target: RegExp, except: string[] = []) {
+  return sources
+    .filter(({ file }) => source.test(file) && !except.includes(file))
+    .filter(({ file, code }) => imports(file, code).some((path) => target.test(path)))
+    .map(({ file }) => file);
+}
+
+it("reads the source tree", () => {
+  expect(sources.map(({ file }) => file)).toContain("app/registry.ts");
+});
 
 it("keeps subpage IDs and tags unique", () => {
   expect(new Set(subpages.map((page) => page.id)).size).toBe(subpages.length);
@@ -20,27 +37,27 @@ it("keeps subpage IDs and tags unique", () => {
 });
 
 it("allows only the registry to import pages, including from other pages", () => {
-  const violations = sources.filter(
-    ({ file, code }) =>
-      file !== "app/registry.ts" &&
-      imports(file, code).some((target) => /^pages(?:\/|$)/.test(target)),
-  );
-  expect(violations.map(({ file }) => file)).toEqual([]);
+  expect(violations(/./, /^pages(\/|$)/, ["app/registry.ts"])).toEqual([]);
 });
 
 it("keeps widget and binding imports independent of data and pages", () => {
-  const violations = sources.filter(
-    ({ file, code }) =>
-      /^(widgets|binding)\//.test(file) &&
-      imports(file, code).some((target) => /^(data|pages)(?:\/|$)/.test(target)),
+  expect(violations(/^(widgets|binding)\//, /^(data|pages)(\/|$)/)).toEqual([]);
+});
+
+it("keeps core free of other layers and data free of the shell", () => {
+  expect(violations(/^core\//, /^(?!core\/)/)).toEqual([]);
+  expect(violations(/^data\//, /^(app|pages|widgets|binding)(\/|$)/)).toEqual([]);
+});
+
+it("defines custom elements only through defineElement", () => {
+  const direct = sources.filter(
+    ({ file, code }) => file !== "core/elements.ts" && /customElements\.define\s*\(/.test(code),
   );
-  expect(violations.map(({ file }) => file)).toEqual([]);
+  expect(direct.map(({ file }) => file)).toEqual([]);
 });
 
 it("reserves ha- custom element names for Home Assistant", () => {
   expect(subpages.map(({ element }) => element).filter((tag) => tag.startsWith("ha-"))).toEqual([]);
-  const violations = sources.filter(({ code }) =>
-    /customElements\.define\s*\(\s*["'`]ha-/.test(code),
-  );
-  expect(violations.map(({ file }) => file)).toEqual([]);
+  const literal = sources.filter(({ code }) => /defineElement\s*\(\s*["'`]ha-/.test(code));
+  expect(literal.map(({ file }) => file)).toEqual([]);
 });

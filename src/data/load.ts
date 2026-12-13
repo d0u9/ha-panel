@@ -1,4 +1,4 @@
-import type { PageData, Subpage } from "../app/subpage";
+import type { PageData, Subpage } from "../core/subpage";
 
 export function dataUrl(folder: string, file: string): URL {
   const base = new URL(folder, globalThis.location?.origin);
@@ -13,7 +13,7 @@ async function readFile(folder: string, file: string, fetchFn: typeof fetch) {
     const value: unknown = await (file.endsWith(".json") ? response.json() : response.text());
     return [file, value] as const;
   } catch (error) {
-    throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`${file}: ${messageOf(error)}`);
   }
 }
 
@@ -31,12 +31,20 @@ export async function loadPageData<T>(
     const entries = await Promise.all(
       subpage.dataFiles.map((file) => readFile(folder, file, fetchFn)),
     );
-    try {
-      return { status: "ready", value: subpage.validate(Object.fromEntries(entries)) };
-    } catch (error) {
-      throw new Error(`${files}: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    return { status: "ready", value: validateWith(subpage, Object.fromEntries(entries)) };
   } catch (error) {
-    return { status: "error", message: error instanceof Error ? error.message : String(error) };
+    return { status: "error", message: messageOf(error) };
   }
+}
+
+function validateWith<T>(subpage: Subpage<T>, files: Record<string, unknown>): T {
+  try {
+    return subpage.validate(files);
+  } catch (error) {
+    throw new Error(`${subpage.dataFiles.join(", ")}: ${messageOf(error)}`);
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

@@ -55,12 +55,16 @@ the user-to-subpage table) belong to the configuration repository.
 Adapted from the HomeDash frontend design (Widget Host, Binding, View
 registry).
 
-- **Layers.** `src/app/` holds the shell and router; `src/pages/<id>/` one
+- **Layers.** `src/core/` holds types and helpers every layer shares (the
+  subpage interface, `defineElement`) and imports no other layer;
+  `src/app/` holds the shell and router; `src/pages/<id>/` one
   subpage each; `src/widgets/` the widget registry, the widget host and the
   widgets; `src/binding/` turning HA state into widget input; `src/data/`
   collections and data folder loading; `src/theme/` shared styles. Pages
   never import each other. `src/widgets/` and `src/binding/` never import
-  `src/data/` or a page.
+  `src/data/` or a page. `src/data/` imports only `src/core/`.
+- **Elements are defined through `defineElement`** (`src/core/elements.ts`),
+  never `customElements.define` directly.
 - **Hosts fetch, widgets render.** A widget receives its input and options
   as properties and only renders them. It never reads `hass`, subscribes or
   fetches. The widget host resolves the binding, validates the input and
@@ -126,7 +130,10 @@ Guarded now:
   per-file override there.
 
 - `tests/guards.test.ts` checks unique subpage IDs and element tags, reserves
-  `ha-` element names, and enforces page, widget and binding import boundaries.
+  `ha-` element names, allows `customElements.define` only in
+  `defineElement`, and enforces the layer import boundaries (pages, widgets,
+  binding, core, data).
+- Tests are type checked: `tsconfig.json` includes `tests/`.
 
 Each rule below gets its test with the first code it applies to; until then
 it is kept by review.

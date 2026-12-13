@@ -1,5 +1,6 @@
 import { html, LitElement, type PropertyValues } from "lit";
-import type { PageData, Subpage } from "../../app/subpage";
+import { defineElement } from "../../core/elements";
+import type { PageData, Subpage } from "../../core/subpage";
 
 interface EnvironmentData {
   floorplan: string;
@@ -54,4 +55,4 @@ class MyHomeEnvironment extends LitElement {
   }
 }
 
-customElements.define(environment.element, MyHomeEnvironment);
+defineElement(environment.element, MyHomeEnvironment);

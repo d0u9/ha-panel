@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { Subpage } from "../src/app/subpage";
+import type { Subpage } from "../src/core/subpage";
 import { loadPageData } from "../src/data/load";
 
 const subpage: Subpage<unknown> = {
