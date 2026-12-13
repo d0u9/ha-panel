@@ -132,7 +132,8 @@ Guarded now:
 - `tests/guards.test.ts` checks unique subpage IDs and element tags, reserves
   `ha-` element names, allows `customElements.define` only in
   `defineElement`, and enforces the layer import boundaries (pages, widgets,
-  binding, core, data).
+  binding, core, data). Page internals are private to their own subpage.
+  The guard also prevents widgets and bindings from reading the `hass` object.
 - Tests are type checked: `tsconfig.json` includes `tests/`.
 
 Each rule below gets its test with the first code it applies to; until then
@@ -142,7 +143,6 @@ it is kept by review.
 | ----------------------------------------------- | ---------------- | ------------------------ |
 | Only collection modules call `subscribeMessage` | source scan test | no collections yet       |
 | Ownership table matches the code                | table check      | only `hass` owners exist |
-| Widgets never read `hass`                       | source scan test | no widgets yet           |
 
 Rules no test can see, kept by review:
 

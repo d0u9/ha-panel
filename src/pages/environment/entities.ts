@@ -1,0 +1,45 @@
+import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
+import type { Layout } from "./layout";
+
+export interface EntityRow {
+  id: string;
+  name: string;
+  state?: string;
+  placed: boolean;
+  missing: boolean;
+}
+
+export const filters = {
+  all: { label: "All", matches: () => true },
+  placed: { label: "Placed", matches: (row: EntityRow) => row.placed },
+  unplaced: { label: "Unplaced", matches: (row: EntityRow) => !row.placed },
+  missing: { label: "Missing", matches: (row: EntityRow) => row.missing },
+};
+
+export type Filter = keyof typeof filters;
+
+export function entityName(id: string, state?: HassEntityState): string {
+  return state?.attributes.friendly_name || id;
+}
+
+export function listEntities(states: HassEntityStates, layout: Layout): EntityRow[] {
+  const ids = new Set([...Object.keys(states), ...Object.keys(layout.markers)]);
+  return Array.from(ids, (id) => ({
+    id,
+    name: entityName(id, states[id]),
+    state: states[id]?.state,
+    placed: Object.hasOwn(layout.markers, id),
+    missing: !Object.hasOwn(states, id),
+  }));
+}
+
+export function search(list: EntityRow[], query: string, filter: Filter): EntityRow[] {
+  const term = query.trim().toLowerCase();
+  return list
+    .filter(
+      (row) =>
+        filters[filter].matches(row) &&
+        (row.id.toLowerCase().includes(term) || row.name.toLowerCase().includes(term)),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}

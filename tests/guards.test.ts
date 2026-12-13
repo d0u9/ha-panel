@@ -36,8 +36,21 @@ it("keeps subpage IDs and tags unique", () => {
   expect(new Set(subpages.map((page) => page.element)).size).toBe(subpages.length);
 });
 
-it("allows only the registry to import pages, including from other pages", () => {
-  expect(violations(/./, /^pages(\/|$)/, ["app/registry.ts"])).toEqual([]);
+it("allows only the registry to import a subpage entry point", () => {
+  expect(violations(/./, /^pages\/[^/]+(?:\/index(?:\.[jt]s)?)?\/?$/, ["app/registry.ts"])).toEqual(
+    [],
+  );
+});
+
+it("keeps page internals private to their own subpage", () => {
+  const violations = sources.filter(({ file, code }) =>
+    imports(file, code).some((target) => {
+      const page = /^pages\/[^/]+\//.exec(target)?.[0];
+      const entryPoint = /^pages\/[^/]+\/index(?:\.[jt]s)?$/.test(target);
+      return page && !file.startsWith(page) && !(entryPoint && file === "app/registry.ts");
+    }),
+  );
+  expect(violations.map(({ file }) => file)).toEqual([]);
 });
 
 it("keeps widget and binding imports independent of data and pages", () => {
@@ -60,4 +73,11 @@ it("reserves ha- custom element names for Home Assistant", () => {
   expect(subpages.map(({ element }) => element).filter((tag) => tag.startsWith("ha-"))).toEqual([]);
   const literal = sources.filter(({ code }) => /defineElement\s*\(\s*["'`]ha-/.test(code));
   expect(literal.map(({ file }) => file)).toEqual([]);
+});
+
+it("keeps widgets and bindings independent of the HA frontend object", () => {
+  const violations = sources.filter(
+    ({ file, code }) => /^(widgets|binding)\//.test(file) && /\bhass\b/.test(code),
+  );
+  expect(violations.map(({ file }) => file)).toEqual([]);
 });

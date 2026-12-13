@@ -8,5 +8,5 @@ export interface Subpage<T> {
 
 export type PageData<T> =
   | { status: "loading" }
-  | { status: "ready"; value: T }
+  | { status: "ready"; value: T; folder: URL }
   | { status: "error"; message: string };

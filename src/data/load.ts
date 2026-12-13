@@ -1,19 +1,19 @@
 import type { PageData, Subpage } from "../core/subpage";
 
-export function dataUrl(folder: string, file: string): URL {
+export function dataUrl(folder: string, file = ""): URL {
   const base = new URL(folder, globalThis.location?.origin);
   if (!base.pathname.endsWith("/")) base.pathname += "/";
   return new URL(file, base);
 }
 
-async function readFile(folder: string, file: string, fetchFn: typeof fetch) {
+async function readFile(folder: URL, file: string, fetchFn: typeof fetch) {
   try {
-    const response = await fetchFn(dataUrl(folder, file), { cache: "no-cache" });
+    const response = await fetchFn(new URL(file, folder), { cache: "no-cache" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const value: unknown = await (file.endsWith(".json") ? response.json() : response.text());
     return [file, value] as const;
   } catch (error) {
-    throw new Error(`${file}: ${messageOf(error)}`);
+    throw new FileError(`${file}: ${messageOf(error)}`);
   }
 }
 
@@ -28,22 +28,20 @@ export async function loadPageData<T>(
   }
 
   try {
+    const base = dataUrl(folder);
     const entries = await Promise.all(
-      subpage.dataFiles.map((file) => readFile(folder, file, fetchFn)),
+      subpage.dataFiles.map((file) => readFile(base, file, fetchFn)),
     );
-    return { status: "ready", value: validateWith(subpage, Object.fromEntries(entries)) };
+    return { status: "ready", value: subpage.validate(Object.fromEntries(entries)), folder: base };
   } catch (error) {
-    return { status: "error", message: messageOf(error) };
+    return {
+      status: "error",
+      message: error instanceof FileError ? error.message : `${files}: ${messageOf(error)}`,
+    };
   }
 }
 
-function validateWith<T>(subpage: Subpage<T>, files: Record<string, unknown>): T {
-  try {
-    return subpage.validate(files);
-  } catch (error) {
-    throw new Error(`${subpage.dataFiles.join(", ")}: ${messageOf(error)}`);
-  }
-}
+class FileError extends Error {}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

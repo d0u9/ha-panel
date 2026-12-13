@@ -63,7 +63,7 @@ export class MyHomeShell extends LitElement {
 
   private renderPage(page: Subpage<unknown>) {
     const tag = unsafeStatic(page.element);
-    return staticHtml`<${tag} data-page .hass=${this.currentHass} .data=${this.data}></${tag}>`;
+    return staticHtml`<${tag} data-page .hass=${this.currentHass} .data=${this.data} .narrow=${this.narrow}></${tag}>`;
   }
 
   render() {

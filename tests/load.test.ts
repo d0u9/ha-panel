@@ -22,6 +22,7 @@ it("loads JSON and text from the configured folder", async () => {
   await expect(loadPageData(subpage, "/layout", fetchFn)).resolves.toEqual({
     status: "ready",
     value: { "layout.json": { markers: {} }, "image.svg": "<svg/>" },
+    folder: new URL("https://example.test/layout/"),
   });
   expect(fetchFn.mock.calls.map(([url]) => String(url))).toEqual([
     "https://example.test/layout/layout.json",
