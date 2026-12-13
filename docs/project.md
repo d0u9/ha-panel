@@ -101,9 +101,19 @@ A floor plan with live entity markers.
   `x` and `y` are fractions of the image width and height, so a sharper
   image with the same framing keeps every position. Replacing the image or
   the JSON and redeploying changes the page; nothing is rebuilt.
+- A layout can also declare `groups` keyed by group ID. Each group gives
+  `name`, `x`, `y`, `primary` and an ordered `additional` list of entity
+  IDs. Each entity belongs to one map location. The marker displays the
+  primary value above up to two additional readings in configured order.
+  A +N badge counts any remaining readings. Its preview shows every
+  reading with its own 24-hour trend, and the detail charts
+  share one time range and cursor.
 - Everyone sees the deployed layout. A marker's look depends on its entity
-  (a value with unit, an on/off icon, home or away); clicking it opens Home
-  Assistant's own details dialog.
+  (a value with unit, an on/off icon, home or away). Floor plan and List
+  show a 24-hour history preview on hover. Clicking opens a panel dialog
+  with 1-hour, 24-hour, 7-day and 30-day ranges. Home Assistant's recorder
+  supplies the data through its history stream. The detail chart cursor
+  shows the time and recorded state. Time without recorded data stays blank.
 - Administrators (`hass.user.is_admin`) get an edit mode:
   - a list of every entity, of any domain, searchable by name, entity ID,
     area and device, filterable by placed and not placed;

@@ -1,5 +1,5 @@
 import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
-import type { Layout } from "./layout";
+import { type Layout, placedPoints } from "./layout";
 
 export interface EntityRow {
   id: string;
@@ -23,12 +23,13 @@ export function entityName(id: string, state?: HassEntityState): string {
 }
 
 export function listEntities(states: HassEntityStates, layout: Layout): EntityRow[] {
-  const ids = new Set([...Object.keys(states), ...Object.keys(layout.markers)]);
+  const placed = placedPoints(layout);
+  const ids = new Set([...Object.keys(states), ...Object.keys(placed)]);
   return Array.from(ids, (id) => ({
     id,
     name: entityName(id, states[id]),
     state: states[id]?.state,
-    placed: Object.hasOwn(layout.markers, id),
+    placed: Object.hasOwn(placed, id),
     missing: !Object.hasOwn(states, id),
   }));
 }

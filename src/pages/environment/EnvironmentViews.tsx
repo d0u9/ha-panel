@@ -1,8 +1,9 @@
 import { List, Map as MapIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { formatValue } from "../../binding/state";
+import { useHistoryTrigger } from "./history/HistoryInteractions";
 import type { Layout } from "./layout";
-import { usePlacedEntities } from "./usePlacedEntities";
+import { canShowEntity, usePlacedEntities } from "./usePlacedEntities";
 
 const views = [
   { id: "floor", title: "Floor plan", Icon: MapIcon },
@@ -63,14 +64,9 @@ export function EnvironmentTabs({
   );
 }
 
-export function EnvironmentList({
-  markers,
-  admin,
-}: {
-  markers: Layout["markers"];
-  admin: boolean;
-}) {
-  const entities = usePlacedEntities(markers, admin);
+export function EnvironmentList({ layout, admin }: { layout: Layout; admin: boolean }) {
+  const entities = usePlacedEntities(layout).filter((entity) => canShowEntity(entity, admin));
+  const history = useHistoryTrigger();
   return (
     <div className="panel-card max-w-3xl">
       {entities.length === 0 ? (
@@ -78,17 +74,20 @@ export function EnvironmentList({
       ) : (
         <ul>
           {entities.map(({ id, name, binding, stateText }) => (
-            <li
-              key={id}
-              className="flex items-center justify-between gap-4 border-b border-divider/60 px-2 py-3 last:border-b-0"
-            >
-              <div className="min-w-0 wrap-anywhere">
-                <div className="text-sm leading-snug font-semibold">{name}</div>
-                <div className="mt-0.5 text-xs text-muted">{id}</div>
-              </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium tabular-nums">
-                {binding.ok ? formatValue(binding.value, binding.unit) : stateText}
-              </span>
+            <li key={id} className="border-b border-divider/60 last:border-b-0">
+              <button
+                className="entity-row flex items-center justify-between gap-4"
+                type="button"
+                {...history({ ids: [id], name })}
+              >
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="block text-sm leading-snug font-semibold">{name}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{id}</span>
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium tabular-nums">
+                  {binding.ok ? formatValue(binding.value, binding.unit) : stateText}
+                </span>
+              </button>
             </li>
           ))}
         </ul>

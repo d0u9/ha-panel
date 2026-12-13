@@ -120,6 +120,10 @@
     backdrop-filter: blur(10px);
   }
 
+  .marker.marker-group {
+    @apply flex-col gap-0.5 rounded-2xl px-2.5 py-1.5;
+  }
+
   .marker[aria-pressed="true"] {
     border-color: var(--panel-accent);
     color: var(--panel-accent);
@@ -128,6 +132,16 @@
   .marker-tooltip {
     @apply absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-xl border border-divider bg-surface px-3 py-2 text-start text-xs text-content;
     box-shadow: var(--panel-popover-shadow);
+  }
+
+  .history-preview,
+  .history-dialog {
+    box-shadow: var(--panel-popover-shadow);
+  }
+
+  .history-dialog::backdrop {
+    background: color-mix(in srgb, var(--panel-text) 35%, transparent);
+    backdrop-filter: blur(3px);
   }
 
   .panel-card {

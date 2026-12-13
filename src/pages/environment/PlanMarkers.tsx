@@ -1,7 +1,8 @@
 import { type PointerEvent, useRef } from "react";
+import { useHistoryTrigger } from "./history/HistoryInteractions";
 import { type Layout, type Marker, roundedFraction } from "./layout";
-import { renderMarker } from "./markers/registry";
-import { usePlacedEntities } from "./usePlacedEntities";
+import { renderReadings } from "./markers/registry";
+import { useFloorPins } from "./usePlacedEntities";
 
 const arrowMoves: Readonly<Record<string, Marker>> = {
   ArrowLeft: { x: -0.005, y: 0 },
@@ -11,7 +12,7 @@ const arrowMoves: Readonly<Record<string, Marker>> = {
 };
 
 interface PlanMarkersProps {
-  markers: Layout["markers"];
+  layout: Layout;
   admin: boolean;
   editing: boolean;
   selected?: string;
@@ -53,9 +54,10 @@ function useMarkerDrag({ editing, select, move, pointAt }: PlanMarkersProps) {
 }
 
 export function PlanMarkers(props: PlanMarkersProps) {
-  const { markers, admin, editing, selected, move, remove, select } = props;
-  const entities = usePlacedEntities(markers, admin);
+  const { layout, admin, editing, selected, move, remove, select } = props;
+  const pins = useFloorPins(layout, admin);
   const drag = useMarkerDrag(props);
+  const history = useHistoryTrigger();
 
   function onKey(event: React.KeyboardEvent<HTMLButtonElement>, id: string, point: Marker) {
     if (!editing) return;
@@ -71,31 +73,34 @@ export function PlanMarkers(props: PlanMarkersProps) {
     move(id, { x: roundedFraction(point.x + offset.x), y: roundedFraction(point.y + offset.y) });
   }
 
-  return entities.map(({ id, binding, point, name, stateText }) => {
-    const label = `${name} · ${stateText}`;
+  return pins.map(({ id, point, name, readings, members, reading }) => {
+    const { binding, stateText } = reading;
+    const label = `${name} · ${stateText}${members.length > 1 ? ` · ${members.length} readings` : ""}`;
     return (
       <button
         key={id}
         type="button"
         aria-label={label}
         aria-pressed={editing ? selected === id : undefined}
-        className={`marker group absolute z-1 -translate-1/2 whitespace-nowrap hover:z-2 focus:z-2 ${editing ? "enabled:cursor-grab touch-none" : ""} ${binding.ok ? "" : "text-muted"}`}
+        className={`marker ${readings.length > 1 ? "marker-group" : ""} group absolute z-1 -translate-1/2 whitespace-nowrap hover:z-2 focus:z-2 ${editing ? "enabled:cursor-grab touch-none" : ""} ${binding.ok ? "" : "text-muted"}`}
         style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
-        onClick={(event) => event.currentTarget.focus()}
+        {...(!editing && history({ ids: members, name }))}
         onPointerDown={(event) => drag.start(event, id)}
         onPointerMove={drag.update}
         onLostPointerCapture={drag.end}
         onPointerCancel={drag.end}
         onKeyDown={(event) => onKey(event, id, point)}
       >
-        {binding.ok || admin ? renderMarker(binding, id) : stateText}
-        <span
-          aria-hidden="true"
-          className="marker-tooltip pointer-events-none hidden group-hover:block group-focus:block"
-        >
-          <span className="block font-semibold">{name}</span>
-          <span className="mt-0.5 block font-normal text-muted">{stateText}</span>
-        </span>
+        {renderReadings(readings, admin)}
+        {editing && (
+          <span
+            aria-hidden="true"
+            className="marker-tooltip pointer-events-none hidden group-hover:block group-focus:block"
+          >
+            <span className="block font-semibold">{name}</span>
+            <span className="mt-0.5 block font-normal text-muted">{stateText}</span>
+          </span>
+        )}
       </button>
     );
   });

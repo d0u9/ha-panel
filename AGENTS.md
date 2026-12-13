@@ -135,6 +135,8 @@ something without a row adds the row and its owner in the same change.
 
 Guarded now:
 
+- `tests/guards.test.ts` permits HA message subscriptions only in `src/data/collections/`.
+
 - Function length: Biome rule `noExcessiveLinesPerFunction` with
   `maxLines: 60` in `biome.json`. Never raise the limit; a flat table gets a
   per-file override there.
@@ -151,10 +153,9 @@ Guarded now:
 Each rule below gets its test with the first code it applies to; until then
 it is kept by review.
 
-| Rule                                            | Planned guard    | Why none yet             |
-| ----------------------------------------------- | ---------------- | ------------------------ |
-| Only collection modules call `subscribeMessage` | source scan test | no collections yet       |
-| Ownership table matches the code                | table check      | only `hass` owners exist |
+| Rule                             | Planned guard | Why none yet             |
+| -------------------------------- | ------------- | ------------------------ |
+| Ownership table matches the code | table check   | only `hass` owners exist |
 
 Rules no test can see, kept by review:
 

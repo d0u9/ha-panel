@@ -7,6 +7,7 @@ import { EntityPanel } from "./EntityPanel";
 import { EnvironmentList, EnvironmentTabs, type EnvironmentView } from "./EnvironmentViews";
 import type { Filter } from "./entities";
 import { FloorPlan, PlanZoom } from "./FloorPlan";
+import { HistoryInteractions } from "./history/HistoryInteractions";
 import { exportLayout, type Layout, type Marker, place, remove } from "./layout";
 import { copyLayout, downloadLayout } from "./transfer";
 import { usePlanNavigation } from "./usePlanNavigation";
@@ -177,7 +178,7 @@ function FloorView({
           <FloorPlan
             key={imageUrl.href}
             imageUrl={imageUrl}
-            markers={editor.layout.markers}
+            layout={editor.layout}
             onError={onImageError}
             navigation={navigation}
             admin={admin}
@@ -226,45 +227,47 @@ function EnvironmentWorkspace({
   const prefix = useId();
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <h1 className="sr-only">Environment</h1>
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <EnvironmentTabs prefix={prefix} view={view} onSelect={setView} />
-        {view === "floor" && (
-          <div className="flex flex-wrap items-center gap-2">
-            {!imageFailed && <PlanZoom navigation={navigation} />}
-            {admin && <EditActions editor={editor} />}
-          </div>
-        )}
-      </header>
-      <div
-        id={`${prefix}-floor-view`}
-        role="tabpanel"
-        aria-labelledby={`${prefix}-floor-tab`}
-        hidden={view !== "floor"}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        <FloorView
-          admin={admin}
-          narrow={narrow}
-          editor={editor}
-          navigation={navigation}
-          imageUrl={imageUrl}
-          imageFailed={imageFailed}
-          onImageError={() => setFailedUrl(imageUrl.href)}
-          store={store}
-        />
-      </div>
-      <div
-        id={`${prefix}-list-view`}
-        role="tabpanel"
-        aria-labelledby={`${prefix}-list-tab`}
-        hidden={view !== "list"}
-        className="min-h-0 flex-1 overflow-auto"
-      >
-        {view === "list" && <EnvironmentList markers={editor.layout.markers} admin={admin} />}
-      </div>
-    </section>
+    <HistoryInteractions>
+      <section className="flex min-h-0 flex-1 flex-col">
+        <h1 className="sr-only">Environment</h1>
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <EnvironmentTabs prefix={prefix} view={view} onSelect={setView} />
+          {view === "floor" && (
+            <div className="flex flex-wrap items-center gap-2">
+              {!imageFailed && <PlanZoom navigation={navigation} />}
+              {admin && <EditActions editor={editor} />}
+            </div>
+          )}
+        </header>
+        <div
+          id={`${prefix}-floor-view`}
+          role="tabpanel"
+          aria-labelledby={`${prefix}-floor-tab`}
+          hidden={view !== "floor"}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <FloorView
+            admin={admin}
+            narrow={narrow}
+            editor={editor}
+            navigation={navigation}
+            imageUrl={imageUrl}
+            imageFailed={imageFailed}
+            onImageError={() => setFailedUrl(imageUrl.href)}
+            store={store}
+          />
+        </div>
+        <div
+          id={`${prefix}-list-view`}
+          role="tabpanel"
+          aria-labelledby={`${prefix}-list-tab`}
+          hidden={view !== "list"}
+          className="min-h-0 flex-1 overflow-auto"
+        >
+          {view === "list" && <EnvironmentList layout={editor.layout} admin={admin} />}
+        </div>
+      </section>
+    </HistoryInteractions>
   );
 }
 

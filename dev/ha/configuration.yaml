@@ -42,6 +42,12 @@ input_number:
     max: 100
     step: 1
     initial: 50
+  example_pressure_store:
+    name: Example pressure store
+    min: 950
+    max: 1050
+    step: 0.5
+    initial: 1012
 
 input_boolean:
   example_light:
@@ -65,6 +71,12 @@ template:
         device_class: humidity
         state_class: measurement
         state: "{{ states('input_number.example_humidity_store') }}"
+      - name: Example pressure
+        unique_id: example_pressure
+        unit_of_measurement: hPa
+        device_class: pressure
+        state_class: measurement
+        state: "{{ states('input_number.example_pressure_store') }}"
       - name: Example phone battery
         unique_id: example_phone_battery
         unit_of_measurement: "%"

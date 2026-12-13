@@ -101,3 +101,12 @@ it("keeps Home Assistant variables and raw colors out of component code", () => 
       .map(({ file }) => file),
   ).toEqual([]);
 });
+
+it("only collection modules open HA message subscriptions", () => {
+  const calls = sources.filter(
+    ({ file, code }) =>
+      !file.startsWith("data/collections/") &&
+      /\.\s*subscribeMessage\s*(?:<[^>]*>)?\s*\(/.test(code),
+  );
+  expect(calls.map(({ file }) => file)).toEqual([]);
+});

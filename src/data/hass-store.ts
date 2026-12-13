@@ -1,8 +1,9 @@
-import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
+import type { Connection, HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
 import type { PanelRegistry } from "../core/panel";
 
 export interface HassSnapshot {
   states: HassEntityStates;
+  connection?: Connection;
   panels?: PanelRegistry;
   user: { is_admin: boolean };
   themes?: { darkMode?: boolean };

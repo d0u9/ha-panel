@@ -1,7 +1,13 @@
+import { BatteryFullIcon, DropIcon, GaugeIcon, ThermometerIcon } from "@phosphor-icons/react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { bind } from "../src/binding/state";
-import { markerRenderers, renderMarker } from "../src/pages/environment/markers/registry";
+import {
+  markerRenderers,
+  renderMarker,
+  renderReadings,
+} from "../src/pages/environment/markers/registry";
 import { entity } from "./entity-fixtures";
 
 it.each(Object.keys(markerRenderers))("renders the registered %s domain", (domain) => {
@@ -18,4 +24,39 @@ it("uses state text for other domains and ? for issues", () => {
   const id = "light.example";
   expect(renderMarker(bind({ [id]: entity(id, "on") }, id), id)).toBe("on");
   expect(renderMarker(bind({}, id), id)).toBe("?");
+});
+
+it("shows three ordered readings and counts only overflow", () => {
+  const readings = ["temperature", "humidity", "pressure", "battery", "power"].map(
+    (name, index) => {
+      const id = `sensor.example_${name}`;
+      const stateText = String(21 + index);
+      return {
+        id,
+        name,
+        stateText,
+        binding: bind({ [id]: entity(id, stateText, { device_class: name }) }, id),
+      };
+    },
+  );
+  const badge = (count: number) =>
+    renderToStaticMarkup(renderReadings(readings.slice(0, count), false));
+  expect(badge(1)).toBe(renderToStaticMarkup(renderMarker(readings[0].binding, readings[0].id)));
+  const icon = (Icon: typeof GaugeIcon) =>
+    renderToStaticMarkup(
+      createElement(Icon, {
+        className: "text-accent",
+        "aria-hidden": true,
+        weight: "duotone",
+        size: 16,
+      }),
+    );
+  expect(badge(2)).not.toContain(icon(GaugeIcon));
+  const three = badge(3);
+  for (const Icon of [ThermometerIcon, DropIcon, GaugeIcon]) expect(three).toContain(icon(Icon));
+  expect(three.replace(/<[^>]*>/g, "")).toBe("212223");
+  expect(badge(3)).not.toContain("+");
+  expect(badge(4)).toContain("+1");
+  expect(badge(5)).toContain("+2");
+  expect(badge(5)).not.toContain(icon(BatteryFullIcon));
 });

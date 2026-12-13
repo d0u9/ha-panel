@@ -1,7 +1,7 @@
 import { Minus, Plus } from "lucide-react";
 import { type CSSProperties, type DragEvent, useState } from "react";
 import { entityDragType } from "./EntityPanel";
-import type { Marker } from "./layout";
+import type { Layout, Marker } from "./layout";
 import { PlanMarkers } from "./PlanMarkers";
 import type { usePlanNavigation } from "./usePlanNavigation";
 import { maxZoom, minZoom, zoomStep } from "./zoom";
@@ -10,7 +10,7 @@ type Navigation = ReturnType<typeof usePlanNavigation>;
 
 interface FloorPlanProps {
   imageUrl: URL;
-  markers: Record<string, Marker>;
+  layout: Layout;
   navigation: Navigation;
   onError: () => void;
   admin: boolean;
@@ -28,7 +28,7 @@ function acceptsEntity(event: DragEvent, editing: boolean) {
 
 export function FloorPlan({
   imageUrl,
-  markers,
+  layout,
   navigation,
   onError,
   admin,
@@ -87,7 +87,7 @@ export function FloorPlan({
           onError={onError}
         />
         <PlanMarkers
-          markers={markers}
+          layout={layout}
           admin={admin}
           editing={editing}
           selected={selected}
