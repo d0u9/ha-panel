@@ -9,10 +9,8 @@ type Navigation = ReturnType<typeof usePlanNavigation>;
 
 interface FloorPlanProps {
   imageUrl: URL;
-  file: string;
   markers: Record<string, Marker>;
   navigation: Navigation;
-  failed: boolean;
   onError: () => void;
   admin: boolean;
   editing: boolean;
@@ -29,10 +27,8 @@ function acceptsEntity(event: DragEvent, editing: boolean) {
 
 export function FloorPlan({
   imageUrl,
-  file,
   markers,
   navigation,
-  failed,
   onError,
   admin,
   editing,
@@ -46,7 +42,6 @@ export function FloorPlan({
   const { zoom, startPan, movePan, endPan, viewportRef, imageRef, consumePanClick, pointAt } =
     navigation;
   const zoomed = zoom > minZoom;
-  if (failed) return <p role="alert">Could not load {file}.</p>;
 
   return (
     <section

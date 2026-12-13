@@ -16,6 +16,7 @@ export function useEntity(id: string) {
   return useSyncExternalStore(store.subscribe, () => store.get()?.states[id]);
 }
 
+// Keep ids referentially stable (for example with useMemo) so the snapshot cache persists.
 export function useEntities(ids: readonly string[]) {
   const store = useHassStore();
   const getSnapshot = useMemo(() => selectEntities(store, ids), [store, ids]);

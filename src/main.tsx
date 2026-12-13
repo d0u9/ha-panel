@@ -5,7 +5,7 @@ import { defineElement } from "./core/elements";
 import { PortalContainer } from "./core/portal";
 import { HassStoreContext, useDarkMode } from "./data/hass-hooks";
 import { createHassStore, type HassSnapshot } from "./data/hass-store";
-import theme from "./theme/tokens.css?inline";
+import { mountTheme } from "./theme/mount";
 
 function PanelRoot({ children }: { children?: ReactNode }) {
   const dark = useDarkMode();
@@ -29,9 +29,7 @@ class MyHomePanel extends HTMLElement {
   constructor() {
     super();
     const shadow = this.attachShadow({ mode: "open" });
-    const stylesheet = new CSSStyleSheet();
-    stylesheet.replaceSync(theme);
-    shadow.adoptedStyleSheets = [stylesheet];
+    mountTheme(shadow);
     this.mount.className = "h-full";
     shadow.append(this.mount);
   }

@@ -136,10 +136,11 @@ function EnvironmentWorkspace({
   const store = useHassStore();
   const editor = useDraft(loaded, admin);
   const navigation = usePlanNavigation();
-  const [imageFailed, setImageFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [failedUrl, setFailedUrl] = useState<string>();
   const imageUrl = new URL(encodeURIComponent(editor.layout.floorplan), folder);
+  const imageFailed = failedUrl === imageUrl.href;
   const split = narrow ? "grid-rows-2" : "grid-rows-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
   function placeAt(id: string | undefined, x: number, y: number) {
@@ -160,22 +161,24 @@ function EnvironmentWorkspace({
       </header>
       {editor.notice && <p role="status">{editor.notice}</p>}
       <div className={`grid min-h-0 flex-1 gap-4 ${editor.editing ? split : "grid-rows-1"}`}>
-        <FloorPlan
-          key={imageUrl.href}
-          imageUrl={imageUrl}
-          file={editor.layout.floorplan}
-          markers={editor.layout.markers}
-          failed={imageFailed}
-          onError={() => setImageFailed(true)}
-          navigation={navigation}
-          admin={admin}
-          editing={editor.editing}
-          selected={editor.selected}
-          select={editor.select}
-          placeAt={placeAt}
-          move={editor.move}
-          remove={editor.remove}
-        />
+        {imageFailed ? (
+          <p role="alert">Could not load {editor.layout.floorplan}.</p>
+        ) : (
+          <FloorPlan
+            key={imageUrl.href}
+            imageUrl={imageUrl}
+            markers={editor.layout.markers}
+            onError={() => setFailedUrl(imageUrl.href)}
+            navigation={navigation}
+            admin={admin}
+            editing={editor.editing}
+            selected={editor.selected}
+            select={editor.select}
+            placeAt={placeAt}
+            move={editor.move}
+            remove={editor.remove}
+          />
+        )}
         {editor.editing && (
           <EntityPanel
             layout={editor.layout}
