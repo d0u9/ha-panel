@@ -74,6 +74,42 @@ Code and data are separate. Changing data never needs a new build.
   the folder name keeps the URL from being guessed; it does not protect a
   leaked URL.
 
+## Environment subpage
+
+A floor plan with live entity markers.
+
+- Data: the subpage's `panel.config` section gives the data folder URL, for
+  example `environment: {data: /local/my-home-<random>/}`. The folder holds
+  `environment.json`, which names the floor plan image in the same folder
+  and places entities on it:
+
+  ```json
+  {
+    "floorplan": "floorplan.webp",
+    "markers": {
+      "sensor.example_temperature": { "x": 0.42, "y": 0.31 }
+    }
+  }
+  ```
+
+  `x` and `y` are fractions of the image width and height, so a sharper
+  image with the same framing keeps every position. Replacing the image or
+  the JSON and redeploying changes the page; nothing is rebuilt.
+- Everyone sees the deployed layout. A marker's look depends on its entity
+  (a value with unit, an on/off icon, home or away); clicking it opens Home
+  Assistant's own details dialog.
+- Administrators (`hass.user.is_admin`) get an edit mode:
+  - a list of every entity, of any domain, searchable by name, entity ID,
+    area and device, filterable by placed and not placed;
+  - placing an entity by dragging it onto the plan or by choosing it and
+    clicking the plan; moving and removing markers;
+  - a draft kept only in that browser, invisible to other users;
+  - Export, which gives the complete `environment.json` to save into the
+    configuration repository. A draft that is not exported is discarded by
+    the next deploy or by Discard.
+- Markers whose entity no longer exists are hidden for viewers and flagged in
+  edit mode.
+
 ## Fact ownership
 
 | Fact                                            | Owner                     |
@@ -82,6 +118,7 @@ Code and data are separate. Changing data never needs a new build.
 | Released panel version (pinned, never `latest`) | configuration repository  |
 | `panel_custom` registration                     | configuration repository  |
 | User-to-subpage table, keyed by account name    | configuration repository  |
+| Floor plan image and `environment.json`         | configuration repository  |
 | User IDs, states, history, registries           | Home Assistant at runtime |
 
 ## Delivery
@@ -115,7 +152,8 @@ Code and data are separate. Changing data never needs a new build.
   finds a real device. It is not the configuration repository's deployment.
 - `dev/deploy.sh <ssh-host> [data-dir]` copies it to
   `/path/to/ha-panel-test` on that host, syncs the optional data folder
-  (served as `/local/my-home-dev/`) and starts it on port 8124. The first
+  (served as `/local/my-home-dev/`) and starts it on port 8124;
+  `examples/data` holds invented data for it. The first
   visit creates the admin account.
 - `npm run dev` starts the Vite dev server. The test HA loads `src/main.ts`
   from it (`module_url`, set by `deploy.sh` to this machine's address), so a
