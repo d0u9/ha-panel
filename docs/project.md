@@ -58,6 +58,21 @@ all data comes live from Home Assistant.
   property HA passes, so it can be bookmarked and the back button works.
 - A subpage that must be one click away, or admin-only, may also get its own
   `panel_custom` entry pointing at the same code.
+- `panel.config` holds one section per subpage, read only by that subpage.
+  It says where the subpage's data is, never the data itself.
+
+## Data
+
+Code and data are separate. Changing data never needs a new build.
+
+- Every piece of panel data is authored in the configuration repository and
+  deployed by it into a data folder the panel reads, such as
+  `/config/www/my-home-<random>/`, served as `/local/my-home-<random>/`.
+- The panel writes nothing to Home Assistant. There is no runtime state that
+  the configuration repository does not hold.
+- Files under `/local/` are readable without logging in. The random part of
+  the folder name keeps the URL from being guessed; it does not protect a
+  leaked URL.
 
 ## Fact ownership
 
@@ -98,8 +113,10 @@ all data comes live from Home Assistant.
 - `dev/ha/` is a throwaway Home Assistant for developing the panel: only
   virtual `example_*` entities, no `default_config`, so no discovery ever
   finds a real device. It is not the configuration repository's deployment.
-- `dev/deploy.sh <ssh-host>` copies it to `/path/to/ha-panel-test` on that
-  host and starts it on port 8124. The first visit creates the admin account.
+- `dev/deploy.sh <ssh-host> [data-dir]` copies it to
+  `/path/to/ha-panel-test` on that host, syncs the optional data folder
+  (served as `/local/my-home-dev/`) and starts it on port 8124. The first
+  visit creates the admin account.
 - `npm run dev` starts the Vite dev server. The test HA loads `src/main.ts`
   from it (`module_url`, set by `deploy.sh` to this machine's address), so a
   browser refresh shows each change without building or deploying.

@@ -34,6 +34,10 @@ input_number:
 input_boolean:
   example_light:
     name: Example light
+  example_door_store:
+    name: Example door store
+  example_motion_store:
+    name: Example motion store
 
 template:
   - sensor:
@@ -49,3 +53,18 @@ template:
         device_class: humidity
         state_class: measurement
         state: "{{ states('input_number.example_humidity_store') }}"
+      - name: Example phone battery
+        unique_id: example_phone_battery
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        state: "{{ states('input_number.example_humidity_store') }}"
+  - binary_sensor:
+      - name: Example door
+        unique_id: example_door
+        device_class: door
+        state: "{{ is_state('input_boolean.example_door_store', 'on') }}"
+      - name: Example motion
+        unique_id: example_motion
+        device_class: motion
+        state: "{{ is_state('input_boolean.example_motion_store', 'on') }}"

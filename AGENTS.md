@@ -24,6 +24,11 @@ the user-to-subpage table) belong to the configuration repository.
 
 ## Panel model — mandatory
 
+- **The panel writes no data.** All panel data is authored in the
+  configuration repository and read from the data folder `panel.config`
+  names. Editors produce files to export; they never save into Home
+  Assistant.
+
 - **Subpages go behind one interface.** Each subpage implements the subpage
   interface in its own file and is listed once in the subpage registry.
   Navigation, routing and per-user filtering iterate the registry. Only the
