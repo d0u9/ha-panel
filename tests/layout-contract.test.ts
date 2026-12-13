@@ -3,7 +3,7 @@
 // place markers alike.
 import { describe, expect, it } from "vitest";
 import vectors from "../contracts/homedash/layout/vectors.json";
-import { markerAt, validate } from "../src/pages/environment/layout";
+import { exportLayout, markerAt, validate } from "../src/pages/environment/layout";
 
 const load = (files: Record<string, unknown>) => Object.entries(files);
 const valid = load(
@@ -19,6 +19,9 @@ const invalid = load(
 describe("homedash.layout samples", () => {
   it("has samples", () => {
     expect(valid.length && invalid.length).toBeTruthy();
+  });
+  it.each(valid)("preserves authored fields when exporting %s", (_, doc) => {
+    expect(JSON.parse(exportLayout(validate(doc)))).toStrictEqual(doc);
   });
   it.each(valid)("accepts %s", (_, doc) => {
     expect(() => validate(doc)).not.toThrow();
