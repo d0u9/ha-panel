@@ -1,10 +1,11 @@
 import { type PointerEvent, useRef } from "react";
 import { useHistoryTrigger } from "./history/HistoryInteractions";
-import { type Layout, type Marker, roundedFraction } from "./layout";
+import { type Point, roundedFraction } from "./layout/geometry";
+import type { Layout } from "./layout/model";
 import { renderReadings } from "./markers/registry";
 import { useFloorPins } from "./usePlacedEntities";
 
-const arrowMoves: Readonly<Record<string, Marker>> = {
+const arrowMoves: Readonly<Record<string, Point>> = {
   ArrowLeft: { x: -0.005, y: 0 },
   ArrowRight: { x: 0.005, y: 0 },
   ArrowUp: { x: 0, y: -0.005 },
@@ -16,9 +17,9 @@ interface PlanMarkersProps {
   admin: boolean;
   editing: boolean;
   selected?: string;
-  pointAt: (x: number, y: number) => Marker | undefined;
+  pointAt: (x: number, y: number) => Point | undefined;
   select: (id: string) => void;
-  move: (id: string, point: Marker) => void;
+  move: (id: string, point: Point, gesture?: object) => void;
   remove: (id: string) => void;
 }
 
@@ -43,7 +44,7 @@ function useMarkerDrag({ editing, select, move, pointAt }: PlanMarkersProps) {
     const current = drag.current;
     if (!current || current.pointer !== event.pointerId) return;
     const point = pointAt(event.clientX - current.dx, event.clientY - current.dy);
-    if (point) move(current.id, point);
+    if (point) move(current.id, point, current);
   }
 
   function end(event: PointerEvent<HTMLButtonElement>) {
@@ -59,8 +60,13 @@ export function PlanMarkers(props: PlanMarkersProps) {
   const drag = useMarkerDrag(props);
   const history = useHistoryTrigger();
 
-  function onKey(event: React.KeyboardEvent<HTMLButtonElement>, id: string, point: Marker) {
+  function onKey(event: React.KeyboardEvent<HTMLButtonElement>, id: string, point: Point) {
     if (!editing) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      select(id);
+      return;
+    }
     if (event.key === "Delete") {
       event.preventDefault();
       remove(id);
@@ -79,6 +85,7 @@ export function PlanMarkers(props: PlanMarkersProps) {
     return (
       <button
         key={id}
+        data-marker={id}
         type="button"
         aria-label={label}
         aria-pressed={editing ? selected === id : undefined}

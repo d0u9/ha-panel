@@ -1,9 +1,10 @@
 import { Search, Trash2 } from "lucide-react";
 import { useAllStates } from "../../data/hass-hooks";
 import { type EntityRow, type Filter, filters, listEntities, search } from "./entities";
-import type { Layout } from "./layout";
+import type { Layout } from "./layout/model";
 
 export const entityDragType = "application/x-my-home-entity";
+export const memberDragType = "application/x-my-home-member";
 
 interface EntityPanelProps {
   layout: Layout;

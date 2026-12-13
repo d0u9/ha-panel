@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Marker, toFraction } from "./layout";
+import { type Point, project, toFraction } from "./layout/geometry";
 import { clampZoom, minZoom, wheelZoomFactor } from "./zoom";
 
 const panThreshold = 4;
@@ -70,7 +70,7 @@ function usePlanPan() {
 
 function usePlanZoom(image: RefObject<HTMLImageElement | null>) {
   const viewport = useRef<HTMLElement>(null);
-  const pending = useRef<{ x: number; y: number; anchor: Marker }>(null);
+  const pending = useRef<{ x: number; y: number; anchor: Point }>(null);
   const [zoom, setZoom] = useState(minZoom);
 
   const pointAt = useCallback(
@@ -121,10 +121,8 @@ function usePlanZoom(image: RefObject<HTMLImageElement | null>) {
     const rect = image.current?.getBoundingClientRect();
     if (!input || !rect) return;
     const { anchor, x, y } = input;
-    viewport.current?.scrollBy(
-      rect.left + rect.width * anchor.x - x,
-      rect.top + rect.height * anchor.y - y,
-    );
+    const target = project(rect, anchor);
+    viewport.current?.scrollBy(target.left - x, target.top - y);
   }, [image, zoom]);
 
   function fit() {

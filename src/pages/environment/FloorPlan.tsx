@@ -1,7 +1,8 @@
 import { Minus, Plus } from "lucide-react";
-import type { CSSProperties, DragEvent } from "react";
-import { entityDragType } from "./EntityPanel";
-import type { Layout, Marker } from "./layout";
+import { type DragEvent, useCallback, useState } from "react";
+import { entityDragType, memberDragType } from "./EntityPanel";
+import { imageRect, type Point, type Size } from "./layout/geometry";
+import type { Layout } from "./layout/model";
 import { PlanMarkers } from "./PlanMarkers";
 import type { usePlanNavigation } from "./usePlanNavigation";
 import { maxZoom, minZoom, zoomStep } from "./zoom";
@@ -18,13 +19,34 @@ interface FloorPlanProps {
   editing: boolean;
   selected?: string;
   select: (id: string) => void;
-  placeAt: (id: string | undefined, x: number, y: number) => void;
-  move: (id: string, point: Marker) => void;
+  drop: (id: string | undefined, x: number, y: number, target?: string, split?: boolean) => void;
+  move: (id: string, point: Point, gesture?: object) => void;
   remove: (id: string) => void;
 }
 
 function acceptsEntity(event: DragEvent, editing: boolean) {
-  return editing && event.dataTransfer.types.includes(entityDragType);
+  return (
+    editing &&
+    (event.dataTransfer.types.includes(entityDragType) ||
+      event.dataTransfer.types.includes(memberDragType))
+  );
+}
+
+function useViewport(ref: Navigation["viewportRef"], setBox: (box: Size) => void) {
+  return useCallback(
+    (element: HTMLElement | null) => {
+      const cleanup = ref(element);
+      if (!element) return;
+      setBox({ width: element.clientWidth, height: element.clientHeight });
+      const observer = new ResizeObserver(([entry]) => setBox(entry.contentRect));
+      observer.observe(element);
+      return () => {
+        observer.disconnect();
+        cleanup?.();
+      };
+    },
+    [ref, setBox],
+  );
 }
 
 export function FloorPlan({
@@ -37,15 +59,14 @@ export function FloorPlan({
   editing,
   selected,
   select,
-  placeAt,
+  drop,
   move,
   remove,
 }: FloorPlanProps) {
-  // The declared size places markers, as homedash.layout says, so they
-  // land where homedash-glance shows them even before the image loads.
-  const aspect = layout.floorplan.width / layout.floorplan.height;
+  const [box, setBox] = useState<Size>();
   const { zoom, startPan, movePan, endPan, viewportRef, imageRef, consumePanClick, pointAt } =
     navigation;
+  const rect = box && imageRect(layout.image, box);
   const zoomed = zoom > minZoom;
 
   return (
@@ -54,7 +75,7 @@ export function FloorPlan({
       data-zoomed={zoomed}
       aria-label="Floor plan"
       tabIndex={zoomed ? 0 : -1}
-      ref={viewportRef}
+      ref={useViewport(viewportRef, setBox)}
       onPointerDown={startPan}
       onPointerMove={movePan}
       onPointerUp={endPan}
@@ -63,15 +84,24 @@ export function FloorPlan({
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Dropping uses the coordinates within the image. */}
       <div
-        className="relative w-[calc(min(100cqw,100cqh*var(--plan-aspect))*var(--plan-zoom))]"
-        style={{ "--plan-aspect": aspect, "--plan-zoom": zoom } as CSSProperties}
+        className="relative"
+        style={{ width: (rect?.width ?? 0) * zoom, height: (rect?.height ?? 0) * zoom }}
         onDragOver={(event) => {
           if (acceptsEntity(event, editing)) event.preventDefault();
         }}
         onDrop={(event) => {
           if (!acceptsEntity(event, editing)) return;
           event.preventDefault();
-          placeAt(event.dataTransfer.getData(entityDragType), event.clientX, event.clientY);
+          const member = event.dataTransfer.getData(memberDragType);
+          const target = (event.target as Element).closest<HTMLElement>("[data-marker]")?.dataset
+            .marker;
+          drop(
+            member || event.dataTransfer.getData(entityDragType),
+            event.clientX,
+            event.clientY,
+            target,
+            !!member,
+          );
         }}
       >
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: Placing a new marker uses the clicked position. Placed markers support arrow keys. */}
@@ -80,9 +110,9 @@ export function FloorPlan({
           alt="Floor plan"
           draggable={false}
           ref={imageRef}
-          className={`floor-plan-image block h-auto w-full ${editing && selected ? "cursor-crosshair" : ""}`}
+          className={`floor-plan-image block size-full ${editing && selected ? "cursor-crosshair" : ""}`}
           onClick={(event) => {
-            if (!consumePanClick()) placeAt(selected, event.clientX, event.clientY);
+            if (!consumePanClick()) drop(undefined, event.clientX, event.clientY);
           }}
           onLoad={(event) => {
             const { naturalWidth, naturalHeight } = event.currentTarget;

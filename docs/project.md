@@ -130,12 +130,50 @@ A floor plan with live entity markers.
     area and device, filterable by placed and not placed;
   - placing an entity by dragging it onto the plan or by choosing it and
     clicking the plan; moving and removing markers;
-  - a draft kept only in that browser, invisible to other users;
+  - a marker inspector for names, drawing order and ordered readings.
+    Select a marker, then select an entity to add or transfer it. Select an
+    unplaced entity to replace a reading in place, including a missing one.
+    Clear the name to use the primary reading's name. Moving a reading to
+    the first position makes it primary;
+  - dragging an entity onto a marker transfers it. Drag a reading from
+    the inspector onto the image to split it out, or choose Split and tap
+    the destination. Moving a marker moves the entire group. Removing
+    the last reading removes its marker;
+  - a draft kept only in that browser, invisible to other users. Undo and
+    Redo treat each marker drag as one change. A dot on Edit or Done marks
+    changes without a confirmed copy. Download requests cannot confirm that
+    the browser saved the file, so the warning remains until Copy succeeds
+    or the draft matches the deployed layout. Reset restores that layout;
   - Export, which gives the complete `layout.json` to save into the
     configuration repository. A draft that is not exported is discarded by
-    the next deploy or by Discard.
+    the next deploy or by Reset. Copy uses the same validated document.
 - Markers whose entity no longer exists are hidden for viewers and flagged in
   edit mode.
+
+### HomeDash upgrades
+
+The [adapter](../src/pages/environment/adapters/homedash.ts) owns the file
+name, decoding, validation and encoding. The panel supports HA entity IDs
+as references. HomeDash accepts a wider range of references. The adapter
+retains unknown JSON properties with their document, image or marker.
+Editor operations use normalized points, stable marker IDs and ordered
+members. Live readings and missing status come from HA. Image dimensions
+reported by the browser affect the export without changing draft history.
+HomeDash hides pins on a size mismatch. The panel keeps them visible at
+the declared aspect so the administrator can correct the dimensions.
+
+Run `npm run check:contracts -- /path/to/homedash-glance` against the
+intended checkout. Set `HOMEDASH_GLANCE_ROOT` to include this comparison
+in `npm run check`. JSON comparison ignores formatting and object key order.
+Other contract files must match byte for byte. Without a checkout, the
+test suite uses the vendored samples and vectors.
+
+When upgrading, refresh the copied contract directories from the owner,
+record the source revision in [the contract notes](../contracts/homedash/README.md),
+then run the checks. Keep format conversions inside the adapter. If a new
+feature changes what a marker represents, extend the model and editor
+explicitly before enabling that feature. The panel supports one contract
+version at a time.
 
 ## Future direction
 

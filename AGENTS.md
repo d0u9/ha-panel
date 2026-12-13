@@ -109,6 +109,10 @@ something without a row adds the row and its owner in the same change.
 
 | To do                                      | Use                                                | Do not write                                                   |
 | ------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------- |
+| Read or export the HomeDash layout         | `src/pages/environment/adapters/homedash.ts`       | protocol fields in components                                  |
+| Query layout markers and members           | `src/pages/environment/layout/model.ts`            | scans in components                                            |
+| Edit markers and membership                | `src/pages/environment/layout/operations.ts`       | building modified layouts in the UI                            |
+| Convert floor plan coordinates             | `src/pages/environment/layout/geometry.ts`         | separate projection formulas                                   |
 | Read entity states                         | `hass.states`                                      | a cached copy of states                                        |
 | Read placed entities for Environment views | `src/pages/environment/usePlacedEntities.ts`       | resolving the same marker bindings separately in each view     |
 | History, statistics, registries            | `hass.connection` websocket commands               | a second websocket, REST calls, a stored token                 |
@@ -150,6 +154,7 @@ Guarded now:
   raw colors do not appear outside `src/theme/`.
 - Tests are type checked: `tsconfig.json` includes `tests/`.
 
+- `tests/guards.test.ts` isolates the HomeDash adapter from the layout model and UI.
 - The layout is homedash-glance's `homedash.layout` contract:
   `tests/layout-contract.test.ts` runs its valid and invalid samples and its
   placement vectors from `contracts/homedash/`, a copy of the owner's files

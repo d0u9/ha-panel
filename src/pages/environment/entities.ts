@@ -1,5 +1,5 @@
 import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
-import { type Layout, placedPoints } from "./layout";
+import { type Layout, placedPoints } from "./layout/model";
 
 export interface EntityRow {
   id: string;

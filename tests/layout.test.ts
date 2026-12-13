@@ -10,7 +10,10 @@ import {
   withImageSize,
 } from "../src/pages/environment/layout";
 
-const point = (layout: Layout, id: string) => layout.items.find((item) => item.id === id);
+const point = (layout: Layout, id: string) => {
+  const marker = layout.markers.find((item) => item.id === id);
+  return marker && { ...marker.position, refs: marker.members };
+};
 
 it.each([
   [{ x: Infinity, y: 0 }],
@@ -33,7 +36,7 @@ it("places, moves and removes markers without mutating the authored layout", () 
   const id = "sensor.example_battery";
   const placed = place(layout, id, { x: 0, y: 1 });
   expect(point(placed, "sensor-example-battery")).toMatchObject({ x: 0, y: 1, refs: [id] });
-  expect(layout.items).toHaveLength(2);
+  expect(layout.markers).toHaveLength(2);
   expect(remove(placed, id)).toEqual(layout);
   const moved = place(placed, "sensor-example-battery", { x: 0.5, y: 0.5 });
   expect(point(moved, "sensor-example-battery")).toMatchObject({ x: 0.5, y: 0.5 });
@@ -43,9 +46,11 @@ it("gives a new marker an ID no other marker has", () => {
   const layout = place(validate(sample), "sensor.a_b", { x: 0, y: 0 });
   const second = {
     ...layout,
-    items: layout.items.map((i) => (i.refs[0] === "sensor.a_b" ? { ...i, refs: ["sensor.c"] } : i)),
+    markers: layout.markers.map((i) =>
+      i.members[0] === "sensor.a_b" ? { ...i, members: ["sensor.c"] as const } : i,
+    ),
   };
-  expect(place(second, "sensor.a_b", { x: 0, y: 0 }).items.at(-1)?.id).toBe("sensor-a-b-2");
+  expect(place(second, "sensor.a_b", { x: 0, y: 0 }).markers.at(-1)?.id).toBe("sensor-a-b-2");
 });
 
 it("clamps and rounds image coordinates", () => {
@@ -77,7 +82,7 @@ it("moves a group together and keeps the other readings when one is removed", ()
 });
 
 it("rejects an entity placed twice and a marker ID used twice", () => {
-  const [door, climate] = validate(sample).items;
+  const [door, climate] = sample.items;
   if (!door || !climate) throw new Error("two markers expected");
   expect(() =>
     validate({ ...sample, items: [door, { ...climate, refs: [...climate.refs, ...door.refs] }] }),
@@ -90,7 +95,7 @@ it("rejects an entity placed twice and a marker ID used twice", () => {
 it("records a replaced image's size", () => {
   const layout = validate(sample);
   expect(withImageSize(layout, 1000, 600)).toBe(layout);
-  expect(withImageSize(layout, 800, 400).floorplan).toEqual({
+  expect(withImageSize(layout, 800, 400).image).toEqual({
     file: "floorplan.svg",
     width: 800,
     height: 400,

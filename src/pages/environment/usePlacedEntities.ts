@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { bindState } from "../../binding/state";
 import { useEntities } from "../../data/hass-hooks";
 import { entityName } from "./entities";
-import { floorPins, type Layout, placedPoints } from "./layout";
+import { floorPins, type Layout, placedPoints } from "./layout/model";
 
 export function usePlacedEntities(layout: Layout) {
   const points = useMemo(() => placedPoints(layout), [layout]);

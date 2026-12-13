@@ -10,10 +10,15 @@ const rows = listEntities(
     }),
   },
   {
-    floorplan: { file: "plan.svg", width: 10, height: 10 },
-    items: [
-      { id: "temperature", name: null, x: 0, y: 0, refs: ["sensor.example_temperature"] },
-      { id: "removed", name: null, x: 1, y: 1, refs: ["switch.removed"] },
+    image: { file: "plan.svg", width: 10, height: 10 },
+    markers: [
+      {
+        id: "temperature",
+        name: null,
+        position: { x: 0, y: 0 },
+        members: ["sensor.example_temperature"],
+      },
+      { id: "removed", name: null, position: { x: 1, y: 1 }, members: ["switch.removed"] },
     ],
   },
 );

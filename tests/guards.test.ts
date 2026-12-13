@@ -110,3 +110,28 @@ it("only collection modules open HA message subscriptions", () => {
   );
   expect(calls.map(({ file }) => file)).toEqual([]);
 });
+
+it("keeps the HomeDash wire format behind the Environment adapter", () => {
+  const base = "pages/environment/";
+  const allowed = ["index.ts", "layout.ts", "transfer.ts"].map((file) => base + file);
+  expect(
+    violations(
+      /^pages\/environment\//,
+      /^pages\/environment\/(adapters\/|layout(?:\.ts)?$)/,
+      allowed,
+    ),
+  ).toEqual([]);
+  expect(
+    sources
+      .filter(
+        ({ file, code }) =>
+          file.startsWith(base) &&
+          !file.startsWith(`${base}adapters/`) &&
+          /\b(?:floorplan|refs)\s*[:.]|\.(?:floorplan|refs)\b|["']layout\.json["']/.test(code),
+      )
+      .map((s) => s.file),
+  ).toEqual([]);
+  expect(violations(/^pages\/environment\/layout\//, /^(?!pages\/environment\/layout\/)/)).toEqual(
+    [],
+  );
+});

@@ -2,7 +2,7 @@ import { List, Map as MapIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { formatValue } from "../../binding/state";
 import { useHistoryTrigger } from "./history/HistoryInteractions";
-import type { Layout } from "./layout";
+import type { Layout } from "./layout/model";
 import { canShowEntity, usePlacedEntities } from "./usePlacedEntities";
 
 const views = [
