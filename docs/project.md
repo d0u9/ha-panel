@@ -110,6 +110,15 @@ A floor plan with live entity markers.
 - Markers whose entity no longer exists are hidden for viewers and flagged in
   edit mode.
 
+## Future direction
+
+- Charts (history graphs) go behind one Chart component with a renderer
+  registry, as in the HomeDash design: one series shape, chart libraries as
+  renderers loaded with dynamic `import()`, indicators computed outside the
+  chart as pure functions. Not built until a page needs a chart.
+- If HomeDash's frontend also uses Lit, shared modules (binding, widget
+  host, chart) may later move into a package both projects use.
+
 ## Fact ownership
 
 | Fact                                            | Owner                     |

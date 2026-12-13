@@ -28,7 +28,6 @@ the user-to-subpage table) belong to the configuration repository.
   configuration repository and read from the data folder `panel.config`
   names. Editors produce files to export; they never save into Home
   Assistant.
-
 - **Subpages go behind one interface.** Each subpage implements the subpage
   interface in its own file and is listed once in the subpage registry.
   Navigation, routing and per-user filtering iterate the registry. Only the
@@ -50,6 +49,46 @@ the user-to-subpage table) belong to the configuration repository.
   `disconnectedCallback`.
 - **Hiding is not access control.** Per-user filtering only shapes the
   interface. Never describe it, in code or docs, as a security boundary.
+
+## Code structure — mandatory
+
+Adapted from the HomeDash frontend design (Widget Host, Binding, View
+registry).
+
+- **Layers.** `src/app/` holds the shell and router; `src/pages/<id>/` one
+  subpage each; `src/widgets/` the widget registry, the widget host and the
+  widgets; `src/binding/` turning HA state into widget input; `src/data/`
+  collections and data folder loading; `src/theme/` shared styles. Pages
+  never import each other. `src/widgets/` and `src/binding/` never import
+  `src/data/` or a page.
+- **Hosts fetch, widgets render.** A widget receives its input and options
+  as properties and only renders them. It never reads `hass`, subscribes or
+  fetches. The widget host resolves the binding, validates the input and
+  renders the widget; a widget that throws or gets invalid input shows an
+  error in its own place and leaves the page working.
+- **One binding rule.** One function turns an entity's state into a binding
+  result: a value, or an issue (`missing` when the entity does not exist,
+  `invalid` for `unavailable`, `unknown` or a value that does not parse).
+  Numbers parse strictly: JSON numbers as they are, strings only when they
+  match a decimal pattern and are finite; never `Number()` or
+  `parseFloat()`. Display precision uses `Intl.NumberFormat`. Widgets never
+  test state strings themselves.
+- **Pages declare their data.** A subpage declares which files of its data
+  folder it needs; the shell loads them, validates them with the subpage's
+  one validation function and passes the result in. A subpage never
+  fetches its data itself.
+- **Logic is pure functions.** Coordinate conversion, entity search and
+  filtering, layout merging and export are pure functions with tests.
+  Components call them and render. Values that can be computed are never
+  stored.
+- **Render on own change only.** Home Assistant passes a new `hass` on every
+  state change. A component re-renders only when the state objects it
+  depends on change; state objects are immutable, so comparing identity is
+  enough.
+- **Share on the second use.** A component moves to `src/widgets/` or
+  `src/theme/` when a second page needs it, not before.
+- **Theme variables only.** Colours, fonts and spacing come from Home
+  Assistant's CSS variables, so light and dark themes both work.
 
 ## Ownership
 
@@ -95,6 +134,8 @@ it is kept by review.
 | Only the registry imports a subpage             | import boundary test | no subpages yet          |
 | Only collection modules call `subscribeMessage` | source scan test     | no collections yet       |
 | Ownership table matches the code                | table check          | only `hass` owners exist |
+| Layer import boundaries                         | import boundary test | no layers yet            |
+| Widgets never read `hass`                       | source scan test     | no widgets yet           |
 
 Rules no test can see, kept by review:
 
