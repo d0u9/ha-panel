@@ -1,0 +1,8 @@
+{
+  "floorplan": "floorplan.svg",
+  "markers": {
+    "sensor.example_temperature": { "x": 0.27, "y": 0.4 },
+    "sensor.example_humidity": { "x": 0.33, "y": 0.4 },
+    "binary_sensor.example_door": { "x": 0.345, "y": 0.6 }
+  }
+}

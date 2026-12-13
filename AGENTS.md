@@ -125,17 +125,17 @@ Guarded now:
   `maxLines: 60` in `biome.json`. Never raise the limit; a flat table gets a
   per-file override there.
 
+- `tests/guards.test.ts` checks unique subpage IDs and element tags, reserves
+  `ha-` element names, and enforces page, widget and binding import boundaries.
+
 Each rule below gets its test with the first code it applies to; until then
 it is kept by review.
 
-| Rule                                            | Planned guard        | Why none yet             |
-| ----------------------------------------------- | -------------------- | ------------------------ |
-| Subpage IDs are unique                          | registry test        | no registry yet          |
-| Only the registry imports a subpage             | import boundary test | no subpages yet          |
-| Only collection modules call `subscribeMessage` | source scan test     | no collections yet       |
-| Ownership table matches the code                | table check          | only `hass` owners exist |
-| Layer import boundaries                         | import boundary test | no layers yet            |
-| Widgets never read `hass`                       | source scan test     | no widgets yet           |
+| Rule                                            | Planned guard    | Why none yet             |
+| ----------------------------------------------- | ---------------- | ------------------------ |
+| Only collection modules call `subscribeMessage` | source scan test | no collections yet       |
+| Ownership table matches the code                | table check      | only `hass` owners exist |
+| Widgets never read `hass`                       | source scan test | no widgets yet           |
 
 Rules no test can see, kept by review:
 

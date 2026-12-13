@@ -15,6 +15,9 @@ panel_custom:
     module_url: !env_var HA_PANEL_MODULE_URL
     # Loaded from the Vite dev server on another machine; skip the trust prompt.
     trust_external_script: true
+    config:
+      environment:
+        data: /local/my-home-dev/
 
 # Virtual entities. Change the inputs to move the sensors.
 input_number:

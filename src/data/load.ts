@@ -1,0 +1,42 @@
+import type { PageData, Subpage } from "../app/subpage";
+
+export function dataUrl(folder: string, file: string): URL {
+  const base = new URL(folder, globalThis.location?.origin);
+  if (!base.pathname.endsWith("/")) base.pathname += "/";
+  return new URL(file, base);
+}
+
+async function readFile(folder: string, file: string, fetchFn: typeof fetch) {
+  try {
+    const response = await fetchFn(dataUrl(folder, file), { cache: "no-cache" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const value: unknown = await (file.endsWith(".json") ? response.json() : response.text());
+    return [file, value] as const;
+  } catch (error) {
+    throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+export async function loadPageData<T>(
+  subpage: Subpage<T>,
+  folder: string | undefined,
+  fetchFn: typeof fetch,
+): Promise<PageData<T>> {
+  const files = subpage.dataFiles.join(", ");
+  if (!folder?.trim()) {
+    return { status: "error", message: `Missing panel.config.${subpage.id}.data for ${files}.` };
+  }
+
+  try {
+    const entries = await Promise.all(
+      subpage.dataFiles.map((file) => readFile(folder, file, fetchFn)),
+    );
+    try {
+      return { status: "ready", value: subpage.validate(Object.fromEntries(entries)) };
+    } catch (error) {
+      throw new Error(`${files}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : String(error) };
+  }
+}
