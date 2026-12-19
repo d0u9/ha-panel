@@ -2,7 +2,7 @@ import { formatValue } from "../../binding/state";
 import { type ChartFrame, plotInsets, position, valueFraction } from "./series";
 
 export function drawLine(frame: ChartFrame) {
-  const { context, colors, height, width, intervals, compact, unit, sparkline } = frame;
+  const { context, colors, height, width, compact, unit, sparkline } = frame;
   const { bounds } = frame;
   if (!bounds) return;
   const { min, max } = bounds;
@@ -30,19 +30,22 @@ export function drawLine(frame: ChartFrame) {
     );
   }
 
-  context.strokeStyle = colors.accent;
-  context.lineWidth = compact ? 1.5 : 2;
-  context.beginPath();
-  let lastEnd: number | undefined;
-  for (const interval of intervals) {
-    if (interval.reading.kind !== "numeric") continue;
-    const value = interval.reading.value;
-    const y = top + valueFraction(value, bounds) * plotHeight;
-    const x = position(interval.start, frame, left);
-    if (lastEnd === interval.start) context.lineTo(x, y);
-    else context.moveTo(x, y);
-    context.lineTo(position(interval.end, frame, left), y);
-    lastEnd = interval.end;
-  }
-  context.stroke();
+  frame.series.forEach(({ intervals }, index) => {
+    context.strokeStyle = colors.series[index % colors.series.length];
+    context.setLineDash(index >= colors.series.length ? [4, 3] : []);
+    context.lineWidth = compact ? 1.5 : 2;
+    context.beginPath();
+    let lastEnd: number | undefined;
+    for (const interval of intervals) {
+      if (interval.reading.kind !== "numeric") continue;
+      const y = top + valueFraction(interval.reading.value, bounds) * plotHeight;
+      const x = position(interval.start, frame, left);
+      if (lastEnd === interval.start) context.lineTo(x, y);
+      else context.moveTo(x, y);
+      context.lineTo(position(interval.end, frame, left), y);
+      lastEnd = interval.end;
+    }
+    context.stroke();
+  });
+  context.setLineDash([]);
 }

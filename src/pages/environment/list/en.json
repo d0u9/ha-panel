@@ -9,6 +9,7 @@
   "noType": "Unclassified",
   "noMarker": "No marker",
   "empty": "No markers on the floor plan.",
+  "noEntities": "No Home Assistant entities available.",
   "noMatches": "No matching readings.",
   "loading": "Loading Home Assistant groups…",
   "error": "Some Home Assistant group information is unavailable.",

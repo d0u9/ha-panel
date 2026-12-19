@@ -1,8 +1,9 @@
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { type HistoryRange, historyRanges } from "../../../core/history";
+import type { HistoryRange } from "../../../core/history";
 import type { HistoryTarget } from "./HistoryContent";
 import { HistoryPlots } from "./HistoryPlots";
+import { HistoryRangeControl } from "./HistoryRangeControl";
 
 export function HistoryDialog({ target, onClose }: { target: HistoryTarget; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,19 +40,9 @@ export function HistoryDialog({ target, onClose }: { target: HistoryTarget; onCl
           <X size={17} aria-hidden="true" />
         </button>
       </header>
-      <fieldset className="environment-tabs mb-4 max-w-full flex-wrap" aria-label="History range">
-        {Object.entries(historyRanges).map(([key, { label }]) => (
-          <button
-            type="button"
-            key={key}
-            aria-pressed={key === range}
-            className="panel-control"
-            onClick={() => setRange(key as HistoryRange)}
-          >
-            {label}
-          </button>
-        ))}
-      </fieldset>
+      <div className="mb-4">
+        <HistoryRangeControl range={range} onChange={setRange} />
+      </div>
       <HistoryPlots key={range} target={target} range={range} />
     </dialog>
   );

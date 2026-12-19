@@ -1,7 +1,8 @@
-import { ChartNoAxesCombined, List, Map as MapIcon, Search } from "lucide-react";
+import { ChartNoAxesCombined, DoorOpen, List, Map as MapIcon, Search } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { formatValue } from "../../binding/state";
 import { useRegistries } from "../../data/use-registries";
+import historyLabels from "./history/en.json";
 import { useHistoryTrigger } from "./history/HistoryInteractions";
 import type { Layout } from "./layout/model";
 import labels from "./list/en.json";
@@ -10,11 +11,19 @@ import {
   type GroupingId,
   groupings,
   groupReadings,
+  readingGroupContext,
 } from "./list/grouping/registry";
-import { canShowEntity, type PlacedEntity, usePlacedEntities } from "./usePlacedEntities";
+import {
+  canShowEntity,
+  type EntityReading,
+  usePlacedEntities,
+  useRoomEntities,
+} from "./usePlacedEntities";
 
 const views = [
   { id: "floor", title: "Floor plan", Icon: MapIcon },
+  { id: "room", title: labels.room, Icon: DoorOpen },
+  { id: "room-history", title: historyLabels.roomHistory, Icon: ChartNoAxesCombined },
   { id: "list", title: "List", Icon: List },
 ] as const;
 
@@ -47,7 +56,7 @@ export function EnvironmentTabs({
 
   return (
     <div
-      className="environment-tabs"
+      className="environment-tabs max-w-full flex-wrap"
       role="tablist"
       aria-label="Environment views"
       onKeyDown={onKeyDown}
@@ -72,7 +81,7 @@ export function EnvironmentTabs({
   );
 }
 
-function ReadingRows({ readings }: { readings: readonly PlacedEntity[] }) {
+function ReadingRows({ readings }: { readings: readonly EntityReading[] }) {
   const history = useHistoryTrigger();
   return (
     <ul className="reading-list__rows">
@@ -99,42 +108,77 @@ function ReadingRows({ readings }: { readings: readonly PlacedEntity[] }) {
 
 export function EnvironmentList({ layout, admin }: { layout: Layout; admin: boolean }) {
   const [grouping, setGrouping] = useState<GroupingId>(defaultGrouping);
+  return (
+    <ReadingList
+      readings={usePlacedEntities(layout)}
+      layout={layout}
+      admin={admin}
+      grouping={grouping}
+      onGroupingChange={setGrouping}
+      emptyMessage={labels.empty}
+    />
+  );
+}
+
+export function EnvironmentRoom({ layout, admin }: { layout: Layout; admin: boolean }) {
+  return (
+    <ReadingList
+      readings={useRoomEntities()}
+      layout={layout}
+      admin={admin}
+      grouping="room"
+      emptyMessage={labels.noEntities}
+    />
+  );
+}
+
+function ReadingList({
+  readings,
+  layout,
+  admin,
+  grouping,
+  onGroupingChange,
+  emptyMessage,
+}: {
+  readings: readonly EntityReading[];
+  layout: Layout;
+  admin: boolean;
+  grouping: GroupingId;
+  onGroupingChange?: (grouping: GroupingId) => void;
+  emptyMessage: string;
+}) {
   const [search, setSearch] = useState("");
   const strategy = groupings[grouping];
   const registry = useRegistries(strategy.registries);
-  const placed = usePlacedEntities(layout);
-  const entities = placed.filter((entity) => canShowEntity(entity, admin));
-  const names = new Map(placed.map(({ id, name }) => [id, name]));
+  const entities = readings.filter((entity) => canShowEntity(entity, admin));
   const groups = groupReadings(
     entities,
     strategy,
-    {
-      layout,
-      registries: registry.model,
-      entityName: (id) => names.get(id) ?? id,
-    },
+    readingGroupContext(layout, registry.model, readings),
     search,
   );
   return (
     <div className="reading-list">
       <div className="reading-list__toolbar">
-        <label className="reading-list__group-select">
-          {labels.groupBy}
-          <select
-            className="panel-control"
-            value={grouping}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (Object.hasOwn(groupings, value)) setGrouping(value as GroupingId);
-            }}
-          >
-            {Object.entries(groupings).map(([id, strategy]) => (
-              <option key={id} value={id}>
-                {strategy.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {onGroupingChange && (
+          <label className="reading-list__group-select">
+            {labels.groupBy}
+            <select
+              className="panel-control"
+              value={grouping}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (Object.hasOwn(groupings, value)) onGroupingChange(value as GroupingId);
+              }}
+            >
+              {Object.entries(groupings).map(([id, strategy]) => (
+                <option key={id} value={id}>
+                  {strategy.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="reading-list__search">
           <Search aria-hidden="true" size={16} />
           <input
@@ -157,7 +201,7 @@ export function EnvironmentList({ layout, admin }: { layout: Layout; admin: bool
         </p>
       )}
       {groups.length === 0 ? (
-        <p className="reading-list__empty">{entities.length ? labels.noMatches : labels.empty}</p>
+        <p className="reading-list__empty">{entities.length ? labels.noMatches : emptyMessage}</p>
       ) : (
         <div className="reading-list__table">
           <div className="reading-list__columns reading-list__header" aria-hidden="true">
@@ -166,7 +210,11 @@ export function EnvironmentList({ layout, admin }: { layout: Layout; admin: bool
             <span className="reading-list__value">{labels.currentValue}</span>
           </div>
           {groups.map((group) => (
-            <section key={group.id} className="reading-list__group">
+            <section
+              key={group.id}
+              className="reading-list__group"
+              data-grouped={Boolean(group.name)}
+            >
               {group.name && (
                 <h2 className="reading-list__group-heading">
                   {group.name}

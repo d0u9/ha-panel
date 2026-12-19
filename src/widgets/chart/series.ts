@@ -32,9 +32,49 @@ export function numericBounds(intervals: readonly Interval[]) {
   return Number.isFinite(min) ? { min, max } : undefined;
 }
 
+export interface HistorySeries {
+  id: string;
+  name: string;
+  samples: readonly BoundHistorySample[];
+}
+
+export interface PlotSeries {
+  id: string;
+  name: string;
+  intervals: readonly Interval[];
+}
+
+export function prepareSeries(series: readonly HistorySeries[], start: number, end: number) {
+  return series.map(({ id, name, samples }) => ({
+    id,
+    name,
+    intervals: historyIntervals(samples, start, end),
+  }));
+}
+
+export function seriesBounds(series: readonly PlotSeries[]) {
+  return numericBounds(series.flatMap(({ intervals }) => intervals));
+}
+
+export function plotGroups(series: readonly PlotSeries[]) {
+  const numeric = series.filter(({ intervals }) => numericBounds(intervals) !== undefined);
+  const other = series.filter((entry) => !numeric.includes(entry));
+  const empty = other.filter(({ intervals }) => !intervals.length);
+  const comparison = numeric.length ? [...numeric, ...empty] : [];
+  return [
+    ...(comparison.length ? [{ series: comparison, bounds: seriesBounds(comparison) }] : []),
+    ...other
+      .filter((entry) => !comparison.includes(entry))
+      .map((entry) => ({
+        series: [entry],
+        bounds: undefined,
+      })),
+  ];
+}
+
 export interface ChartFrame {
   context: CanvasRenderingContext2D;
-  intervals: readonly Interval[];
+  series: readonly PlotSeries[];
   start: number;
   end: number;
   width: number;
@@ -45,7 +85,13 @@ export interface ChartFrame {
   left: number;
   bounds?: ReturnType<typeof numericBounds>;
   unit?: string;
-  colors: { accent: string; divider: string; muted: string; inactive: string };
+  colors: {
+    accent: string;
+    divider: string;
+    muted: string;
+    inactive: string;
+    series: readonly string[];
+  };
   fonts: { micro: string; caption: string; small: string };
 }
 

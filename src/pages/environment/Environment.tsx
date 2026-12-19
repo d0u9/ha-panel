@@ -2,15 +2,23 @@ import { useId, useState } from "react";
 import type { PageProps } from "../../core/subpage";
 import { useUser } from "../../data/hass-hooks";
 import { EntityPanel } from "./EntityPanel";
-import { EnvironmentList, EnvironmentTabs, type EnvironmentView } from "./EnvironmentViews";
+import {
+  EnvironmentList,
+  EnvironmentRoom,
+  EnvironmentTabs,
+  type EnvironmentView,
+} from "./EnvironmentViews";
 import { MarkerInspector } from "./editor/MarkerInspector";
 import { EditActions } from "./editor/Toolbar";
 import { type Editor, useLayoutEditor } from "./editor/useLayoutEditor";
 import type { Filter } from "./entities";
 import { FloorPlan, PlanZoom } from "./FloorPlan";
 import { HistoryInteractions } from "./history/HistoryInteractions";
+import { RoomHistory } from "./history/RoomHistory";
 import type { Layout } from "./layout/model";
 import { addMember, type PlaceMember } from "./layout/operations";
+import { defaultLabelSize, type LabelSize } from "./markers/display";
+import { LabelSizeControl } from "./markers/LabelSizeControl";
 import { usePlanNavigation } from "./usePlanNavigation";
 
 function Sidebar({ editor }: { editor: Editor }) {
@@ -59,6 +67,7 @@ function placementHandler(
 }
 
 function FloorView({
+  labelSize,
   admin,
   narrow,
   editor,
@@ -68,6 +77,7 @@ function FloorView({
   onImageError,
   placeEntity,
 }: {
+  labelSize: LabelSize;
   admin: boolean;
   narrow: boolean;
   editor: Editor;
@@ -97,6 +107,7 @@ function FloorView({
         ) : (
           <FloorPlan
             key={imageUrl.href}
+            labelSize={labelSize}
             imageUrl={imageUrl}
             layout={editor.layout}
             onError={onImageError}
@@ -135,6 +146,7 @@ function EnvironmentWorkspace({
   const imageUrl = new URL(encodeURIComponent(editor.layout.image.file), folder);
   const imageFailed = failedUrl === imageUrl.href;
   const [view, setView] = useState<EnvironmentView>("floor");
+  const [labelSize, setLabelSize] = useState<LabelSize>(defaultLabelSize);
   const prefix = useId();
 
   return (
@@ -145,7 +157,12 @@ function EnvironmentWorkspace({
           <EnvironmentTabs prefix={prefix} view={view} onSelect={setView} />
           {view === "floor" && (
             <div className="flex flex-wrap items-center gap-2">
-              {!imageFailed && <PlanZoom navigation={navigation} />}
+              {!imageFailed && (
+                <>
+                  <LabelSizeControl value={labelSize} onChange={setLabelSize} />
+                  <PlanZoom navigation={navigation} />
+                </>
+              )}
               {admin && <EditActions editor={editor} />}
             </div>
           )}
@@ -158,6 +175,7 @@ function EnvironmentWorkspace({
           className="flex min-h-0 flex-1 flex-col"
         >
           <FloorView
+            labelSize={labelSize}
             admin={admin}
             narrow={narrow}
             editor={editor}
@@ -169,6 +187,15 @@ function EnvironmentWorkspace({
           />
         </div>
         <div
+          id={`${prefix}-room-history-view`}
+          role="tabpanel"
+          aria-labelledby={`${prefix}-room-history-tab`}
+          hidden={view !== "room-history"}
+          className="min-h-0 flex-1 overflow-auto"
+        >
+          {view === "room-history" && <RoomHistory layout={editor.layout} />}
+        </div>
+        <div
           id={`${prefix}-list-view`}
           role="tabpanel"
           aria-labelledby={`${prefix}-list-tab`}
@@ -176,6 +203,15 @@ function EnvironmentWorkspace({
           className="min-h-0 flex-1 overflow-auto"
         >
           {view === "list" && <EnvironmentList layout={editor.layout} admin={admin} />}
+        </div>
+        <div
+          id={`${prefix}-room-view`}
+          role="tabpanel"
+          aria-labelledby={`${prefix}-room-tab`}
+          hidden={view !== "room"}
+          className="min-h-0 flex-1 overflow-auto"
+        >
+          {view === "room" && <EnvironmentRoom layout={editor.layout} admin={admin} />}
         </div>
       </section>
     </HistoryInteractions>

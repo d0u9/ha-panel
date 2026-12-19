@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { type Binding, formatValue } from "../../../binding/state";
-import type { PlacedEntity } from "../usePlacedEntities";
+import type { EntityReading } from "../usePlacedEntities";
 
 type Bound = Extract<Binding, { ok: true }>;
 type MarkerRenderer = (binding: Bound) => ReactNode;
@@ -73,26 +73,22 @@ export function renderMarker(binding: Binding): ReactNode {
 const visibleLimit = 3;
 
 export function renderReadings(
-  readings: readonly Pick<PlacedEntity, "id" | "binding" | "stateText">[],
+  readings: readonly Pick<EntityReading, "id" | "binding" | "stateText">[],
   admin: boolean,
 ) {
   const [primary, ...secondary] = readings.slice(0, visibleLimit);
   const extra = readings.length - visibleLimit;
-  function value({ binding, stateText }: Pick<PlacedEntity, "binding" | "stateText">) {
+  function value({ binding, stateText }: Pick<EntityReading, "binding" | "stateText">) {
     return binding.ok || admin ? renderMarker(binding) : stateText;
   }
   if (!secondary.length) return value(primary);
   return (
     <>
-      <span className="inline-flex items-center gap-1 text-sm font-semibold leading-tight">
+      <span className="marker-reading-primary">
         {value(primary)}
-        {extra > 0 && (
-          <span className="rounded-control bg-panel px-1.5 py-0.5 text-micro text-muted">
-            +{extra}
-          </span>
-        )}
+        {extra > 0 && <span className="marker-reading-overflow">+{extra}</span>}
       </span>
-      <span className="flex items-center gap-2 text-caption font-medium leading-tight text-muted">
+      <span className="marker-reading-secondary">
         {secondary.map((reading) => (
           <span key={reading.id} className="inline-flex items-center gap-0.5">
             {value(reading)}

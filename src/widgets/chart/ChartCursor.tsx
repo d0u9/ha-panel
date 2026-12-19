@@ -1,5 +1,12 @@
 import { formatValue } from "../../binding/state";
-import { type Interval, intervalAt, type numericBounds, plotInsets, valueFraction } from "./series";
+import labels from "./en.json";
+import {
+  intervalAt,
+  type numericBounds,
+  type PlotSeries,
+  plotInsets,
+  valueFraction,
+} from "./series";
 
 function coordinate(fraction: number, insetStart: number, insetEnd: number) {
   return `calc(${fraction * 100}% + ${insetStart * (1 - fraction) - insetEnd * fraction}px)`;
@@ -9,7 +16,7 @@ export function ChartCursor({
   fraction,
   time,
   end,
-  intervals,
+  series,
   bounds,
   unit,
   leftInset,
@@ -17,12 +24,12 @@ export function ChartCursor({
   fraction: number;
   time: number;
   end: number;
-  intervals: readonly Interval[];
+  series: readonly PlotSeries[];
   bounds?: ReturnType<typeof numericBounds>;
   unit?: string;
   leftInset: number;
 }) {
-  const interval = intervalAt(intervals, time, end);
+  const interval = series.length === 1 ? intervalAt(series[0].intervals, time, end) : undefined;
   const value = interval?.reading.kind === "numeric" ? interval.reading.value : undefined;
   const x = coordinate(fraction, leftInset, plotInsets.right);
   const y =
@@ -36,10 +43,6 @@ export function ChartCursor({
     minute: "2-digit",
     second: "2-digit",
   });
-  const label = interval
-    ? formatValue(interval.reading.value, value !== undefined ? unit : undefined)
-    : "No recorded state";
-
   return (
     <div className="pointer-events-none absolute inset-0">
       <div
@@ -66,7 +69,18 @@ export function ChartCursor({
         <time className="block text-muted tabular-nums" dateTime={new Date(time).toISOString()}>
           {date.format(time)}
         </time>
-        <span className="block font-semibold tabular-nums">{label}</span>
+        {series.map(({ id, name, intervals }) => {
+          const reading = intervalAt(intervals, time, end)?.reading;
+          const label = reading
+            ? formatValue(reading.value, reading.kind === "numeric" ? unit : undefined)
+            : labels.noRecordedState;
+          return (
+            <span key={id} className="block font-semibold tabular-nums">
+              {series.length > 1 && `${name}: `}
+              {label}
+            </span>
+          );
+        })}
       </div>
     </div>
   );

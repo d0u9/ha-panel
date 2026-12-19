@@ -1,17 +1,30 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { type BoundHistorySample, formatValue } from "../../binding/state";
+import { formatValue } from "../../binding/state";
 import { useThemeMode } from "../../theme/mode";
 import { ChartCursor } from "./ChartCursor";
+import labels from "./en.json";
 import { drawLine } from "./line";
 import {
   type ChartFrame,
-  historyIntervals,
-  numericBounds,
+  type HistorySeries,
+  type PlotSeries,
+  plotGroups,
   plotInsets,
   plotLeft,
   position,
+  prepareSeries,
+  type seriesBounds,
 } from "./series";
 import { drawTimeline } from "./timeline";
+
+const seriesColors = [
+  "accent",
+  "chart-series-2",
+  "chart-series-3",
+  "chart-series-4",
+  "chart-series-5",
+  "chart-series-6",
+] as const;
 
 const renderers = {
   numeric: drawLine,
@@ -83,25 +96,14 @@ function draw(
       divider: styles.getPropertyValue("--panel-divider").trim(),
       muted: styles.getPropertyValue("--panel-muted").trim(),
       inactive: styles.getPropertyValue("--panel-accent-soft").trim(),
+      series: seriesColors.map((role) => styles.getPropertyValue(`--panel-${role}`).trim()),
     },
   };
   if (!frame.sparkline) drawTimeScale(frame);
   renderers[input.bounds ? "numeric" : "categorical"](frame);
 }
 
-export function HistoryChart({
-  samples,
-  start,
-  end,
-  unit,
-  compact = false,
-  sparkline = false,
-  aligned = false,
-  timeLabels = true,
-  cursor,
-  onCursor,
-}: {
-  samples: readonly BoundHistorySample[];
+interface ChartOptions {
   start: number;
   end: number;
   unit?: string;
@@ -111,34 +113,107 @@ export function HistoryChart({
   timeLabels?: boolean;
   cursor?: number;
   onCursor?: (cursor: number | undefined) => void;
-}) {
+}
+
+export function HistoryChart({
+  series,
+  ...options
+}: ChartOptions & { series: readonly HistorySeries[] }) {
+  const prepared = useMemo(
+    () => prepareSeries(series, options.start, options.end),
+    [series, options.start, options.end],
+  );
+  const groups = useMemo(() => plotGroups(prepared), [prepared]);
+  return (
+    <div className={groups.length > 1 ? "grid gap-2" : undefined}>
+      {groups.map(({ series, bounds }) => (
+        <section
+          key={series[0].id}
+          aria-label={
+            series
+              .map(({ name }) => name)
+              .filter(Boolean)
+              .join(", ") || undefined
+          }
+        >
+          <ChartPlot
+            {...options}
+            aligned={options.aligned || groups.length > 1}
+            series={series}
+            bounds={bounds}
+          />
+          <ChartLegend series={series} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function ChartLegend({ series }: { series: readonly PlotSeries[] }) {
+  if (series.length === 1)
+    return series[0].name ? <p className="text-xs text-muted">{series[0].name}</p> : null;
+  return (
+    <ul className="chart-legend">
+      {series.map(({ id, name, intervals }, index) => (
+        <li key={id}>
+          <span
+            className="chart-legend__line"
+            style={{
+              color: `var(--panel-${seriesColors[index % seriesColors.length]})`,
+              borderTopStyle: index >= seriesColors.length ? "dashed" : "solid",
+            }}
+          />
+          <span>{name}</span>
+          {!intervals.length && <span className="text-muted">({labels.noHistory})</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ChartPlot({
+  series,
+  bounds,
+  start,
+  end,
+  unit,
+  compact = false,
+  sparkline = false,
+  aligned = false,
+  timeLabels = true,
+  cursor,
+  onCursor,
+}: ChartOptions & { series: readonly PlotSeries[]; bounds: ReturnType<typeof seriesBounds> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const themeMode = useThemeMode();
-  const intervals = useMemo(() => historyIntervals(samples, start, end), [samples, start, end]);
-  const bounds = useMemo(() => numericBounds(intervals), [intervals]);
   const left = sparkline ? 2 : plotLeft(Boolean(bounds) || aligned, compact);
 
   useLayoutEffect(() => {
     const element = canvas.current;
     if (!element) return;
     const render = () =>
-      draw(element, { intervals, start, end, unit, compact, bounds, left, timeLabels, sparkline });
+      draw(element, { series, start, end, unit, compact, bounds, left, timeLabels, sparkline });
     render();
     const resize = new ResizeObserver(render);
     resize.observe(element);
     return () => resize.disconnect();
-  }, [intervals, start, end, unit, compact, bounds, left, timeLabels, sparkline, themeMode]);
+  }, [series, start, end, unit, compact, bounds, left, timeLabels, sparkline, themeMode]);
 
-  if (!intervals.length)
+  if (!series.some(({ intervals }) => intervals.length))
     return (
       <p className={sparkline ? "text-xs text-muted" : "px-1 py-4 text-sm text-muted"}>
-        No history recorded for this range.
+        {labels.noHistoryForRange}
       </p>
     );
   const scale =
-    bounds && `Minimum ${formatValue(bounds.min, unit)}, maximum ${formatValue(bounds.max, unit)}.`;
-  const last = intervals.at(-1)?.reading;
-  const recent = last && formatValue(last.value, last.kind === "numeric" ? unit : undefined);
+    bounds &&
+    `${labels.minimum} ${formatValue(bounds.min, unit)}, ${labels.maximum} ${formatValue(bounds.max, unit)}.`;
+  const recent = series
+    .map(({ name, intervals }) => {
+      const last = intervals.at(-1)?.reading;
+      return `${name ? `${name}: ` : ""}${last ? formatValue(last.value, last.kind === "numeric" ? unit : undefined) : labels.noHistory}`;
+    })
+    .join("; ");
   return (
     <div
       className="relative"
@@ -158,7 +233,7 @@ export function HistoryChart({
       <canvas
         ref={canvas}
         role="img"
-        aria-label={`History chart. Latest recorded state: ${recent}. ${scale ?? ""}`}
+        aria-label={`${labels.latestRecordedState} ${recent}. ${scale ?? ""}`}
         className={`block w-full ${sparkline ? "h-10" : compact ? "h-24" : aligned ? "h-32 sm:h-36" : "h-52 sm:h-64"}`}
       />
       {!compact && cursor !== undefined && (
@@ -166,7 +241,7 @@ export function HistoryChart({
           fraction={cursor}
           time={start + (end - start) * cursor}
           end={end}
-          intervals={intervals}
+          series={series}
           bounds={bounds}
           unit={unit}
           leftInset={left}

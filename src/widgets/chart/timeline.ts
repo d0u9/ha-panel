@@ -2,7 +2,7 @@ import { formatValue } from "../../binding/state";
 import { type ChartFrame, plotInsets, position } from "./series";
 
 export function drawTimeline(frame: ChartFrame) {
-  const { context, colors, intervals, height, compact, sparkline } = frame;
+  const { context, colors, height, compact, sparkline } = frame;
   const band = sparkline ? 12 : compact ? 19 : 30;
   const top = (height - (sparkline ? 0 : plotInsets.bottom) - band) / 2;
   context.font = compact ? frame.fonts.micro : frame.fonts.small;
@@ -11,7 +11,7 @@ export function drawTimeline(frame: ChartFrame) {
 
   const inset = frame.left;
   const categories = new Map<string | number | boolean, number>();
-  for (const interval of intervals) {
+  for (const interval of frame.series[0].intervals) {
     const left = position(interval.start, frame, inset);
     const width = position(interval.end, frame, inset) - left;
     const { reading } = interval;

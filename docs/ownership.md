@@ -3,32 +3,36 @@
 Look here before writing a helper, a loop or a type. A second caller of
 something without a row adds the row and its owner in the same change.
 
-| To do                                                              | Use                                                          | Do not write                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Read or export the HomeDash layout                                 | `src/pages/environment/adapters/homedash.ts`                 | protocol fields in components                                       |
-| Query layout markers and members                                   | `src/pages/environment/layout/model.ts`                      | scans in components                                                 |
-| Edit markers and membership                                        | `src/pages/environment/layout/operations.ts`                 | building modified layouts in the UI                                 |
-| Convert floor plan coordinates                                     | `src/pages/environment/layout/geometry.ts`                   | separate projection formulas                                        |
-| Read entity states                                                 | `hass.states`                                                | a cached copy of states                                             |
-| Read placed entities for Environment views                         | `src/pages/environment/usePlacedEntities.ts`                 | resolving the same marker bindings separately in each view          |
-| History, statistics, registries                                    | `hass.connection` websocket commands                         | a second websocket, REST calls, a stored token                      |
-| Subscribe to HA data                                               | `getCollection` from `home-assistant-js-websocket`           | reference counting, grace timers or reconnect handling by hand      |
-| Call a service                                                     | `hass.callService`                                           | a raw websocket `call_service` message                              |
-| Observe frontend HA updates                                        | `src/data/hass-store.ts` and its hooks                       | rerendering the React root for every HA update                      |
-| Identify the current user                                          | `hass.user`                                                  | user lookups by name                                                |
-| Mount the panel from HA or local preview                           | `src/core/panel.ts` (`PanelHost`, `HassSnapshot`)            | a second host contract or provider-specific page API                |
-| Read entity existence at action time                               | `useEntityExists` in `src/data/hass-hooks.ts`                | reading the raw HA store in a page                                  |
-| Interpret runtime entity metadata and values                       | `src/binding/state.ts`                                       | type inference and HA state comparisons in renderers                |
-| Validate incoming history stream messages                          | `src/data/collections/history.ts`                            | wire-format assumptions in pages or charts                          |
-| Read HA entity, device, area and label registries                  | `src/data/collections/registries.ts`                         | registry requests or lifecycle management in pages                  |
-| Resolve registry membership and display names                      | `src/data/registry-model.ts`                                 | duplicate joins or inference from entity names                      |
-| Represent a named reference by stable ID and name                  | `src/core/reference.ts`                                      | separate group and registry name records                            |
-| Discover devices registered by an integration and their entity IDs | `src/data/registry-model.ts`                                 | device-name conventions or registry scans in pages                  |
-| Present app device live readings and latest state update           | `src/pages/app-devices/model.ts`                             | guessing online or available status from device names or timestamps |
-| Determine List group membership and ordering                       | `src/pages/environment/list/grouping/registry.ts`            | grouping logic in rendering components                              |
-| Validate a runtime object envelope                                 | `src/data/record.ts`                                         | repeated record-shape checks in collections                         |
-| Choose visual tokens and shared interaction styles                 | `src/theme/tokens.css` and [design system](design-system.md) | per-page palettes, font sizes, radii or elevation                   |
-| Observe the panel theme for imperative rendering                   | `src/theme/mode.ts`                                          | reading HA or watching DOM classes in widgets                       |
+| To do                                                              | Use                                                                               | Do not write                                                        |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Read or export the HomeDash layout                                 | `src/pages/environment/adapters/homedash.ts`                                      | protocol fields in components                                       |
+| Query layout markers and members                                   | `src/pages/environment/layout/model.ts`                                           | scans in components                                                 |
+| Edit markers and membership                                        | `src/pages/environment/layout/operations.ts`                                      | building modified layouts in the UI                                 |
+| Convert floor plan coordinates                                     | `src/pages/environment/layout/geometry.ts`                                        | separate projection formulas                                        |
+| Read entity states                                                 | `hass.states`                                                                     | a cached copy of states                                             |
+| Read current entity bindings for Environment views                 | `src/pages/environment/usePlacedEntities.ts`                                      | resolving the same marker bindings separately in each view          |
+| History, statistics, registries                                    | `hass.connection` websocket commands                                              | a second websocket, REST calls, a stored token                      |
+| Subscribe to HA data                                               | `getCollection` from `home-assistant-js-websocket`                                | reference counting, grace timers or reconnect handling by hand      |
+| Call a service                                                     | `hass.callService`                                                                | a raw websocket `call_service` message                              |
+| Observe frontend HA updates                                        | `src/data/hass-store.ts` and its hooks                                            | rerendering the React root for every HA update                      |
+| Identify the current user                                          | `hass.user`                                                                       | user lookups by name                                                |
+| Mount the panel from HA or local preview                           | `src/core/panel.ts` (`PanelHost`, `HassSnapshot`)                                 | a second host contract or provider-specific page API                |
+| Read entity existence at action time                               | `useEntityExists` in `src/data/hass-hooks.ts`                                     | reading the raw HA store in a page                                  |
+| Interpret runtime entity metadata and values                       | `src/binding/state.ts`                                                            | type inference and HA state comparisons in renderers                |
+| Validate incoming history stream messages                          | `src/data/collections/history.ts`                                                 | wire-format assumptions in pages or charts                          |
+| Read HA entity, device, area and label registries                  | `src/data/collections/registries.ts`                                              | registry requests or lifecycle management in pages                  |
+| Resolve registry membership and display names                      | `src/data/registry-model.ts`                                                      | duplicate joins or inference from entity names                      |
+| Represent a named reference by stable ID and name                  | `src/core/reference.ts`                                                           | separate group and registry name records                            |
+| Discover devices registered by an integration and their entity IDs | `src/data/registry-model.ts`                                                      | device-name conventions or registry scans in pages                  |
+| Present app device live readings and latest state update           | `src/pages/app-devices/model.ts`                                                  | guessing online or available status from device names or timestamps |
+| Determine Environment reading group membership and ordering        | `src/pages/environment/list/grouping/registry.ts`                                 | grouping logic in rendering components                              |
+| Build room history cards from live reading groups                  | `src/pages/environment/history/room-model.ts`                                     | separate area resolution, sensor lists or unit inference            |
+| Select shared history chart ranges                                 | `src/core/history.ts` and `src/pages/environment/history/HistoryRangeControl.tsx` | per-view range presets and durations                                |
+| Prepare chart intervals and compatible series                      | `src/widgets/chart/series.ts`                                                     | reclassifying history in page components                            |
+| Validate a runtime object envelope                                 | `src/data/record.ts`                                                              | repeated record-shape checks in collections                         |
+| Choose visual tokens and shared interaction styles                 | `src/theme/tokens.css` and [design system](design-system.md)                      | per-page palettes, font sizes, radii or elevation                   |
+| Choose floor-plan label display density                            | `src/pages/environment/markers/display.ts` and `src/theme/tokens.css`             | per-marker font overrides or stored layout sizes                    |
+| Observe the panel theme for imperative rendering                   | `src/theme/mode.ts`                                                               | reading HA or watching DOM classes in widgets                       |
 
 ## Guards
 
@@ -50,7 +54,9 @@ Guarded now:
   raw colors do not appear outside `src/theme/`.
 - `tests/guards.test.ts` enforces the design-system palette and typography,
   radius and elevation utilities. `tests/theme.test.ts` checks text contrast
-  between theme color roles and complete matching light/dark palettes.
+  between theme color roles and complete matching light/dark palettes, including chart-series contrast.
+- `tests/theme.test.ts` checks that all floor-plan label size choices have
+  complete shared theme presets.
 - `tests/guards.test.ts` centralizes HA theme selection and requires Canvas
   components to observe the shared theme mode.
 - Tests are type checked: `tsconfig.json` includes `tests/`.
@@ -63,13 +69,15 @@ Guarded now:
   confines service operations to the data layer.
 - `tests/binding.test.ts`, `tests/markers.test.ts` and `tests/history.test.ts`
   cover unknown domains and classes, runtime enum and binary semantics,
-  mixed history values and malformed stream data.
+  mixed history values, comparison axes, preserved gaps, categorical timelines
+  and malformed stream data.
 - `tests/entities.test.ts` and `tests/layout-editor.test.ts` check that
   unrecognized entity types are discovered and can be placed while present.
 - `tests/registries.test.ts` covers registry decoding, membership resolution,
   updates, reconnect and shared subscription cleanup. `tests/list-grouping.test.ts`
-  covers the grouping registry, unknown types, search, multi-tag membership
-  and ungrouped ordering.
+  covers the grouping registry, unknown types, search, multi-tag membership,
+  ungrouped ordering, Room entities outside the authored floor plan and
+  runtime room history grouping by type and unit.
 - `tests/app-devices.test.ts` covers navigation order, runtime readings,
   missing data and update timestamps. `tests/registries.test.ts` checks
   integration-based discovery including registrations without enabled entities.

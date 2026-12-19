@@ -1,5 +1,7 @@
 import type { NamedReference } from "../../../../core/reference";
-import type { PlacedEntity } from "../../usePlacedEntities";
+import type { RegistryModel } from "../../../../data/registry-model";
+import type { Layout } from "../../layout/model";
+import type { EntityReading } from "../../usePlacedEntities";
 import { device } from "./device";
 import { marker } from "./marker";
 import { none } from "./none";
@@ -15,12 +17,21 @@ export const groupings = { room, type: byType, device, tag, marker, none } satis
 export type GroupingId = keyof typeof groupings;
 export const defaultGrouping: GroupingId = "room";
 
+export function readingGroupContext(
+  layout: Layout,
+  registries: RegistryModel,
+  readings: readonly EntityReading[],
+): GroupContext {
+  const names = new Map(readings.map(({ id, name }) => [id, name]));
+  return { layout, registries, entityName: (id) => names.get(id) ?? id };
+}
+
 interface ReadingGroup extends NamedReference {
-  readings: PlacedEntity[];
+  readings: EntityReading[];
 }
 
 export function groupReadings(
-  entities: readonly PlacedEntity[],
+  entities: readonly EntityReading[],
   grouping: Grouping,
   context: GroupContext,
   search: string,

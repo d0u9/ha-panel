@@ -1,13 +1,20 @@
 import type { Connection } from "home-assistant-js-websocket";
 import { expect, it, vi } from "vitest";
 import { bindHistory, type EntityMetadata, entityMetadata } from "../src/binding/state";
-import type { HistoryResult } from "../src/core/history";
+import { type HistoryResult, historyRanges } from "../src/core/history";
 import {
   decodeHistoryMessage,
   historyCollection,
   mergeHistory,
 } from "../src/data/collections/history";
-import { historyIntervals, intervalAt, numericBounds } from "../src/widgets/chart/series";
+import {
+  historyIntervals,
+  intervalAt,
+  numericBounds,
+  plotGroups,
+  prepareSeries,
+  seriesBounds,
+} from "../src/widgets/chart/series";
 import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
@@ -169,4 +176,58 @@ it("validates history envelopes and accepts finite numeric demo states without c
     { states: {}, start_time: new Date(NaN) },
   ])
     expect(decodeHistoryMessage(input, id)).toBeUndefined();
+});
+
+it("uses one numeric scale for multiple series and preserves each series' missing intervals", () => {
+  const series = prepareSeries(
+    [
+      {
+        id: "first",
+        name: "Example first",
+        samples: bindHistory(
+          [sample(1, "10"), sample(3, "unavailable"), sample(5, "15")],
+          entityMetadata(),
+        ),
+      },
+      {
+        id: "second",
+        name: "Example second",
+        samples: bindHistory([sample(2, "25")], entityMetadata()),
+      },
+    ],
+    1,
+    6,
+  );
+  expect(seriesBounds(series)).toEqual({ min: 10, max: 25 });
+  expect(intervalAt(series[0].intervals, 4, 6)).toBeUndefined();
+  expect(intervalAt(series[1].intervals, 4, 6)?.reading.value).toBe(25);
+});
+
+it("provides a three-day range between the day and week ranges", () => {
+  expect(Object.keys(historyRanges)).toEqual(["1h", "24h", "3d", "7d", "30d"]);
+  expect(historyRanges["3d"].duration).toBe(3 * historyRanges["24h"].duration);
+});
+
+it("overlays compatible numeric series while retaining separate categorical and mixed timelines", () => {
+  const series = prepareSeries(
+    [
+      { id: "first", name: "First", samples: bindHistory([sample(1, "20")], entityMetadata()) },
+      {
+        id: "mixed",
+        name: "Mixed",
+        samples: bindHistory([sample(1, "20"), sample(2, "idle")], entityMetadata()),
+      },
+      { id: "second", name: "Second", samples: bindHistory([sample(1, "22")], entityMetadata()) },
+      { id: "empty", name: "Empty", samples: [] },
+    ],
+    1,
+    3,
+  );
+  const groups = plotGroups(series);
+  expect(groups.map(({ series }) => series.map(({ id }) => id))).toEqual([
+    ["first", "second", "empty"],
+    ["mixed"],
+  ]);
+  expect(groups[0].bounds).toEqual({ min: 20, max: 22 });
+  expect(groups[1].bounds).toBeUndefined();
 });

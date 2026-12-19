@@ -1,4 +1,9 @@
 import { expect, it } from "vitest";
+import {
+  defaultLabelSize,
+  isLabelSize,
+  labelSizes,
+} from "../src/pages/environment/markers/display";
 import theme from "../src/theme/tokens.css?raw";
 
 const modes = ["light", "dark"] as const;
@@ -60,4 +65,38 @@ it.each(
 it.each(modes)("%s keeps action and chart text readable on the accent", (mode) => {
   expect(contrast(mode, "surface", "accent")).toBeGreaterThanOrEqual(4.5);
   expect(contrast(mode, "accent-soft", "accent")).toBeGreaterThanOrEqual(4.5);
+});
+
+it("defines one complete theme preset for every floor-plan label size choice", () => {
+  const presets = Array.from(
+    theme.matchAll(/\.floor-plan-canvas\[data-label-size="([^"]+)"\] *\{([^}]+)\}/g),
+  );
+  expect(presets.map((match) => match[1])).toEqual(Object.keys(labelSizes));
+  for (const [, , rules] of presets) {
+    for (const role of [
+      "primary-size",
+      "secondary-size",
+      "icon-size",
+      "min-size",
+      "padding",
+      "group-padding",
+    ]) {
+      expect(rules).toContain(`--marker-${role}:`);
+    }
+  }
+  expect(defaultLabelSize).toBe("small");
+  expect(isLabelSize(defaultLabelSize)).toBe(true);
+  expect(isLabelSize("unexpected")).toBe(false);
+});
+
+it.each(modes)("%s keeps chart comparison lines visible on the chart surface", (mode) => {
+  for (const role of [
+    "chart-series-2",
+    "chart-series-3",
+    "chart-series-4",
+    "chart-series-5",
+    "chart-series-6",
+  ]) {
+    expect(contrast(mode, role, "surface")).toBeGreaterThanOrEqual(3);
+  }
 });

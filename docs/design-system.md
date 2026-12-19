@@ -89,12 +89,21 @@ surface borders and dividers fine and consistent.
 | Floating detail     | `.history-preview`, `.history-dialog`                                             | Shared panel borders, radius and elevation             |
 
 All interactive controls retain keyboard focus, selected and disabled states.
+Select controls draw their focus outline inside the control border. Grouped
+data rows use an indented, smaller body label beneath the group heading while
+ungrouped rows align directly with the columns. Floor-plan label size options
+select shared theme presets for typography, icon size and spacing.
 Data tables align current readings and preserve identifiers when the layout
 becomes narrow. Group headings belong to the continuous information surface;
 they use the background token and a clear text hierarchy. History remains an
 identifiable action on each reading. Map markers preserve their coordinate
 contract. Every component uses the theme's visual roles even when its content
 or data varies across installations.
+
+Room History uses responsive room columns with the shared surface, divider,
+typography and spacing roles. Series colors are theme roles that have
+corresponding light and dark values. Compatible series share axes and a
+legend; recorded-state timelines retain their own labels.
 
 Layout rules such as grid columns, chart coordinates and responsive breakpoints
 are presentation geometry. They belong to the corresponding component or theme

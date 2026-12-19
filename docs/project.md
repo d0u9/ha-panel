@@ -121,10 +121,15 @@ A floor plan with live entity markers.
   own 24-hour trend, and the detail charts share one time range and
   cursor. A marker placed by the editor gets an ID derived from its
   entity ID.
+- Every viewer can choose Small, Medium or Large floor-plan labels from the
+  display toolbar. Small is the default. The setting changes label typography,
+  icons and padding in the current Environment view session; marker coordinates
+  and authored layouts remain the same. It requires no administrator privilege
+  and creates no persistent state.
 - Everyone sees the deployed layout. A marker's look depends on its entity
   (a value with unit, an on/off icon, home or away). Floor plan and List
   show a 24-hour history preview on hover. Clicking opens a panel dialog
-  with 1-hour, 24-hour, 7-day and 30-day ranges. Home Assistant's recorder
+  with 1-hour, 24-hour, 3-day, 7-day and 30-day ranges. Home Assistant's recorder
   supplies the data through its history stream. The detail chart cursor
   shows the time and recorded state. Time without recorded data stays blank.
 - Entity discovery includes every runtime domain. The binding layer reads
@@ -147,6 +152,17 @@ A floor plan with live entity markers.
   visible, and None preserves layout order. Registry collections refresh
   from HA on registry update events and reconnect; a failed registry request
   reports incomplete group metadata without hiding readings.
+- The Room view shows every live entity available from HA, including entities
+  outside the authored floor plan, grouped by the same effective area rule
+  as List. Unassigned entities remain visible. Search and history use the
+  same reading presentation as List.
+- Room History follows Room and precedes List. It reads all current HA
+  entities and groups them by the same effective room and type rules, creating
+  separate charts for distinct units. Compatible numeric histories share a
+  scale and legend; categorical or mixed histories have individual timelines.
+  Missing history stays blank. A single range control selects 1h, 24h, 3d,
+  7d or 30d for the entire view, initially 24h. Cards near the viewport
+  subscribe through the existing entity-and-range history collections.
 - Administrators (`hass.user.is_admin`) get an edit mode:
   - a list of every entity, of any domain, searchable by name, entity ID,
     area and device, filterable by placed and not placed;

@@ -12,6 +12,8 @@ import type { HistoryResult } from "../../../core/history";
 import { useEntities } from "../../../data/hass-hooks";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
 
+import labels from "./en.json";
+
 export interface HistoryTarget {
   ids: readonly string[];
   name: string;
@@ -65,23 +67,26 @@ export function HistoryContent({
 }: {
   history: HistoryResult;
   metadata: EntityMetadata;
-} & Omit<Parameters<typeof HistoryChart>[0], "samples">) {
+} & Omit<Parameters<typeof HistoryChart>[0], "series">) {
   const samples = history.status === "ready" ? history.samples : undefined;
-  const bound = useMemo(() => (samples ? bindHistory(samples, metadata) : []), [samples, metadata]);
+  const series = useMemo(
+    () => [{ id: "", name: "", samples: samples ? bindHistory(samples, metadata) : [] }],
+    [samples, metadata],
+  );
   switch (history.status) {
     case "loading":
       return (
         <p role="status" className="px-1 py-4 text-sm text-muted">
-          Loading history…
+          {labels.loading}
         </p>
       );
     case "error":
       return (
         <p role="alert" className="px-1 py-4 text-sm text-muted">
-          Could not load history.
+          {labels.error}
         </p>
       );
     case "ready":
-      return <HistoryChart samples={bound} {...plot} />;
+      return <HistoryChart series={series} {...plot} />;
   }
 }

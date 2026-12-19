@@ -1,0 +1,7 @@
+{
+  "roomHistory": "Room History",
+  "range": "History range",
+  "noEntities": "No Home Assistant entities available.",
+  "loading": "Loading history…",
+  "error": "Could not load history."
+}

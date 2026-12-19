@@ -3,6 +3,7 @@ import { type DragEvent, useCallback, useState } from "react";
 import { entityDragType, memberDragType } from "./EntityPanel";
 import { imageRect, type Point, type Size } from "./layout/geometry";
 import type { Layout } from "./layout/model";
+import type { LabelSize } from "./markers/display";
 import { PlanMarkers } from "./PlanMarkers";
 import type { usePlanNavigation } from "./usePlanNavigation";
 import { maxZoom, minZoom, zoomStep } from "./zoom";
@@ -10,6 +11,7 @@ import { maxZoom, minZoom, zoomStep } from "./zoom";
 type Navigation = ReturnType<typeof usePlanNavigation>;
 
 interface FloorPlanProps {
+  labelSize: LabelSize;
   imageUrl: URL;
   layout: Layout;
   navigation: Navigation;
@@ -50,6 +52,7 @@ function useViewport(ref: Navigation["viewportRef"], setBox: (box: Size) => void
 }
 
 export function FloorPlan({
+  labelSize,
   imageUrl,
   layout,
   navigation,
@@ -73,6 +76,7 @@ export function FloorPlan({
     <section
       className="floor-plan-canvas grid size-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-clip [container-type:size] [place-items:safe_center] data-[zoomed=true]:cursor-grab data-[zoomed=true]:overflow-auto data-[zoomed=true]:overscroll-contain data-[zoomed=true]:select-none data-[zoomed=true]:[scrollbar-width:none] data-[zoomed=true]:active:cursor-grabbing"
       data-zoomed={zoomed}
+      data-label-size={labelSize}
       aria-label="Floor plan"
       tabIndex={zoomed ? 0 : -1}
       ref={useViewport(viewportRef, setBox)}

@@ -39,6 +39,11 @@
     --panel-divider: #d9ddd5;
     --panel-accent: #176457;
     --panel-accent-soft: #e4f1eb;
+    --panel-chart-series-2: #9f6d20;
+    --panel-chart-series-3: #546fa3;
+    --panel-chart-series-4: #9a506f;
+    --panel-chart-series-5: #5b7340;
+    --panel-chart-series-6: #7758a2;
     --panel-canvas: #e9ede7;
     --panel-shadow: none;
     --panel-popover-shadow: 0 3px 12px #24382e26;
@@ -68,6 +73,11 @@
     --panel-divider: #424b45;
     --panel-accent: #8ac8b4;
     --panel-accent-soft: #30443c;
+    --panel-chart-series-2: #e4b66d;
+    --panel-chart-series-3: #a7bde7;
+    --panel-chart-series-4: #d6a1b9;
+    --panel-chart-series-5: #bdce96;
+    --panel-chart-series-6: #c8b0ec;
     --panel-canvas: #171e1a;
     --panel-popover-shadow: 0 3px 12px #00000066;
     --panel-marker-shadow: 0 1px 3px #00000070;
@@ -123,6 +133,11 @@
     color: var(--panel-surface);
   }
 
+  select.panel-control:focus-visible {
+    border-color: var(--panel-accent);
+    outline-offset: -2px;
+  }
+
   .environment-tabs {
     @apply inline-flex items-center border border-divider bg-surface p-0.5;
     border-radius: var(--panel-radius);
@@ -135,6 +150,36 @@
   .environment-tabs .panel-control[aria-selected="true"] {
     background: var(--panel-accent-soft);
     color: var(--panel-accent);
+  }
+
+  .room-history {
+    @apply grid content-start gap-4 pb-4;
+  }
+
+  .room-history > fieldset {
+    @apply justify-self-start;
+  }
+
+  .room-history-grid {
+    @apply grid items-start gap-4;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  }
+
+  .room-history-card {
+    @apply grid min-h-48 content-start gap-2 rounded-surface border border-divider bg-surface p-3;
+  }
+
+  .chart-legend {
+    @apply flex flex-wrap items-center gap-x-3 gap-y-1 text-xs;
+  }
+
+  .chart-legend > li {
+    @apply flex min-w-0 items-center gap-1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .chart-legend__line {
+    @apply inline-block w-4 shrink-0 border-t-2;
   }
 
   .zoom-controls {
@@ -157,15 +202,71 @@
     border-radius: var(--panel-radius-sm);
   }
 
+  .floor-plan-canvas[data-label-size="small"] {
+    --marker-primary-size: var(--panel-text-caption);
+    --marker-secondary-size: var(--panel-text-micro);
+    --marker-icon-size: var(--panel-text-control);
+    --marker-min-size: 1.75rem;
+    --marker-padding: 0.125rem 0.25rem;
+    --marker-group-padding: 0.25rem 0.375rem;
+  }
+
+  .floor-plan-canvas[data-label-size="medium"] {
+    --marker-primary-size: var(--panel-text-control);
+    --marker-secondary-size: var(--panel-text-caption);
+    --marker-icon-size: 1rem;
+    --marker-min-size: 2rem;
+    --marker-padding: 0.25rem 0.375rem;
+    --marker-group-padding: 0.375rem 0.625rem;
+  }
+
+  .floor-plan-canvas[data-label-size="large"] {
+    --marker-primary-size: 1rem;
+    --marker-secondary-size: var(--panel-text-control);
+    --marker-icon-size: 1.125rem;
+    --marker-min-size: 2.25rem;
+    --marker-padding: 0.375rem 0.5rem;
+    --marker-group-padding: 0.5rem 0.75rem;
+  }
+
   .marker {
-    @apply inline-flex min-h-8 min-w-8 items-center justify-center gap-1 border border-divider px-1.5 py-1 text-xs leading-tight font-semibold tabular-nums;
+    @apply inline-flex items-center justify-center gap-1 border border-divider leading-tight font-semibold tabular-nums;
+    min-width: var(--marker-min-size);
+    min-height: var(--marker-min-size);
+    padding: var(--marker-padding);
+    font-size: var(--marker-primary-size);
     border-radius: var(--panel-radius-sm);
     background: var(--panel-surface);
     box-shadow: var(--panel-marker-shadow);
   }
 
   .marker.marker-group {
-    @apply flex-col gap-0.5 px-2.5 py-1.5;
+    @apply flex-col gap-0.5;
+    padding: var(--marker-group-padding);
+  }
+
+  .marker svg {
+    width: var(--marker-icon-size);
+    height: var(--marker-icon-size);
+  }
+
+  .marker-reading-primary {
+    @apply inline-flex items-center gap-1 font-semibold leading-tight;
+  }
+
+  .marker-reading-secondary {
+    @apply flex items-center gap-2 font-medium leading-tight text-muted;
+    font-size: var(--marker-secondary-size);
+  }
+
+  .marker-reading-secondary svg {
+    width: 1em;
+    height: 1em;
+  }
+
+  .marker-reading-overflow {
+    @apply rounded-control bg-panel px-1.5 py-0.5 text-muted;
+    font-size: var(--marker-secondary-size);
   }
 
   .marker[aria-pressed="true"] {
@@ -308,6 +409,10 @@
     @apply min-w-0 wrap-anywhere font-medium text-content;
   }
 
+  .reading-list__group[data-grouped="true"] .reading-list__name {
+    @apply pl-4 text-xs font-normal;
+  }
+
   .reading-list__row .reading-list__entity-id {
     @apply min-w-0 wrap-anywhere font-mono text-xs text-muted;
   }
@@ -359,6 +464,10 @@
     .reading-list__row .reading-list__entity-id {
       grid-area: 2 / 1;
       font-size: var(--panel-text-caption);
+    }
+
+    .reading-list__group[data-grouped="true"] :is(.reading-list__name, .reading-list__entity-id) {
+      @apply pl-3;
     }
 
     .reading-list__row .reading-list__value {

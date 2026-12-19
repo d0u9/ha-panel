@@ -1,10 +1,13 @@
+import labels from "./history.en.json";
+
 const hour = 60 * 60 * 1000;
 
 export const historyRanges = {
-  "1h": { label: "1 hour", duration: hour },
-  "24h": { label: "24 hours", duration: 24 * hour },
-  "7d": { label: "7 days", duration: 7 * 24 * hour },
-  "30d": { label: "30 days", duration: 30 * 24 * hour },
+  "1h": { label: labels["1h"], duration: hour },
+  "24h": { label: labels["24h"], duration: 24 * hour },
+  "3d": { label: labels["3d"], duration: 3 * 24 * hour },
+  "7d": { label: labels["7d"], duration: 7 * 24 * hour },
+  "30d": { label: labels["30d"], duration: 30 * 24 * hour },
 } as const;
 
 export type HistoryRange = keyof typeof historyRanges;

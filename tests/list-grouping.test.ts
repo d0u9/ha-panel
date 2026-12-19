@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { bindState, entityMetadata } from "../src/binding/state";
 import { createRegistryModel } from "../src/data/registry-model";
+import { roomHistoryGroups } from "../src/pages/environment/history/room-model";
 import type { Layout } from "../src/pages/environment/layout/model";
 import {
   defaultGrouping,
@@ -8,6 +9,7 @@ import {
   groupReadings,
 } from "../src/pages/environment/list/grouping/registry";
 import type { GroupContext } from "../src/pages/environment/list/grouping/types";
+import { allEntityReadings } from "../src/pages/environment/usePlacedEntities";
 import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
@@ -105,5 +107,47 @@ it("groups by authored marker and preserves the original row order in none mode"
   ]);
   expect(groupReadings(readings, groupings.none, context, "")).toEqual([
     { id: "all", name: "", readings },
+  ]);
+});
+
+it("includes live entities outside the authored floor plan in the Room view", () => {
+  const unplaced = "future_device.unplaced";
+  const states = {
+    [id]: entity(id, "21"),
+    [unplaced]: entity(unplaced, "unavailable"),
+  };
+  const groups = groupReadings(allEntityReadings(states), groupings.room, context, "");
+  expect(groups.map(({ name, readings }) => [name, readings.map(({ id }) => id)])).toEqual([
+    ["Example room", [id]],
+    ["Unassigned", [unplaced]],
+  ]);
+  expect(groups[1].readings[0].stateText).toBe("unavailable");
+});
+
+it("builds room history cards from all current types and separates different units", () => {
+  const states = Object.fromEntries(
+    [
+      entity("sensor.example_one", "19", {
+        device_class: "future_class",
+        unit_of_measurement: "a",
+      }),
+      entity("sensor.example_two", "23", {
+        device_class: "future_class",
+        unit_of_measurement: "a",
+      }),
+      entity("sensor.example_three", "35", {
+        device_class: "future_class",
+        unit_of_measurement: "b",
+      }),
+      entity("future_device.example_state", "unavailable"),
+    ].map((state) => [state.entity_id, state]),
+  );
+  const cards = roomHistoryGroups(allEntityReadings(states), context);
+  expect(cards).toHaveLength(1);
+  expect(cards[0].name).toBe("Unassigned");
+  expect(cards[0].cards.map(({ name, unit, readings }) => [name, unit, readings.length])).toEqual([
+    ["Future class", "a", 2],
+    ["Future class", "b", 1],
+    ["Future device", undefined, 1],
   ]);
 });
