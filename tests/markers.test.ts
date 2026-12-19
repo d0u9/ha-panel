@@ -17,13 +17,13 @@ it.each(Object.keys(markerRenderers))("renders the registered %s domain", (domai
       ? entity(id, "21.5", { unit_of_measurement: "°C" })
       : entity(id, "on", { device_class: "door" });
   const expected = domain === "sensor" ? "21.5 °C" : "lucide-door-open";
-  expect(renderToStaticMarkup(renderMarker(bind({ [id]: state }, id), id))).toContain(expected);
+  expect(renderToStaticMarkup(renderMarker(bind({ [id]: state }, id)))).toContain(expected);
 });
 
 it("uses state text for other domains and ? for issues", () => {
   const id = "light.example";
-  expect(renderMarker(bind({ [id]: entity(id, "on") }, id), id)).toBe("on");
-  expect(renderMarker(bind({}, id), id)).toBe("?");
+  expect(renderMarker(bind({ [id]: entity(id, "on") }, id))).toBe("on");
+  expect(renderMarker(bind({}, id))).toBe("?");
 });
 
 it("shows three ordered readings and counts only overflow", () => {
@@ -41,7 +41,7 @@ it("shows three ordered readings and counts only overflow", () => {
   );
   const badge = (count: number) =>
     renderToStaticMarkup(renderReadings(readings.slice(0, count), false));
-  expect(badge(1)).toBe(renderToStaticMarkup(renderMarker(readings[0].binding, readings[0].id)));
+  expect(badge(1)).toBe(renderToStaticMarkup(renderMarker(readings[0].binding)));
   const icon = (Icon: typeof GaugeIcon) =>
     renderToStaticMarkup(
       createElement(Icon, {
@@ -59,4 +59,27 @@ it("shows three ordered readings and counts only overflow", () => {
   expect(badge(4)).toContain("+1");
   expect(badge(5)).toContain("+2");
   expect(badge(5)).not.toContain(icon(BatteryFullIcon));
+});
+
+it("renders unknown domains and classes with the same value formatting", () => {
+  const id = "future_device.example";
+  const reading = bind(
+    { [id]: entity(id, "12.5", { device_class: "future_class", unit_of_measurement: "widgets" }) },
+    id,
+  );
+  expect(renderToStaticMarkup(renderMarker(reading))).toContain("12.5 widgets");
+  const sensor = "sensor.example";
+  expect(
+    renderToStaticMarkup(
+      renderMarker(
+        bind({ [sensor]: entity(sensor, "new", { device_class: "future_class" }) }, sensor),
+      ),
+    ),
+  ).toContain("new");
+});
+
+it("does not turn an unexpected binary state into an off icon", () => {
+  const id = "binary_sensor.example";
+  const reading = bind({ [id]: entity(id, "standby", { device_class: "door" }) }, id);
+  expect(renderMarker(reading)).toBe("standby");
 });

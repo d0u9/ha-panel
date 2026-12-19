@@ -11,7 +11,7 @@ export type HistoryRange = keyof typeof historyRanges;
 
 export interface HistorySample {
   time: number;
-  state: string;
+  state: string | number;
 }
 
 export type HistoryResult =

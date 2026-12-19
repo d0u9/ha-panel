@@ -1,21 +1,96 @@
 import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
+import type { HistorySample } from "../core/history";
+
+export type StateValue =
+  | { kind: "numeric"; value: number }
+  | { kind: "categorical"; value: string }
+  | { kind: "binary"; value: boolean };
+
+export interface EntityMetadata {
+  domain?: string;
+  deviceClass?: string;
+  unit?: string;
+  mode: "binary" | "categorical" | "numeric" | "inferred";
+}
 
 export type Binding =
-  | { ok: true; state: HassEntityState; value: string | number; unit?: string }
+  | ({ ok: true; metadata: EntityMetadata } & StateValue)
   | { ok: false; issue: "missing" | "invalid" };
 
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 // Scientific notation is numeric input but is outside the decimal grammar.
 const exponent = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+$/;
 
-export function numericState(raw: string): number | undefined {
-  if (!decimal.test(raw)) return undefined;
+function numericState(raw: unknown): number | undefined {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined;
+  if (typeof raw !== "string" || !decimal.test(raw)) return undefined;
   const value = +raw;
   return Number.isFinite(value) ? value : undefined;
 }
 
-export function unavailableState(raw: string): boolean {
+function textAttribute(value: unknown): string | undefined {
+  return typeof value === "string" && value.length ? value : undefined;
+}
+
+export function entityName(id: string, state?: HassEntityState): string {
+  return textAttribute(state?.attributes?.friendly_name) ?? id;
+}
+
+export function stateText(raw: unknown): string | undefined {
+  return typeof raw === "string" || (typeof raw === "number" && Number.isFinite(raw))
+    ? String(raw)
+    : undefined;
+}
+
+export function entityMetadata(state?: HassEntityState): EntityMetadata {
+  const attributes = state?.attributes;
+  const domain = textAttribute(state?.entity_id)?.split(".", 1)[0];
+  const deviceClass = textAttribute(attributes?.device_class);
+  const unit = textAttribute(attributes?.unit_of_measurement);
+  const stateClass = attributes?.state_class;
+  const numeric =
+    (domain === "sensor" && Boolean(unit)) ||
+    stateClass === "measurement" ||
+    stateClass === "total" ||
+    stateClass === "total_increasing";
+  const options = attributes?.options;
+  const categorical =
+    deviceClass === "enum" ||
+    (Array.isArray(options) && options.every((option) => typeof option === "string"));
+  const mode =
+    domain === "binary_sensor"
+      ? "binary"
+      : categorical
+        ? "categorical"
+        : numeric
+          ? "numeric"
+          : "inferred";
+  return { domain, deviceClass, unit, mode };
+}
+
+function unavailableState(raw: unknown): boolean {
   return raw === "unknown" || raw === "unavailable";
+}
+
+function readValue(
+  raw: unknown,
+  metadata: EntityMetadata,
+  history: boolean,
+): StateValue | undefined {
+  const text = stateText(raw);
+  if (text === undefined || unavailableState(raw)) return undefined;
+  if (metadata.mode === "binary" && (text === "on" || text === "off")) {
+    return { kind: "binary", value: text === "on" };
+  }
+  if (metadata.mode === "categorical" || metadata.mode === "binary") {
+    return { kind: "categorical", value: text };
+  }
+  const value = numericState(raw);
+  if (value !== undefined) return { kind: "numeric", value };
+  if (history || (metadata.mode === "inferred" && !decimal.test(text) && !exponent.test(text))) {
+    return { kind: "categorical", value: text };
+  }
+  return undefined;
 }
 
 export function bind(states: HassEntityStates, entityId: string): Binding {
@@ -24,23 +99,36 @@ export function bind(states: HassEntityStates, entityId: string): Binding {
 
 export function bindState(state: HassEntityState | undefined): Binding {
   if (!state) return { ok: false, issue: "missing" };
-
-  const raw = state.state;
-  const attribute = state.attributes.unit_of_measurement;
-  const unit = typeof attribute === "string" ? attribute : undefined;
-  if (unavailableState(raw)) return { ok: false, issue: "invalid" };
-  const value = numericState(raw);
-  if (value !== undefined) return { ok: true, state, value, unit };
-  if (!unit && !decimal.test(raw) && !exponent.test(raw)) {
-    return { ok: true, state, value: raw };
-  }
-  return { ok: false, issue: "invalid" };
+  const metadata = entityMetadata(state);
+  const reading = readValue(state.state, metadata, false);
+  if (!reading) return { ok: false, issue: "invalid" };
+  return { ok: true, metadata, ...reading };
 }
 
-export function formatValue(value: string | number, unit?: string, locale?: string): string {
+export interface BoundHistorySample {
+  time: number;
+  reading?: StateValue;
+}
+
+export function bindHistory(
+  samples: readonly HistorySample[],
+  metadata: EntityMetadata,
+): BoundHistorySample[] {
+  return samples.map(({ time, state }) => ({ time, reading: readValue(state, metadata, true) }));
+}
+
+export function formatValue(
+  value: string | number | boolean,
+  unit?: string,
+  locale?: string,
+): string {
   const formatted =
     typeof value === "number"
       ? new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)
-      : value;
+      : typeof value === "boolean"
+        ? value
+          ? "on"
+          : "off"
+        : value;
   return unit ? `${formatted} ${unit}` : formatted;
 }

@@ -1,4 +1,4 @@
-import { formatValue, numericState } from "../../binding/state";
+import { formatValue } from "../../binding/state";
 import { type ChartFrame, plotInsets, position, valueFraction } from "./series";
 
 export function drawLine(frame: ChartFrame) {
@@ -11,7 +11,7 @@ export function drawLine(frame: ChartFrame) {
   const plotHeight = bottom - top;
   const { left } = frame;
 
-  context.font = compact ? "10px system-ui" : "11px system-ui";
+  context.font = compact ? frame.fonts.micro : frame.fonts.caption;
   context.textBaseline = "middle";
   context.textAlign = "right";
   for (const share of sparkline ? [] : min === max ? [0.5] : [0, 0.5, 1]) {
@@ -35,8 +35,8 @@ export function drawLine(frame: ChartFrame) {
   context.beginPath();
   let lastEnd: number | undefined;
   for (const interval of intervals) {
-    const value = numericState(interval.state);
-    if (value === undefined) continue;
+    if (interval.reading.kind !== "numeric") continue;
+    const value = interval.reading.value;
     const y = top + valueFraction(value, bounds) * plotHeight;
     const x = position(interval.start, frame, left);
     if (lastEnd === interval.start) context.lineTo(x, y);

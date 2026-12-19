@@ -1,4 +1,4 @@
-import type { Panel, PanelRegistry, Route } from "../core/panel";
+import { type Panel, type PanelRegistry, panelPath, type Route } from "../core/panel";
 import type { Subpage } from "../core/subpage";
 
 function mayOpen(page: Subpage<unknown>, admin: boolean) {
@@ -9,10 +9,6 @@ function matchesMount(page: Subpage<unknown>, panel: Panel) {
   return (
     (!page.adminOnly || panel.require_admin === true) && panel.config?.my_home?.entry === page.id
   );
-}
-
-function panelPath(panel?: Panel) {
-  return panel?.url_path ? `/${panel.url_path}` : undefined;
 }
 
 export function panelNavigation(

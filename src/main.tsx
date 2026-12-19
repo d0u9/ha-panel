@@ -2,10 +2,11 @@ import { type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Shell } from "./app/Shell";
 import { defineElement } from "./core/elements";
-import type { Panel, Route } from "./core/panel";
+import type { HassSnapshot, Panel, PanelHost, Route } from "./core/panel";
 import { PortalContainer } from "./core/portal";
 import { HassStoreContext, useDarkMode } from "./data/hass-hooks";
-import { createHassStore, type HassSnapshot } from "./data/hass-store";
+import { createHassStore } from "./data/hass-store";
+import { ThemeModeContext } from "./theme/mode";
 import { mountTheme } from "./theme/mount";
 
 function PanelRoot({ children }: { children?: ReactNode }) {
@@ -13,13 +14,15 @@ function PanelRoot({ children }: { children?: ReactNode }) {
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   return (
     <div className={dark ? "panel-theme dark" : "panel-theme"}>
-      <PortalContainer.Provider value={portal}>{children}</PortalContainer.Provider>
+      <ThemeModeContext.Provider value={dark ? "dark" : "light"}>
+        <PortalContainer.Provider value={portal}>{children}</PortalContainer.Provider>
+      </ThemeModeContext.Provider>
       <div ref={setPortal} />
     </div>
   );
 }
 
-class MyHomePanel extends HTMLElement {
+class MyHomePanel extends HTMLElement implements PanelHost {
   private readonly store = createHassStore();
   private readonly mount = document.createElement("div");
   private root?: Root;

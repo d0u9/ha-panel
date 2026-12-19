@@ -1,9 +1,17 @@
-import { List, Map as MapIcon } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { ChartNoAxesCombined, List, Map as MapIcon, Search } from "lucide-react";
+import { type KeyboardEvent, useState } from "react";
 import { formatValue } from "../../binding/state";
+import { useRegistries } from "../../data/use-registries";
 import { useHistoryTrigger } from "./history/HistoryInteractions";
 import type { Layout } from "./layout/model";
-import { canShowEntity, usePlacedEntities } from "./usePlacedEntities";
+import labels from "./list/en.json";
+import {
+  defaultGrouping,
+  type GroupingId,
+  groupings,
+  groupReadings,
+} from "./list/grouping/registry";
+import { canShowEntity, type PlacedEntity, usePlacedEntities } from "./usePlacedEntities";
 
 const views = [
   { id: "floor", title: "Floor plan", Icon: MapIcon },
@@ -64,33 +72,111 @@ export function EnvironmentTabs({
   );
 }
 
-export function EnvironmentList({ layout, admin }: { layout: Layout; admin: boolean }) {
-  const entities = usePlacedEntities(layout).filter((entity) => canShowEntity(entity, admin));
+function ReadingRows({ readings }: { readings: readonly PlacedEntity[] }) {
   const history = useHistoryTrigger();
   return (
-    <div className="panel-card max-w-3xl">
-      {entities.length === 0 ? (
-        <p className="px-2 py-3 text-sm text-muted">No markers on the floor plan.</p>
+    <ul className="reading-list__rows">
+      {readings.map(({ id, name, binding, stateText }) => (
+        <li key={id}>
+          <button
+            className="reading-list__row reading-list__columns"
+            type="button"
+            data-issue={binding.ok ? undefined : binding.issue}
+            {...history({ ids: [id], name })}
+          >
+            <span className="reading-list__name">{name}</span>
+            <span className="reading-list__entity-id">{id}</span>
+            <span className="reading-list__value">
+              {binding.ok ? formatValue(binding.value, binding.metadata.unit) : stateText}
+            </span>
+            <ChartNoAxesCombined className="reading-list__history" size={16} aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function EnvironmentList({ layout, admin }: { layout: Layout; admin: boolean }) {
+  const [grouping, setGrouping] = useState<GroupingId>(defaultGrouping);
+  const [search, setSearch] = useState("");
+  const strategy = groupings[grouping];
+  const registry = useRegistries(strategy.registries);
+  const placed = usePlacedEntities(layout);
+  const entities = placed.filter((entity) => canShowEntity(entity, admin));
+  const names = new Map(placed.map(({ id, name }) => [id, name]));
+  const groups = groupReadings(
+    entities,
+    strategy,
+    {
+      layout,
+      registries: registry.model,
+      entityName: (id) => names.get(id) ?? id,
+    },
+    search,
+  );
+  return (
+    <div className="reading-list">
+      <div className="reading-list__toolbar">
+        <label className="reading-list__group-select">
+          {labels.groupBy}
+          <select
+            className="panel-control"
+            value={grouping}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (Object.hasOwn(groupings, value)) setGrouping(value as GroupingId);
+            }}
+          >
+            {Object.entries(groupings).map(([id, strategy]) => (
+              <option key={id} value={id}>
+                {strategy.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="reading-list__search">
+          <Search aria-hidden="true" size={16} />
+          <input
+            type="search"
+            aria-label={labels.search}
+            placeholder={labels.search}
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+          />
+        </label>
+      </div>
+      {registry.loading && (
+        <p role="status" className="text-sm text-muted">
+          {labels.loading}
+        </p>
+      )}
+      {registry.error && (
+        <p role="status" className="text-sm text-muted">
+          {labels.error}
+        </p>
+      )}
+      {groups.length === 0 ? (
+        <p className="reading-list__empty">{entities.length ? labels.noMatches : labels.empty}</p>
       ) : (
-        <ul>
-          {entities.map(({ id, name, binding, stateText }) => (
-            <li key={id} className="border-b border-divider/60 last:border-b-0">
-              <button
-                className="entity-row flex items-center justify-between gap-4"
-                type="button"
-                {...history({ ids: [id], name })}
-              >
-                <span className="min-w-0 wrap-anywhere">
-                  <span className="block text-sm leading-snug font-semibold">{name}</span>
-                  <span className="mt-0.5 block text-xs text-muted">{id}</span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium tabular-nums">
-                  {binding.ok ? formatValue(binding.value, binding.unit) : stateText}
-                </span>
-              </button>
-            </li>
+        <div className="reading-list__table">
+          <div className="reading-list__columns reading-list__header" aria-hidden="true">
+            <span>{labels.entity}</span>
+            <span className="reading-list__entity-id">{labels.entityId}</span>
+            <span className="reading-list__value">{labels.currentValue}</span>
+          </div>
+          {groups.map((group) => (
+            <section key={group.id} className="reading-list__group">
+              {group.name && (
+                <h2 className="reading-list__group-heading">
+                  {group.name}
+                  <span>{group.readings.length}</span>
+                </h2>
+              )}
+              <ReadingRows readings={group.readings} />
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

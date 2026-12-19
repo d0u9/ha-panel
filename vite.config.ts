@@ -1,10 +1,12 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import packageInfo from "./package.json" with { type: "json" };
 
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
+  // The design-system guard and contrast tests inspect stylesheets as source.
+  test: { css: { include: [/\.css(?:\?|$)/] } },
   // Vite library builds leave process.env references by default. The panel runs in a browser.
   define: {
     __MY_HOME_VERSION__: JSON.stringify(process.env.HA_PANEL_VERSION || packageInfo.version),
@@ -15,6 +17,6 @@ export default defineConfig(({ command }) => ({
     minify: true,
     lib: { entry: "src/main.tsx", formats: ["es"], fileName: () => "my-home.js" },
   },
-  // The test Home Assistant (dev/) loads src/main.ts from this server across the network.
-  server: { host: true, port: 5173, strictPort: true, cors: true },
+  // Local preview only. Both deployed environments load the library build.
+  server: { host: "127.0.0.1", port: 5173, strictPort: true },
 }));

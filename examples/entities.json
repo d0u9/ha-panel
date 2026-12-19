@@ -1,0 +1,69 @@
+[
+  {
+    "entity_id": "sensor.example_temperature",
+    "state": "21",
+    "attributes": {
+      "friendly_name": "Example temperature",
+      "device_class": "temperature",
+      "unit_of_measurement": "°C"
+    }
+  },
+  {
+    "entity_id": "sensor.example_humidity",
+    "state": "50",
+    "attributes": {
+      "friendly_name": "Example humidity",
+      "device_class": "humidity",
+      "unit_of_measurement": "%"
+    }
+  },
+  {
+    "entity_id": "sensor.example_pressure",
+    "state": "1012",
+    "attributes": {
+      "friendly_name": "Example pressure",
+      "device_class": "pressure",
+      "unit_of_measurement": "hPa"
+    }
+  },
+  {
+    "entity_id": "binary_sensor.example_door",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Example door",
+      "device_class": "door"
+    }
+  },
+  {
+    "entity_id": "sensor.example_phone_battery",
+    "state": "50",
+    "attributes": {
+      "friendly_name": "Example phone battery",
+      "device_class": "battery",
+      "unit_of_measurement": "%"
+    }
+  },
+  {
+    "entity_id": "input_boolean.example_light",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Example light"
+    }
+  },
+  {
+    "entity_id": "sensor.example_tablet_battery",
+    "state": "82",
+    "attributes": {
+      "friendly_name": "Example tablet battery",
+      "device_class": "battery",
+      "unit_of_measurement": "%"
+    }
+  },
+  {
+    "entity_id": "sensor.example_phone_connection",
+    "state": "Wi-Fi",
+    "attributes": {
+      "friendly_name": "Example phone connection"
+    }
+  }
+]

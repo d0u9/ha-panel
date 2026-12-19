@@ -21,7 +21,7 @@ import { type Binding, formatValue } from "../../../binding/state";
 import type { PlacedEntity } from "../usePlacedEntities";
 
 type Bound = Extract<Binding, { ok: true }>;
-type MarkerRenderer = (binding: Bound, entityId: string) => ReactNode;
+type MarkerRenderer = (binding: Bound) => ReactNode;
 type BinaryIcons = readonly [off: LucideIcon, on: LucideIcon];
 
 const motionIcons = [ScanLine, Radar] as const;
@@ -42,40 +42,44 @@ const sensorIcons: Readonly<Record<string, SensorIcon>> = {
 };
 
 export const markerRenderers: Readonly<Record<string, MarkerRenderer>> = {
-  sensor: ({ state, value, unit }) => {
-    const device = state.attributes.device_class ?? "";
+  sensor: ({ metadata, value }) => {
+    const device = metadata.deviceClass ?? "";
     const Icon = Object.hasOwn(sensorIcons, device) ? sensorIcons[device] : undefined;
     return (
       <>
         {Icon && <Icon className="text-accent" aria-hidden="true" weight="duotone" size={16} />}
-        {formatValue(value, unit)}
+        {formatValue(value, metadata.unit)}
       </>
     );
   },
-  binary_sensor: ({ state }) => {
-    const device = state.attributes.device_class ?? "";
+  binary_sensor: (binding) => {
+    if (binding.kind !== "binary") return fallback(binding);
+    const device = binding.metadata.deviceClass ?? "";
     const icons = Object.hasOwn(binaryIcons, device) ? binaryIcons[device] : defaultIcons;
-    const Icon = icons[state.state === "on" ? 1 : 0];
+    const Icon = icons[binding.value ? 1 : 0];
     return <Icon className="text-accent" size={17} aria-hidden="true" />;
   },
 };
 
-const fallback: MarkerRenderer = ({ state }) => state.state;
+const fallback: MarkerRenderer = ({ value, metadata }) => formatValue(value, metadata.unit);
 
-export function renderMarker(binding: Binding, id: string): ReactNode {
+export function renderMarker(binding: Binding): ReactNode {
   if (!binding.ok) return "?";
-  const domain = id.split(".", 1)[0];
-  return (Object.hasOwn(markerRenderers, domain) ? markerRenderers[domain] : fallback)(binding, id);
+  const domain = binding.metadata.domain ?? "";
+  return (Object.hasOwn(markerRenderers, domain) ? markerRenderers[domain] : fallback)(binding);
 }
 
 // Floor plan badges show one primary and up to two secondary readings.
 const visibleLimit = 3;
 
-export function renderReadings(readings: readonly PlacedEntity[], admin: boolean) {
+export function renderReadings(
+  readings: readonly Pick<PlacedEntity, "id" | "binding" | "stateText">[],
+  admin: boolean,
+) {
   const [primary, ...secondary] = readings.slice(0, visibleLimit);
   const extra = readings.length - visibleLimit;
-  function value({ binding, id, stateText }: PlacedEntity) {
-    return binding.ok || admin ? renderMarker(binding, id) : stateText;
+  function value({ binding, stateText }: Pick<PlacedEntity, "binding" | "stateText">) {
+    return binding.ok || admin ? renderMarker(binding) : stateText;
   }
   if (!secondary.length) return value(primary);
   return (
@@ -83,12 +87,12 @@ export function renderReadings(readings: readonly PlacedEntity[], admin: boolean
       <span className="inline-flex items-center gap-1 text-sm font-semibold leading-tight">
         {value(primary)}
         {extra > 0 && (
-          <span className="rounded-full bg-panel px-1.5 py-0.5 text-[10px] text-muted">
+          <span className="rounded-control bg-panel px-1.5 py-0.5 text-micro text-muted">
             +{extra}
           </span>
         )}
       </span>
-      <span className="flex items-center gap-2 text-[11px] font-medium leading-tight text-muted">
+      <span className="flex items-center gap-2 text-caption font-medium leading-tight text-muted">
         {secondary.map((reading) => (
           <span key={reading.id} className="inline-flex items-center gap-0.5">
             {value(reading)}

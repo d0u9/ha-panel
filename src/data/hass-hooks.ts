@@ -18,6 +18,11 @@ export function useEntity(id: string) {
   return useSyncExternalStore(store.subscribe, () => store.get()?.states[id]);
 }
 
+/** Read entity existence at action time, without subscribing to every state. */
+export function useEntityExists() {
+  return useHassStore().hasEntity;
+}
+
 // Keep ids referentially stable (for example with useMemo) so the snapshot cache persists.
 export function useEntities(ids: readonly string[]) {
   const store = useHassStore();

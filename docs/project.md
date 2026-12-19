@@ -11,8 +11,10 @@ all data comes live from Home Assistant.
 
 ## Requirements
 
-- **Inside Home Assistant only.** The panel is served and loaded by the HA
-  frontend. A standalone web application is out of scope.
+- **Inside Home Assistant in deployed environments.** The panel is served
+  and loaded by the HA frontend. A standalone production web application is
+  out of scope. A local development host may mount the same element with
+  invented data.
 - **HA login.** Only logged-in HA users see the panel. The panel holds no
   token; it uses the session HA gives it. The panel code itself is served
   from `/local/` without login, so it carries no deployment data.
@@ -125,6 +127,26 @@ A floor plan with live entity markers.
   with 1-hour, 24-hour, 7-day and 30-day ranges. Home Assistant's recorder
   supplies the data through its history stream. The detail chart cursor
   shows the time and recorded state. Time without recorded data stays blank.
+- Entity discovery includes every runtime domain. The binding layer reads
+  available HA metadata and interprets numeric, categorical and binary
+  values. Known device classes may add visual enhancements; an unrecognized
+  domain or class still displays its value and can be placed or queried for
+  history. Enum labels preserve their original text. Unexpected binary labels
+  remain categorical. History messages are validated at the data boundary;
+  a range containing both numeric and categorical readings uses a timeline
+  so every recorded value remains visible. The editor rechecks entity
+  existence when applying an operation.
+- List shows the same placed entities as the floor plan and defaults to Room
+  grouping. The Group by control also offers Type, Device, Tag, Marker and
+  None. Search matches entity names, IDs and group names. Type comes from
+  current device-class or domain metadata. Room uses the entity's area, or
+  its device's effective area. Device uses the entity registry association.
+  Tag combines the labels assigned to the entity, its device and effective
+  area, deduplicated by label ID. An entity can appear under multiple tags.
+  Marker follows the authored layout. Unknown or unassigned entities remain
+  visible, and None preserves layout order. Registry collections refresh
+  from HA on registry update events and reconnect; a failed registry request
+  reports incomplete group metadata without hiding readings.
 - Administrators (`hass.user.is_admin`) get an edit mode:
   - a list of every entity, of any domain, searchable by name, entity ID,
     area and device, filterable by placed and not placed;
@@ -175,6 +197,25 @@ feature changes what a marker represents, extend the model and editor
 explicitly before enabling that feature. The panel supports one contract
 version at a time.
 
+## App Devices subpage
+
+App Devices appears between Environment and Settings. It is a live,
+read-only view of devices registered through HA's Mobile App integration.
+The device registry identifies those registrations through the integration
+namespace in its identifiers; discovery does not depend on enabled sensors
+or device names. The registry model resolves the associated entity IDs, and
+the existing state subscriptions provide their current readings. The device
+registry also supplies the device name, manufacturer, model and reported OS
+version when available.
+
+Each device has a card with its available battery readings (identified by
+runtime device class), latest entity update and expandable other readings.
+Unrecognized entities remain visible and a registered device without enabled
+readings still has a card. The update timestamp describes HA entity data and
+does not establish live device connectivity. Registry changes and entity
+state updates refresh the view. The preview supplies invented registrations
+and states through the existing examples and registry collections.
+
 ## Future direction
 
 - Charts (history graphs) go behind one Chart component with a renderer
@@ -222,14 +263,82 @@ version at a time.
 
 ## Development
 
-- `dev/ha/` is a throwaway Home Assistant for developing the panel: only
-  virtual `example_*` entities, no `default_config`, so no discovery ever
-  finds a real device. It is not the configuration repository's deployment.
-- `dev/deploy.sh <ssh-host> [data-dir]` copies it to
-  `/path/to/ha-panel-test` on that host, syncs the optional data folder
-  (served as `/local/my-home-dev/`) and starts it on port 8124;
-  `examples/data` holds invented data for it. The first
-  visit creates the admin account.
-- `npm run dev` starts the Vite dev server. The test HA loads `src/main.ts`
-  from it (`module_url`, set by `deploy.sh` to this machine's address), so a
-  browser refresh shows each change without building or deploying.
+### Local preview
+
+Run `npm run dev` and open `http://127.0.0.1:5173/`. Vite serves the
+development-only `index.html` and the same `my-home-panel` custom element
+used in production. It reloads source and fixture changes during development.
+
+- `examples/entities.json` is the authored list of invented HA entities.
+  It uses the official demo provider's entity shape (`entity_id`, `state`,
+  `attributes`). `examples/data/` contains the unchanged panel data-folder
+  format. Add or edit fixtures there to develop with different data.
+- `examples/registries.json` supplies invented registry responses to the
+  preview's official mock WebSocket implementation, including entities,
+  devices, rooms and tags. The panel queries the same registry commands
+  in the preview and in a deployed HA.
+- `dev/preview/config.json` declares the preview's panel registrations,
+  data folder, narrow-screen breakpoint and official provider URL.
+- The [HA demo provider](https://demo.home-assistant.io/components.html)
+  owns runtime entity states and generated history. Its script is loaded
+  from the official demo site, so starting the preview needs internet
+  access. The upstream provider follows its published release, and a
+  failure to load is reported in the preview.
+- The preview controls change the selected entity's state, simulated
+  administrator status and theme. Resize the window to test narrow layout.
+  Navigation and the settings mount use the configured panel registry.
+- The demo provides generated history including initial `history/stream`
+  responses. It does not push new history samples as the entity changes.
+  Test that behavior, reconnects, HA login and HA permissions in Dev HA.
+
+### Host contract
+
+`src/core/panel.ts` declares the finite boundary used by HA and the preview:
+
+| Host property     | Data owner and purpose                                        |
+| ----------------- | ------------------------------------------------------------- |
+| `hass.states`     | HA or the official demo provider, current entity states       |
+| `hass.connection` | HA or the official demo provider, used only by the data layer |
+| `hass.user`       | Host, current user's administrator status                     |
+| `hass.panels`     | Host, configured panel registrations                          |
+| `hass.themes`     | Host, current dark-mode flag                                  |
+| `panel`           | Host, panel registration and authored data-folder locations   |
+| `route`           | Host, the current panel route                                 |
+| `narrow`          | Host, viewport classification                                 |
+
+The preview adapter projects only these fields. It holds no copy of the
+provider's runtime states. The panel data layer uses the real HA types and
+collection library in both environments. Pages access named data hooks and
+the shell's validated page data; widgets receive typed props. A new data
+capability requires a change to the owning data module, this contract when
+applicable, and tests. It must not introduce a development-only interface in
+the panel or let a page access the raw connection or store.
+
+`tests/preview.test.ts` checks the host contract, data projection, routing
+and fixture references. `tests/guards.test.ts` enforces the data-layer and
+production/preview boundaries. `npm run check` runs local checks and the
+production build without needing the official demo site or a running HA.
+
+### Dev HA integration
+
+`dev/ha/` is a throwaway Home Assistant with invented entities and no
+automatic device discovery. To deploy the integration build and example
+data, run:
+
+```sh
+npm run dev:deploy -- dev examples/data
+```
+
+The script builds `dist/my-home.js`, transfers it to the test deployment at
+`/path/to/ha-panel-test`, registers `/local/my-home.js` with the build's
+SHA-256 as cache key, and recreates that test HA container on port 8124.
+The optional data directory replaces the test panel's data folder; omit it
+to retain the deployed data. The first visit creates the admin account.
+The Panel is served by HA itself and the local Vite server can be stopped.
+
+### Production build
+
+`npm run build` emits only `dist/my-home.js` from `src/main.tsx`. Neither
+the preview entry nor its config, demo script or invented entity fixtures
+is a dependency of that bundle. Production release and installation follow
+the delivery process above.

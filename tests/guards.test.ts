@@ -35,6 +35,17 @@ it("keeps subpage IDs unique", () => {
   expect(new Set(subpages.map((page) => page.id)).size).toBe(subpages.length);
 });
 
+it("keeps Mobile App integration selection in its own subpage", () => {
+  expect(
+    sources
+      .filter(
+        ({ file, code }) =>
+          !file.startsWith("pages/app-devices/") && /["']mobile_app["']/.test(code),
+      )
+      .map(({ file }) => file),
+  ).toEqual([]);
+});
+
 it("allows only the registry to import a subpage entry point", () => {
   expect(
     violations(/./, /^pages\/[^/]+(?:\/index(?:\.[jt]sx?)?)?\/?$/, ["app/registry.ts"]),
@@ -77,9 +88,88 @@ it("keeps widgets and bindings independent of the HA frontend object", () => {
   const violations = sources.filter(
     ({ file, code }) =>
       /^(widgets|binding)\//.test(file) &&
-      /\b(?:hass|useHassStore|useEntity|useEntities|useAllStates|useUser|useDarkMode)\b/.test(code),
+      /\b(?:hass|useHassStore|useEntity|useEntityExists|useEntities|useAllStates|useUser|useDarkMode)\b/.test(
+        code,
+      ),
   );
   expect(violations.map(({ file }) => file)).toEqual([]);
+});
+
+it("keeps the raw HA store and connection inside the host and data layer", () => {
+  expect(
+    sources
+      .filter(
+        ({ file, code }) =>
+          !file.startsWith("data/") &&
+          file !== "main.tsx" &&
+          file !== "core/panel.ts" &&
+          /\b(?:HassSnapshot|HassStore|useHassStore|createHassStore)\b|\.\s*connection\b/.test(
+            code,
+          ),
+      )
+      .map(({ file }) => file),
+  ).toEqual([]);
+});
+
+it("keeps HA state interpretation and raw entity metadata in the binding layer", () => {
+  const protocol =
+    /\.\s*(?:attributes|entity_id|device_class|unit_of_measurement|state_class)\b|["'](?:on|off|unknown|unavailable)["']/;
+  expect(
+    sources
+      .filter(({ file, code }) => !file.startsWith("binding/") && protocol.test(code))
+      .map(({ file }) => file),
+  ).toEqual([]);
+});
+
+it("resolves entity targets at runtime and keeps device service calls in the data layer", () => {
+  const literalEntity = /(["'`])([a-z0-9_]+\.[a-z0-9_]+)\1/g;
+  const rawService = /["']call_service["']/;
+  expect(
+    sources
+      .filter(
+        ({ file, code }) =>
+          Array.from(code.matchAll(literalEntity), (match) => match[2]).some(
+            (value) => file !== "pages/environment/adapters/homedash.ts" || value !== "layout.json",
+          ) ||
+          rawService.test(code) ||
+          (!file.startsWith("data/") && /\.\s*callService\s*\(/.test(code)),
+      )
+      .map(({ file }) => file),
+  ).toEqual([]);
+});
+
+it("keeps the production module independent of the local preview and fixtures", () => {
+  expect(violations(/./, /^\/(?:dev|examples)\//)).toEqual([]);
+  expect(
+    sources
+      .filter(({ code }) => /ha-embed-provider|demo\.home-assistant\.io/.test(code))
+      .map(({ file }) => file),
+  ).toEqual([]);
+});
+
+it("centralizes dark mode in the host and theme instead of per-page overrides", () => {
+  expect(
+    sources
+      .filter(
+        ({ file, code }) =>
+          file !== "main.tsx" &&
+          file !== "data/hass-hooks.ts" &&
+          !file.startsWith("theme/") &&
+          /\buseDarkMode\b|\.\s*darkMode\b|\bdark:/.test(code),
+      )
+      .map(({ file }) => file),
+  ).toEqual([]);
+});
+
+it("requires Canvas components to observe the shared theme mode", () => {
+  expect(
+    sources
+      .filter(
+        ({ file, code }) =>
+          !file.startsWith("theme/") && /<canvas\b/.test(code) && !/\buseThemeMode\s*\(/.test(code),
+      )
+      .map(({ file }) => file),
+  ).toEqual([]);
 });
 
 it("keeps portal targets inside the shadow root", () => {
@@ -102,13 +192,50 @@ it("keeps Home Assistant variables and raw colors out of component code", () => 
   ).toEqual([]);
 });
 
-it("only collection modules open HA message subscriptions", () => {
+it("uses only design system palette, typography, radius and elevation utilities outside the theme", () => {
+  const palette =
+    /\b(?:bg|text|border|ring|outline|divide|fill|stroke|from|via|to)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/;
+  const arbitrary = /\b(?:bg|text|font|tracking|border|ring|outline|fill|stroke|shadow)-\[/;
+  const localGeometry =
+    /\brounded-(?!(?:control|surface)\b)[\w-]+|\bshadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|none)\b/;
+  const localSpacing = /\b(?:[pm][trblxy]?|gap(?:-[xy])?|space-[xy])-\[/;
+  const otherTypography = /\b(?:text-(?:lg|[3-9]xl)|font-serif)\b/;
+  const literalCanvas =
+    /\b(?:font|fillStyle|strokeStyle)\s*=\s*["'`]|["'`]\d+(?:\.\d+)?(?:px|em|rem)\s+[\w-]+["'`]/;
+  expect(
+    sources
+      .filter(
+        ({ file, code }) =>
+          !file.startsWith("theme/") &&
+          (file.endsWith(".css") ||
+            palette.test(code) ||
+            arbitrary.test(code) ||
+            localGeometry.test(code) ||
+            localSpacing.test(code) ||
+            otherTypography.test(code) ||
+            literalCanvas.test(code)),
+      )
+      .map(({ file }) => file),
+  ).toEqual([]);
+});
+
+it("only collection modules open HA message subscriptions and requests", () => {
   const calls = sources.filter(
     ({ file, code }) =>
       !file.startsWith("data/collections/") &&
-      /\.\s*subscribeMessage\s*(?:<[^>]*>)?\s*\(/.test(code),
+      /\.\s*(?:subscribeMessage|subscribeEvents|sendMessagePromise)\s*(?:<[^>]*>)?\s*\(/.test(code),
   );
   expect(calls.map(({ file }) => file)).toEqual([]);
+});
+
+it("keeps HA registry commands and events in the registry collection", () => {
+  const protocol =
+    /config\/(?:entity|device|area|label)_registry\/list|(?:entity|device|area|label)_registry_updated/;
+  expect(
+    sources
+      .filter(({ file, code }) => file !== "data/collections/registries.ts" && protocol.test(code))
+      .map(({ file }) => file),
+  ).toEqual([]);
 });
 
 it("keeps the HomeDash wire format behind the Environment adapter", () => {

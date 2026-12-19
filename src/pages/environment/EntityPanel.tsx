@@ -38,10 +38,10 @@ function EntityListRow({
         onDragStart={(event) => event.dataTransfer.setData(entityDragType, row.id)}
       >
         <span className="flex items-start justify-between gap-2">
-          <strong className="min-w-0 text-[13px] leading-snug font-semibold">{row.name}</strong>
+          <strong className="min-w-0 text-control leading-snug font-semibold">{row.name}</strong>
           {row.placed && <small className="placed-badge">Placed</small>}
         </span>
-        <small className="mt-0.5 block text-[11px] leading-snug text-muted">{row.id}</small>
+        <small className="mt-0.5 block text-caption leading-snug text-muted">{row.id}</small>
         <span className="mt-1 block text-xs leading-snug font-medium tabular-nums">
           {row.missing ? "Missing" : row.state}
         </span>

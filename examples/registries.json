@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "entity_categories": {},
+    "entities": [
+      {
+        "ei": "sensor.example_temperature",
+        "di": "device-a",
+        "lb": ["comfort"]
+      },
+      {
+        "ei": "sensor.example_humidity",
+        "di": "device-a",
+        "lb": ["comfort", "monitoring"]
+      },
+      {
+        "ei": "sensor.example_pressure",
+        "di": "device-a",
+        "lb": ["monitoring"]
+      },
+      {
+        "ei": "binary_sensor.example_door",
+        "di": "device-b",
+        "lb": ["monitoring"]
+      },
+      {
+        "ei": "sensor.example_phone_battery",
+        "di": "device-c"
+      },
+      {
+        "ei": "input_boolean.example_light",
+        "ai": "area-a"
+      },
+      {
+        "ei": "sensor.example_tablet_battery",
+        "di": "device-d"
+      },
+      {
+        "ei": "sensor.example_phone_connection",
+        "di": "device-c"
+      }
+    ]
+  },
+  "devices": [
+    {
+      "id": "device-a",
+      "name": "Example climate monitor",
+      "area_id": "area-a",
+      "labels": ["comfort"]
+    },
+    {
+      "id": "device-b",
+      "name": "Example door monitor",
+      "area_id": "area-b",
+      "labels": []
+    },
+    {
+      "id": "device-c",
+      "name": "Example phone",
+      "labels": [],
+      "identifiers": [["mobile_app", "example-phone-registration"]],
+      "manufacturer": "Example manufacturer",
+      "model": "Example Phone",
+      "sw_version": "18.2"
+    },
+    {
+      "id": "device-d",
+      "name": "Example tablet",
+      "identifiers": [["mobile_app", "example-tablet-registration"]],
+      "manufacturer": "Example manufacturer",
+      "model": "Example Tablet",
+      "sw_version": "19.1",
+      "labels": []
+    }
+  ],
+  "areas": [
+    {
+      "area_id": "area-a",
+      "name": "Example living room",
+      "labels": []
+    },
+    {
+      "area_id": "area-b",
+      "name": "Example entryway",
+      "labels": ["monitoring"]
+    }
+  ],
+  "labels": [
+    {
+      "label_id": "comfort",
+      "name": "Comfort"
+    },
+    {
+      "label_id": "monitoring",
+      "name": "Monitoring"
+    }
+  ]
+}

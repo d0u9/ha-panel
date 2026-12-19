@@ -13,8 +13,6 @@ panel_custom:
     sidebar_title: My Home
     sidebar_icon: mdi:view-dashboard
     module_url: !env_var HA_PANEL_MODULE_URL
-    # Loaded from the Vite dev server on another machine; skip the trust prompt.
-    trust_external_script: true
     config:
       my_home: {}
       environment:
@@ -23,7 +21,6 @@ panel_custom:
     url_path: my-home-settings
     require_admin: true
     module_url: !env_var HA_PANEL_MODULE_URL
-    trust_external_script: true
     config:
       my_home:
         entry: settings

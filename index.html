@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Home development preview</title>
+    <link rel="stylesheet" href="/dev/preview/style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>My Home preview</strong>
+      <form id="state-form" hidden>
+        <label>Entity <select name="entity"></select></label>
+        <label>State <input name="state" required /></label>
+        <button type="submit">Update</button>
+        <label><input name="admin" type="checkbox" checked /> Administrator</label>
+        <label><input name="dark" type="checkbox" /> Dark mode</label>
+      </form>
+      <output id="status">Loading Home Assistant demo…</output>
+    </header>
+    <ha-embed-provider hidden></ha-embed-provider>
+    <my-home-panel></my-home-panel>
+    <script type="module" src="/dev/preview/main.ts"></script>
+  </body>
+</html>

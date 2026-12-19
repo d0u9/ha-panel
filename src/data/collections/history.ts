@@ -6,9 +6,36 @@ import {
   historyRanges,
 } from "../../core/history";
 
-interface HistoryMessage {
-  states: Record<string, { lu: number; s: string }[]>;
-  start_time?: number;
+import { isRecord } from "../record";
+
+function decodeSample(raw: unknown): HistorySample | undefined {
+  if (!isRecord(raw) || typeof raw.lu !== "number" || !Number.isFinite(raw.lu * 1000)) {
+    return undefined;
+  }
+  const state = raw.s;
+  if (typeof state !== "string" && !(typeof state === "number" && Number.isFinite(state))) {
+    return undefined;
+  }
+  return { time: raw.lu * 1000, state };
+}
+
+export function decodeHistoryMessage(message: unknown, id: string) {
+  if (!isRecord(message) || !isRecord(message.states)) return undefined;
+  // An in-memory host can supply a native date; JSON transport uses epoch seconds.
+  const timestamp = message.start_time;
+  const start = timestamp instanceof Date ? timestamp.getTime() / 1000 : timestamp;
+  if (start !== undefined && (typeof start !== "number" || !Number.isFinite(start))) {
+    return undefined;
+  }
+  const raw = Object.hasOwn(message.states, id) ? message.states[id] : [];
+  if (!Array.isArray(raw)) return undefined;
+  const samples: HistorySample[] = [];
+  for (const entry of raw) {
+    const sample = decodeSample(entry);
+    if (!sample) return undefined;
+    samples.push(sample);
+  }
+  return { samples, start };
 }
 
 export function mergeHistory(
@@ -32,25 +59,29 @@ export function historyCollection(connection: Connection, id: string, range: His
     undefined,
     async (conn, store) => {
       const start = Date.now() - duration;
-      const publish = (message: HistoryMessage) => {
-        const samples = (message.states[id] ?? []).map(({ lu, s }) => ({
-          time: lu * 1000,
-          state: s,
-        }));
+      const publish = (message: unknown) => {
+        const decoded = decodeHistoryMessage(message, id);
+        if (!decoded) {
+          store.setState({ status: "error" }, true);
+          return;
+        }
         const previous = store.state;
         // The initial payload uses the requested start on both first connect and resubscribe.
-        const initial =
-          message.start_time !== undefined && Math.abs(message.start_time * 1000 - start) < 1;
+        const initial = decoded.start !== undefined && Math.abs(decoded.start * 1000 - start) < 1;
         const existing = !initial && previous?.status === "ready" ? previous.samples : [];
         const end = Date.now();
         store.setState(
-          { status: "ready", samples: mergeHistory(existing, samples, end - duration), end },
+          {
+            status: "ready",
+            samples: mergeHistory(existing, decoded.samples, end - duration),
+            end,
+          },
           true,
         );
       };
 
       try {
-        return await conn.subscribeMessage<HistoryMessage>(publish, {
+        return await conn.subscribeMessage<unknown>(publish, {
           type: "history/stream",
           entity_ids: [id],
           start_time: new Date(start).toISOString(),

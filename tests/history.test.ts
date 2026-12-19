@@ -1,11 +1,23 @@
 import type { Connection } from "home-assistant-js-websocket";
 import { expect, it, vi } from "vitest";
+import { bindHistory, type EntityMetadata, entityMetadata } from "../src/binding/state";
 import type { HistoryResult } from "../src/core/history";
-import { historyCollection, mergeHistory } from "../src/data/collections/history";
+import {
+  decodeHistoryMessage,
+  historyCollection,
+  mergeHistory,
+} from "../src/data/collections/history";
 import { historyIntervals, intervalAt, numericBounds } from "../src/widgets/chart/series";
+import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
-const sample = (time: number, state: string) => ({ time, state });
+const sample = (time: number, state: string | number) => ({ time, state });
+const intervalsFor = (
+  samples: ReturnType<typeof sample>[],
+  start: number,
+  end: number,
+  metadata: EntityMetadata = entityMetadata(),
+) => historyIntervals(bindHistory(samples, metadata), start, end);
 
 it("sorts and deduplicates incoming states and retains only the state carried into the window", () => {
   expect(
@@ -19,65 +31,142 @@ it("sorts and deduplicates incoming states and retains only the state carried in
 
 it("preserves recording gaps and clips the states to the selected time range", () => {
   const input = [sample(1, "10"), sample(4, "unavailable"), sample(6, "12.5"), sample(10, "50")];
-  const intervals = historyIntervals(input, 2, 9);
+  const intervals = intervalsFor(input, 2, 9);
   expect(intervals).toEqual([
-    { start: 2, end: 4, state: "10" },
-    { start: 6, end: 9, state: "12.5" },
+    { start: 2, end: 4, reading: { kind: "numeric", value: 10 } },
+    { start: 6, end: 9, reading: { kind: "numeric", value: 12.5 } },
   ]);
   expect(numericBounds(intervals)).toEqual({ min: 10, max: 12.5 });
-  expect(historyIntervals([sample(4, "off"), sample(6, "on")], 2, 9)).toEqual([
-    { start: 4, end: 6, state: "off" },
-    { start: 6, end: 9, state: "on" },
+  expect(intervalsFor([sample(4, "off"), sample(6, "on")], 2, 9)).toEqual([
+    { start: 4, end: 6, reading: { kind: "categorical", value: "off" } },
+    { start: 6, end: 9, reading: { kind: "categorical", value: "on" } },
   ]);
 });
 
 it("inspects the recorded interval at a cursor time without filling gaps", () => {
-  const intervals = historyIntervals(
+  const intervals = intervalsFor(
     [sample(1, "21"), sample(3, "unavailable"), sample(5, "22"), sample(7, "24")],
     2,
     9,
   );
-  expect(intervalAt(intervals, 2, 9)?.state).toBe("21");
+  expect(intervalAt(intervals, 2, 9)?.reading.value).toBe(21);
   expect(intervalAt(intervals, 3, 9)).toBeUndefined();
-  expect(intervalAt(intervals, 6, 9)?.state).toBe("22");
-  expect(intervalAt(intervals, 7, 9)?.state).toBe("24");
-  expect(intervalAt(intervals, 9, 9)?.state).toBe("24");
+  expect(intervalAt(intervals, 6, 9)?.reading.value).toBe(22);
+  expect(intervalAt(intervals, 7, 9)?.reading.value).toBe(24);
+  expect(intervalAt(intervals, 9, 9)?.reading.value).toBe(24);
   expect(intervalAt(intervals, 10, 9)).toBeUndefined();
 });
 
-it("shares a history stream by entity and range and closes it after the grace period", async () => {
-  vi.useFakeTimers();
-  try {
-    const unsubscribe = vi.fn();
-    const subscribeMessage = vi.fn(async (_publish: unknown) => unsubscribe);
-    const connection = {
-      subscribeMessage,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    } as unknown as Connection;
-    const collection = historyCollection(connection, id, "24h");
-    expect(historyCollection(connection, id, "24h")).toBe(collection);
-    expect(historyCollection(connection, id, "7d")).not.toBe(collection);
+it.each([id, "future_device.example"])(
+  "shares a history stream for %s and closes it after the grace period",
+  async (id) => {
+    vi.useFakeTimers();
+    try {
+      const unsubscribe = vi.fn();
+      const subscribeMessage = vi.fn(async (_publish: unknown) => unsubscribe);
+      const connection = {
+        subscribeMessage,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      } as unknown as Connection;
+      const collection = historyCollection(connection, id, "24h");
+      expect(historyCollection(connection, id, "24h")).toBe(collection);
+      expect(historyCollection(connection, id, "7d")).not.toBe(collection);
 
-    const hear = vi.fn<(value: HistoryResult) => void>();
-    const stopOne = collection.subscribe(hear);
-    const stopTwo = collection.subscribe(vi.fn());
-    expect(subscribeMessage).toHaveBeenCalledOnce();
+      const hear = vi.fn<(value: HistoryResult) => void>();
+      const stopOne = collection.subscribe(hear);
+      const stopTwo = collection.subscribe(vi.fn());
+      expect(subscribeMessage).toHaveBeenCalledOnce();
+      expect(subscribeMessage).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({ entity_ids: [id] }),
+      );
 
-    const publish = subscribeMessage.mock.calls[0][0] as (message: object) => void;
-    publish({ states: { [id]: [{ lu: Date.now() / 1000, s: "21" }] } });
-    expect(hear).toHaveBeenCalledWith(expect.objectContaining({ status: "ready" }));
+      const publish = subscribeMessage.mock.calls[0][0] as (message: object) => void;
+      publish({ states: { [id]: [{ lu: Date.now() / 1000, s: "21" }] } });
+      expect(hear).toHaveBeenCalledWith(expect.objectContaining({ status: "ready" }));
+      publish({ states: { [id]: [{ lu: Date.now() / 1000, s: {} }] } });
+      expect(hear).toHaveBeenLastCalledWith({ status: "error" });
+      publish({ states: { [id]: [{ lu: Date.now() / 1000, s: 23 }] } });
+      expect(hear).toHaveBeenLastCalledWith(expect.objectContaining({ status: "ready" }));
 
-    stopOne();
-    stopTwo();
-    await vi.advanceTimersByTimeAsync(4900);
-    expect(unsubscribe).not.toHaveBeenCalled();
-    const stopAgain = collection.subscribe(vi.fn());
-    expect(subscribeMessage).toHaveBeenCalledOnce();
-    stopAgain();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(unsubscribe).toHaveBeenCalledOnce();
-  } finally {
-    vi.useRealTimers();
-  }
+      stopOne();
+      stopTwo();
+      await vi.advanceTimersByTimeAsync(4900);
+      expect(unsubscribe).not.toHaveBeenCalled();
+      const stopAgain = collection.subscribe(vi.fn());
+      expect(subscribeMessage).toHaveBeenCalledOnce();
+      stopAgain();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(unsubscribe).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("keeps all mixed states and selects a timeline when any reading is categorical", () => {
+  const metadata = entityMetadata(entity("sensor.example", "12", { state_class: "measurement" }));
+  const intervals = intervalsFor(
+    [sample(1, "10"), sample(2, "idle"), sample(3, 12.5)],
+    1,
+    4,
+    metadata,
+  );
+  expect(intervals.map(({ reading }) => reading.value)).toEqual([10, "idle", 12.5]);
+  expect(numericBounds(intervals)).toBeUndefined();
+});
+
+it("preserves numeric-looking enum history and distinguishes an unexpected binary value", () => {
+  const categorical = entityMetadata(entity("sensor.example", "001", { device_class: "enum" }));
+  const intervals = intervalsFor([sample(1, "001"), sample(2, "002")], 1, 3, categorical);
+  expect(intervals.map(({ reading }) => reading.value)).toEqual(["001", "002"]);
+  expect(numericBounds(intervals)).toBeUndefined();
+  const binary = entityMetadata(entity("binary_sensor.example", "on"));
+  expect(
+    intervalsFor([sample(1, "on"), sample(2, "standby"), sample(3, "off")], 1, 4, binary).map(
+      ({ reading }) => reading,
+    ),
+  ).toEqual([
+    { kind: "binary", value: true },
+    { kind: "categorical", value: "standby" },
+    { kind: "binary", value: false },
+  ]);
+});
+
+it("validates history envelopes and accepts finite numeric demo states without coercion", () => {
+  expect(
+    decodeHistoryMessage(
+      {
+        states: {
+          [id]: [
+            { lu: 10, s: 12.5 },
+            { lu: 20, s: "idle" },
+          ],
+        },
+        start_time: 1,
+      },
+      id,
+    ),
+  ).toEqual({
+    samples: [sample(10000, 12.5), sample(20000, "idle")],
+    start: 1,
+  });
+  expect(decodeHistoryMessage({ states: {} }, id)).toEqual({ samples: [], start: undefined });
+  expect(decodeHistoryMessage({ states: {}, start_time: new Date(1000) }, id)).toEqual({
+    samples: [],
+    start: 1,
+  });
+  for (const input of [
+    null,
+    {},
+    { states: null },
+    { states: { [id]: null } },
+    { states: { [id]: [{ lu: "10", s: "idle" }] } },
+    { states: { [id]: [{ lu: 10, s: {} }] } },
+    { states: { [id]: [{ lu: 10, s: Infinity }] } },
+    { states: {}, start_time: "1" },
+    { states: {}, start_time: new Date(NaN) },
+  ])
+    expect(decodeHistoryMessage(input, id)).toBeUndefined();
 });

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:deploy": "sh dev/deploy.sh",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --passWithNoTests",
     "lint": "biome check .",

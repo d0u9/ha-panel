@@ -68,7 +68,8 @@ export function HistoryPreview({
       history={histories[index]}
       start={start}
       end={end}
-      unit={readings[index]?.unit}
+      unit={readings[index].metadata.unit}
+      metadata={readings[index].metadata}
       compact
       sparkline={sparkline}
     />
@@ -79,7 +80,7 @@ export function HistoryPreview({
       ref={card}
       id={id}
       role="tooltip"
-      className="history-preview pointer-events-none fixed z-40 w-[min(360px,calc(100vw-24px))] rounded-2xl border border-divider bg-surface p-3 text-content"
+      className="history-preview pointer-events-none fixed z-40 w-[min(360px,calc(100vw-24px))] border border-divider bg-surface p-3 text-content"
     >
       <p className="truncate text-sm font-semibold">{target.name}</p>
       <p className="mb-1 text-xs text-muted">Last 24 hours</p>

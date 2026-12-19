@@ -1,0 +1,12 @@
+{
+  "title": "App Devices",
+  "loading": "Loading registered app devices…",
+  "error": "Some device information could not be loaded.",
+  "empty": "No Companion App devices are registered.",
+  "operatingSystem": "OS",
+  "latestUpdate": "Latest entity update",
+  "noUpdate": "Not reported",
+  "readings": "Other readings",
+  "noReadings": "No enabled device readings available.",
+  "noState": "No state available"
+}

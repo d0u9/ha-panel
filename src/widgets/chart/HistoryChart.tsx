@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { formatValue } from "../../binding/state";
-import type { HistorySample } from "../../core/history";
+import { type BoundHistorySample, formatValue } from "../../binding/state";
+import { useThemeMode } from "../../theme/mode";
 import { ChartCursor } from "./ChartCursor";
 import { drawLine } from "./line";
 import {
@@ -38,7 +38,7 @@ function drawTimeScale(frame: ChartFrame) {
   context.fillStyle = colors.muted;
   context.strokeStyle = colors.divider;
   context.lineWidth = 1;
-  context.font = compact ? "10px system-ui" : "11px system-ui";
+  context.font = compact ? frame.fonts.micro : frame.fonts.caption;
   context.textBaseline = "bottom";
   context.beginPath();
   context.moveTo(left, bottom);
@@ -56,7 +56,7 @@ function drawTimeScale(frame: ChartFrame) {
 
 function draw(
   canvas: HTMLCanvasElement,
-  input: Omit<ChartFrame, "context" | "width" | "height" | "colors">,
+  input: Omit<ChartFrame, "context" | "width" | "height" | "colors" | "fonts">,
 ) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -73,6 +73,11 @@ function draw(
     context,
     width,
     height,
+    fonts: {
+      micro: styles.getPropertyValue("--panel-chart-font-micro").trim(),
+      caption: styles.getPropertyValue("--panel-chart-font-caption").trim(),
+      small: styles.getPropertyValue("--panel-chart-font-small").trim(),
+    },
     colors: {
       accent: styles.getPropertyValue("--panel-accent").trim(),
       divider: styles.getPropertyValue("--panel-divider").trim(),
@@ -96,7 +101,7 @@ export function HistoryChart({
   cursor,
   onCursor,
 }: {
-  samples: readonly HistorySample[];
+  samples: readonly BoundHistorySample[];
   start: number;
   end: number;
   unit?: string;
@@ -108,6 +113,7 @@ export function HistoryChart({
   onCursor?: (cursor: number | undefined) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const themeMode = useThemeMode();
   const intervals = useMemo(() => historyIntervals(samples, start, end), [samples, start, end]);
   const bounds = useMemo(() => numericBounds(intervals), [intervals]);
   const left = sparkline ? 2 : plotLeft(Boolean(bounds) || aligned, compact);
@@ -121,7 +127,7 @@ export function HistoryChart({
     const resize = new ResizeObserver(render);
     resize.observe(element);
     return () => resize.disconnect();
-  }, [intervals, start, end, unit, compact, bounds, left, timeLabels, sparkline]);
+  }, [intervals, start, end, unit, compact, bounds, left, timeLabels, sparkline, themeMode]);
 
   if (!intervals.length)
     return (
@@ -131,7 +137,8 @@ export function HistoryChart({
     );
   const scale =
     bounds && `Minimum ${formatValue(bounds.min, unit)}, maximum ${formatValue(bounds.max, unit)}.`;
-  const recent = intervals.at(-1)?.state;
+  const last = intervals.at(-1)?.reading;
+  const recent = last && formatValue(last.value, last.kind === "numeric" ? unit : undefined);
   return (
     <div
       className="relative"

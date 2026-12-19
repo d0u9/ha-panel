@@ -29,6 +29,10 @@ export function markerForMember(layout: Layout, member: string) {
   return layout.markers.find((marker) => marker.members.includes(member));
 }
 
+export function markerDisplayName(name: string | null | undefined, primaryName: string) {
+  return name ?? primaryName;
+}
+
 export function floorPins(layout: Layout) {
   return layout.markers.map(({ id, name, position, members }) => ({
     id,

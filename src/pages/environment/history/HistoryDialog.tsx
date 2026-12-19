@@ -19,7 +19,7 @@ export function HistoryDialog({ target, onClose }: { target: HistoryTarget; onCl
       ref={dialog}
       aria-labelledby={heading}
       onClose={onClose}
-      className="history-dialog fixed inset-0 m-auto max-h-[85dvh] w-[min(680px,calc(100%-2rem))] overflow-auto rounded-3xl border border-divider bg-surface p-4 text-content sm:p-6"
+      className="history-dialog fixed inset-0 m-auto max-h-[85dvh] w-[min(680px,calc(100%-2rem))] overflow-auto border border-divider bg-surface p-4 text-content sm:p-6"
     >
       <header className="mb-4 flex items-start justify-between gap-4">
         <div className="min-w-0">

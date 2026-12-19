@@ -1,0 +1,103 @@
+# Code ownership
+
+Look here before writing a helper, a loop or a type. A second caller of
+something without a row adds the row and its owner in the same change.
+
+| To do                                                              | Use                                                          | Do not write                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Read or export the HomeDash layout                                 | `src/pages/environment/adapters/homedash.ts`                 | protocol fields in components                                       |
+| Query layout markers and members                                   | `src/pages/environment/layout/model.ts`                      | scans in components                                                 |
+| Edit markers and membership                                        | `src/pages/environment/layout/operations.ts`                 | building modified layouts in the UI                                 |
+| Convert floor plan coordinates                                     | `src/pages/environment/layout/geometry.ts`                   | separate projection formulas                                        |
+| Read entity states                                                 | `hass.states`                                                | a cached copy of states                                             |
+| Read placed entities for Environment views                         | `src/pages/environment/usePlacedEntities.ts`                 | resolving the same marker bindings separately in each view          |
+| History, statistics, registries                                    | `hass.connection` websocket commands                         | a second websocket, REST calls, a stored token                      |
+| Subscribe to HA data                                               | `getCollection` from `home-assistant-js-websocket`           | reference counting, grace timers or reconnect handling by hand      |
+| Call a service                                                     | `hass.callService`                                           | a raw websocket `call_service` message                              |
+| Observe frontend HA updates                                        | `src/data/hass-store.ts` and its hooks                       | rerendering the React root for every HA update                      |
+| Identify the current user                                          | `hass.user`                                                  | user lookups by name                                                |
+| Mount the panel from HA or local preview                           | `src/core/panel.ts` (`PanelHost`, `HassSnapshot`)            | a second host contract or provider-specific page API                |
+| Read entity existence at action time                               | `useEntityExists` in `src/data/hass-hooks.ts`                | reading the raw HA store in a page                                  |
+| Interpret runtime entity metadata and values                       | `src/binding/state.ts`                                       | type inference and HA state comparisons in renderers                |
+| Validate incoming history stream messages                          | `src/data/collections/history.ts`                            | wire-format assumptions in pages or charts                          |
+| Read HA entity, device, area and label registries                  | `src/data/collections/registries.ts`                         | registry requests or lifecycle management in pages                  |
+| Resolve registry membership and display names                      | `src/data/registry-model.ts`                                 | duplicate joins or inference from entity names                      |
+| Represent a named reference by stable ID and name                  | `src/core/reference.ts`                                      | separate group and registry name records                            |
+| Discover devices registered by an integration and their entity IDs | `src/data/registry-model.ts`                                 | device-name conventions or registry scans in pages                  |
+| Present app device live readings and latest state update           | `src/pages/app-devices/model.ts`                             | guessing online or available status from device names or timestamps |
+| Determine List group membership and ordering                       | `src/pages/environment/list/grouping/registry.ts`            | grouping logic in rendering components                              |
+| Validate a runtime object envelope                                 | `src/data/record.ts`                                         | repeated record-shape checks in collections                         |
+| Choose visual tokens and shared interaction styles                 | `src/theme/tokens.css` and [design system](design-system.md) | per-page palettes, font sizes, radii or elevation                   |
+| Observe the panel theme for imperative rendering                   | `src/theme/mode.ts`                                          | reading HA or watching DOM classes in widgets                       |
+
+## Guards
+
+Guarded now:
+
+- `tests/guards.test.ts` permits HA message subscriptions and requests only in
+  `src/data/collections/`, and confines registry commands to `registries.ts`.
+
+- Function length: Biome rule `noExcessiveLinesPerFunction` with
+  `maxLines: 60` in `biome.json`. Never raise the limit; a flat table gets a
+  per-file override there.
+
+- `tests/guards.test.ts` checks unique subpage IDs, reserves
+  `ha-` element names, allows `customElements.define` only in
+  `defineElement`, and enforces the layer import boundaries (pages, widgets,
+  binding, core, data). Page internals are private to their own subpage.
+  It also prevents widgets and bindings from using the `hass` object or store
+  hooks, disallows `document.body`, and checks that HA CSS variables and
+  raw colors do not appear outside `src/theme/`.
+- `tests/guards.test.ts` enforces the design-system palette and typography,
+  radius and elevation utilities. `tests/theme.test.ts` checks text contrast
+  between theme color roles and complete matching light/dark palettes.
+- `tests/guards.test.ts` centralizes HA theme selection and requires Canvas
+  components to observe the shared theme mode.
+- Tests are type checked: `tsconfig.json` includes `tests/`.
+
+- `tests/guards.test.ts` isolates the HomeDash adapter from the layout model and UI.
+- `tests/guards.test.ts` keeps the raw HA store and connection inside the
+  host and data layer, and excludes preview code and fixtures from production.
+- `tests/guards.test.ts` confines HA metadata and state interpretation to
+  the binding layer, rejects literal entity identifiers in production and
+  confines service operations to the data layer.
+- `tests/binding.test.ts`, `tests/markers.test.ts` and `tests/history.test.ts`
+  cover unknown domains and classes, runtime enum and binary semantics,
+  mixed history values and malformed stream data.
+- `tests/entities.test.ts` and `tests/layout-editor.test.ts` check that
+  unrecognized entity types are discovered and can be placed while present.
+- `tests/registries.test.ts` covers registry decoding, membership resolution,
+  updates, reconnect and shared subscription cleanup. `tests/list-grouping.test.ts`
+  covers the grouping registry, unknown types, search, multi-tag membership
+  and ungrouped ordering.
+- `tests/app-devices.test.ts` covers navigation order, runtime readings,
+  missing data and update timestamps. `tests/registries.test.ts` checks
+  integration-based discovery including registrations without enabled entities.
+- `tests/preview.test.ts` checks the finite panel host contract, projection
+  identities, preview routing and example fixture references.
+- The layout is homedash-glance's `homedash.layout` contract:
+  `tests/layout-contract.test.ts` runs its valid and invalid samples and its
+  placement vectors from `contracts/homedash/`, a copy of the owner's files
+  that is never edited here.
+
+Each rule below gets its test with the first code it applies to; until then
+it is kept by review.
+
+| Rule                             | Planned guard | Why none yet             |
+| -------------------------------- | ------------- | ------------------------ |
+| Ownership table matches the code | table check   | only `hass` owners exist |
+
+Rules no test can see, kept by review:
+
+- Hiding is not access control: a statement about wording, not code shape.
+- Subscribe and unsubscribe in pairs: cleanup pairing is not visible to a
+  source scan.
+- No deployment data in the repository: invented data is not detectable by
+  pattern.
+- Runtime capability assumptions: semantic completeness cannot be established
+  by a source scan.
+- Visual hierarchy, spacing composition and interaction suitability: browser
+  review evaluates the rendered design against the design system.
+- The floor plan's CSS places markers as `markerAt` does (the image shown
+  whole at the layout's declared aspect, markers centred on their point):
+  the vectors test `markerAt`, not the rendered CSS.

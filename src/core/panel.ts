@@ -1,3 +1,5 @@
+import type { Connection, HassEntityStates } from "home-assistant-js-websocket";
+
 export interface PanelConfig {
   my_home?: { entry?: string };
   [section: string]: { data?: string; entry?: string } | undefined;
@@ -15,3 +17,24 @@ export interface Route {
 }
 
 export type PanelRegistry = Readonly<Record<string, Panel>>;
+
+export function panelPath(panel?: Panel) {
+  return panel?.url_path ? `/${panel.url_path}` : undefined;
+}
+
+/** The subset of HA's frontend object accepted at the panel boundary. */
+export interface HassSnapshot {
+  states: HassEntityStates;
+  connection?: Connection;
+  panels?: PanelRegistry;
+  user: { is_admin: boolean };
+  themes?: { darkMode?: boolean };
+}
+
+/** HA and the development host mount the same custom element with these properties. */
+export interface PanelHost extends HTMLElement {
+  set hass(value: HassSnapshot | undefined);
+  set panel(value: Panel | undefined);
+  set route(value: Route | undefined);
+  set narrow(value: boolean);
+}

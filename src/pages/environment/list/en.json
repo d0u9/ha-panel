@@ -1,0 +1,21 @@
+{
+  "groupBy": "Group by",
+  "search": "Search readings",
+  "entity": "Entity",
+  "entityId": "Entity ID",
+  "currentValue": "Current value",
+  "unassigned": "Unassigned",
+  "unlabelled": "No tags",
+  "noType": "Unclassified",
+  "noMarker": "No marker",
+  "empty": "No markers on the floor plan.",
+  "noMatches": "No matching readings.",
+  "loading": "Loading Home Assistant groups…",
+  "error": "Some Home Assistant group information is unavailable.",
+  "room": "Room",
+  "type": "Type",
+  "device": "Device",
+  "tag": "Tag",
+  "marker": "Marker",
+  "none": "None"
+}

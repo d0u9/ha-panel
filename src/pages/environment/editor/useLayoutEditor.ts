@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useHassStore } from "../../../data/hass-hooks";
+import { useEntityExists } from "../../../data/hass-hooks";
 import type { Point } from "../layout/geometry";
 import type { Layout, PlanImage } from "../layout/model";
 import { markerById, sameLayout, withImageSize } from "../layout/model";
@@ -33,7 +33,7 @@ function useImage(layout: Layout, admin: boolean) {
 }
 
 export function useLayoutEditor(loaded: Layout, admin: boolean) {
-  const store = useHassStore();
+  const entityExists = useEntityExists();
   const [state, setState] = useState(() => history(loaded));
   const [mode, setMode] = useState(false);
   const [notice, setNotice] = useState("");
@@ -80,7 +80,7 @@ export function useLayoutEditor(loaded: Layout, admin: boolean) {
     edit,
     cancel: (gesture: object) => setState((current) => cancelGesture(current, gesture)),
     editEntity: (id: string, operation: Edit) =>
-      editing && applyEntityEdit(store, id, operation, edit, setNotice),
+      editing && applyEntityEdit(entityExists, id, operation, edit, setNotice),
     move: (id: string, position: Point, gesture?: object) =>
       edit((l) => moveMarker(l, id, position), gesture),
     remove: (id: string) => {
@@ -155,14 +155,13 @@ function useCopyStatus(layout: Layout, dirty: boolean, loaded: Layout, admin: bo
 // Resolve existence at the time of the action. A selected row can disappear
 // while the inspector stays open. Removal must still work for missing members.
 export function applyEntityEdit(
-  store: ReturnType<typeof useHassStore>,
+  entityExists: ReturnType<typeof useEntityExists>,
   id: string,
   operation: Edit,
   edit: (operation: Edit) => void,
   notice: (message: string) => void,
 ) {
-  const states = store.get()?.states;
-  if (!states || !Object.hasOwn(states, id)) {
+  if (!entityExists(id)) {
     notice("Entity no longer available. Select a replacement.");
     return false;
   }

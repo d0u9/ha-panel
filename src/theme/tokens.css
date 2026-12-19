@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
-/* Dark mode: PanelRoot adds .dark when Home Assistant is dark. No dark
-   token values exist yet; add a .panel-theme.dark block to implement it. */
+/* PanelRoot selects the two semantic palettes from Home Assistant’s dark-mode flag. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
@@ -11,6 +10,19 @@
   --color-muted: var(--panel-muted);
   --color-divider: var(--panel-divider);
   --color-accent: var(--panel-accent);
+  --font-sans: var(--panel-font-sans);
+  --font-mono: var(--panel-font-mono);
+  --spacing: 0.25rem;
+  --text-micro: var(--panel-text-micro);
+  --text-micro--line-height: 0.875rem;
+  --text-caption: var(--panel-text-caption);
+  --text-caption--line-height: 1rem;
+  --text-xs: var(--panel-text-small);
+  --text-xs--line-height: 1rem;
+  --text-control: var(--panel-text-control);
+  --text-control--line-height: 1.125rem;
+  --radius-control: var(--panel-radius-sm);
+  --radius-surface: var(--panel-radius);
 }
 
 @layer base {
@@ -20,22 +32,50 @@
   }
 
   .panel-theme {
-    --panel-background: #f5f5f7;
-    --panel-surface: #fff;
-    --panel-text: #1d1d1f;
-    --panel-muted: #62626a;
-    --panel-divider: #e3e4e8;
-    --panel-accent: #0066cc;
-    --panel-accent-soft: #eaf4ff;
-    --panel-canvas: #eceef2;
-    --panel-shadow: 0 1px 2px #1d1d1f0a, 0 8px 26px #1d1d1f0d;
-    --panel-popover-shadow: 0 2px 8px #11182718, 0 8px 24px #11182718;
+    --panel-background: #f5f3ef;
+    --panel-surface: #fffefa;
+    --panel-text: #252f2c;
+    --panel-muted: #5d6b63;
+    --panel-divider: #d9ddd5;
+    --panel-accent: #176457;
+    --panel-accent-soft: #e4f1eb;
+    --panel-canvas: #e9ede7;
+    --panel-shadow: none;
+    --panel-popover-shadow: 0 3px 12px #24382e26;
+    --panel-marker-shadow: 0 1px 3px #24382e1a;
+    --panel-backdrop: #252f2c59;
+    --panel-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --panel-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --panel-text-micro: 0.625rem;
+    --panel-text-caption: 0.6875rem;
+    --panel-text-small: 0.75rem;
+    --panel-text-control: 0.8125rem;
+    --panel-chart-font-micro: var(--panel-text-micro) var(--panel-font-sans);
+    --panel-chart-font-caption: var(--panel-text-caption) var(--panel-font-sans);
+    --panel-chart-font-small: var(--panel-text-small) var(--panel-font-sans);
+    --panel-radius-sm: 4px;
+    --panel-radius: 6px;
     @apply h-full bg-panel text-content antialiased;
     color-scheme: light;
-    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
+    font-family: var(--panel-font-sans);
   }
 
-  :where(button, input, section):focus-visible {
+  .panel-theme.dark {
+    --panel-background: #1c211f;
+    --panel-surface: #252b28;
+    --panel-text: #e7ebe6;
+    --panel-muted: #aab5ad;
+    --panel-divider: #424b45;
+    --panel-accent: #8ac8b4;
+    --panel-accent-soft: #30443c;
+    --panel-canvas: #171e1a;
+    --panel-popover-shadow: 0 3px 12px #00000066;
+    --panel-marker-shadow: 0 1px 3px #00000070;
+    --panel-backdrop: #0b100eab;
+    color-scheme: dark;
+  }
+
+  :where(button, input, select, section):focus-visible {
     outline: 2px solid var(--panel-accent);
     outline-offset: 3px;
   }
@@ -43,28 +83,29 @@
 
 @layer components {
   .panel-shell {
-    @apply mx-auto flex h-full w-full max-w-[1600px] flex-col gap-5 px-4 pb-4 pt-4 sm:px-7 sm:pb-6 sm:pt-5;
+    @apply mx-auto flex h-full w-full max-w-[1600px] flex-col gap-4 px-4 pb-4 pt-3 sm:px-6 sm:pb-6 sm:pt-3;
   }
 
   .panel-navigation {
-    @apply flex items-center gap-3 border-b border-divider pb-3 text-sm;
+    @apply flex min-h-10 items-stretch gap-4 border-b border-divider text-sm;
+  }
+
+  .panel-navigation > span {
+    @apply mr-1 self-center;
   }
 
   .panel-tab {
-    @apply rounded-full px-3 py-1 text-[13px] font-medium text-muted;
+    @apply flex items-center border-b-2 border-transparent px-2.5 text-control font-medium text-muted;
   }
 
   .panel-tab[aria-current="page"] {
-    background: var(--panel-accent-soft);
+    border-color: var(--panel-accent);
     color: var(--panel-accent);
   }
 
   .panel-control {
-    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-divider bg-surface px-3 py-1.5 text-[13px] font-medium text-inherit enabled:cursor-pointer disabled:opacity-50;
-    transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      color 150ms ease;
+    @apply inline-flex min-h-8 items-center justify-center gap-1.5 border border-divider bg-surface px-3 py-1.5 text-control font-medium text-inherit enabled:cursor-pointer disabled:opacity-50;
+    border-radius: var(--panel-radius-sm);
   }
 
   .panel-control:enabled:hover,
@@ -83,7 +124,8 @@
   }
 
   .environment-tabs {
-    @apply inline-flex items-center rounded-full border border-divider bg-surface p-0.5;
+    @apply inline-flex items-center border border-divider bg-surface p-0.5;
+    border-radius: var(--panel-radius);
   }
 
   .environment-tabs .panel-control {
@@ -96,7 +138,8 @@
   }
 
   .zoom-controls {
-    @apply inline-flex items-center rounded-full border border-divider bg-surface p-0.5;
+    @apply inline-flex items-center border border-divider bg-surface p-0.5;
+    border-radius: var(--panel-radius);
   }
 
   .zoom-controls .panel-control {
@@ -104,24 +147,25 @@
   }
 
   .floor-plan-canvas {
-    @apply rounded-3xl border border-divider;
-    background: radial-gradient(ellipse at top, var(--panel-surface), var(--panel-canvas));
+    @apply border border-divider;
+    border-radius: var(--panel-radius);
+    background: var(--panel-canvas);
     box-shadow: var(--panel-shadow);
   }
 
   .floor-plan-image {
-    @apply rounded-xl;
+    border-radius: var(--panel-radius-sm);
   }
 
   .marker {
-    @apply inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-full border border-divider px-1.5 py-1 text-xs leading-tight font-semibold tabular-nums;
-    background: color-mix(in srgb, var(--panel-surface) 92%, transparent);
-    box-shadow: var(--panel-popover-shadow);
-    backdrop-filter: blur(10px);
+    @apply inline-flex min-h-8 min-w-8 items-center justify-center gap-1 border border-divider px-1.5 py-1 text-xs leading-tight font-semibold tabular-nums;
+    border-radius: var(--panel-radius-sm);
+    background: var(--panel-surface);
+    box-shadow: var(--panel-marker-shadow);
   }
 
   .marker.marker-group {
-    @apply flex-col gap-0.5 rounded-2xl px-2.5 py-1.5;
+    @apply flex-col gap-0.5 px-2.5 py-1.5;
   }
 
   .marker[aria-pressed="true"] {
@@ -130,31 +174,39 @@
   }
 
   .marker-tooltip {
-    @apply absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-xl border border-divider bg-surface px-3 py-2 text-start text-xs text-content;
+    @apply absolute bottom-full left-1/2 mb-2 -translate-x-1/2 border border-divider bg-surface px-3 py-2 text-start text-xs text-content;
+    border-radius: var(--panel-radius-sm);
     box-shadow: var(--panel-popover-shadow);
+  }
+
+  .chart-cursor-dot {
+    border-radius: 50%;
   }
 
   .history-preview,
   .history-dialog {
     box-shadow: var(--panel-popover-shadow);
+    border-radius: var(--panel-radius);
   }
 
   .history-dialog::backdrop {
-    background: color-mix(in srgb, var(--panel-text) 35%, transparent);
-    backdrop-filter: blur(3px);
+    background: var(--panel-backdrop);
   }
 
   .panel-card {
-    @apply rounded-3xl border border-divider bg-surface p-3 sm:p-4;
+    @apply border border-divider bg-surface p-3 sm:p-4;
+    border-radius: var(--panel-radius);
     box-shadow: var(--panel-shadow);
   }
 
   .entity-search {
-    @apply w-full rounded-xl border border-divider bg-panel py-2 pr-3 pl-9 text-sm placeholder:text-muted;
+    @apply w-full border border-divider bg-surface py-2 pr-3 pl-9 text-sm placeholder:text-muted;
+    border-radius: var(--panel-radius-sm);
   }
 
   .entity-row {
-    @apply block w-full min-w-0 rounded-xl border border-transparent p-2.5 text-start enabled:cursor-pointer;
+    @apply block w-full min-w-0 border border-transparent px-2.5 py-2 text-start enabled:cursor-pointer;
+    border-radius: var(--panel-radius-sm);
   }
 
   .entity-row:enabled:hover {
@@ -167,8 +219,154 @@
   }
 
   .placed-badge {
-    @apply inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium;
+    @apply inline-flex shrink-0 items-center px-2 py-0.5 text-caption font-medium;
+    border-radius: var(--panel-radius-sm);
     background: var(--panel-accent-soft);
     color: var(--panel-accent);
+  }
+  .reading-list {
+    @apply grid w-full gap-3;
+    container: reading-list / inline-size;
+  }
+
+  .reading-list__toolbar {
+    @apply flex flex-wrap items-center justify-between gap-3;
+  }
+
+  .reading-list__group-select {
+    @apply flex shrink-0 items-center gap-2 text-control font-medium text-muted;
+  }
+
+  .reading-list__group-select select {
+    @apply min-w-28 text-content;
+  }
+
+  .reading-list__search {
+    @apply flex min-h-8 items-center gap-2 border border-divider bg-surface px-2.5 text-muted;
+    width: min(100%, 22rem);
+    border-radius: var(--panel-radius-sm);
+  }
+
+  .reading-list__search:focus-within {
+    border-color: var(--panel-accent);
+  }
+
+  .reading-list__search input {
+    @apply min-w-0 flex-1 bg-transparent py-1.5 text-control text-content placeholder:text-muted;
+    outline: none;
+  }
+
+  .reading-list__table,
+  .reading-list__empty {
+    @apply border border-divider bg-surface;
+    border-radius: var(--panel-radius);
+  }
+
+  .reading-list__empty {
+    @apply px-4 py-5 text-sm text-muted;
+  }
+
+  .reading-list__columns {
+    @apply grid items-center gap-x-4 px-4 text-start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(6rem, 0.55fr) 1.25rem;
+  }
+
+  .reading-list__header {
+    @apply border-b border-divider py-2.5 text-xs font-medium text-muted;
+  }
+
+  .reading-list__group + .reading-list__group {
+    @apply border-t border-divider;
+  }
+
+  .reading-list__group-heading {
+    @apply flex items-center gap-2 border-b border-divider bg-panel px-4 py-2 text-control font-semibold text-content;
+  }
+
+  .reading-list__group-heading span {
+    @apply text-xs font-normal tabular-nums text-muted;
+  }
+
+  .reading-list__rows li + li {
+    @apply border-t border-divider;
+  }
+
+  .reading-list__row {
+    @apply min-h-11 w-full cursor-pointer py-2 text-control;
+  }
+
+  .reading-list__row:hover,
+  .reading-list__row:focus-visible {
+    background: var(--panel-accent-soft);
+  }
+
+  .reading-list__row:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .reading-list__name {
+    @apply min-w-0 wrap-anywhere font-medium text-content;
+  }
+
+  .reading-list__row .reading-list__entity-id {
+    @apply min-w-0 wrap-anywhere font-mono text-xs text-muted;
+  }
+
+  .reading-list__value {
+    @apply min-w-0 wrap-anywhere text-end tabular-nums;
+  }
+
+  .reading-list__row .reading-list__value {
+    @apply font-semibold;
+  }
+
+  .reading-list__row[data-issue] .reading-list__value {
+    @apply font-normal text-muted;
+  }
+
+  .reading-list__history {
+    @apply justify-self-end text-muted;
+  }
+
+  .reading-list__row:hover .reading-list__history,
+  .reading-list__row:focus-visible .reading-list__history {
+    @apply text-accent;
+  }
+
+  @container reading-list (max-width: 680px) {
+    .reading-list__search {
+      @apply flex-1;
+      min-width: min(100%, 12rem);
+    }
+
+    .reading-list__columns {
+      @apply gap-x-2.5 px-3;
+      grid-template-columns: minmax(0, 1fr) minmax(4.5rem, auto) 1rem;
+    }
+
+    .reading-list__header .reading-list__entity-id {
+      display: none;
+    }
+
+    .reading-list__row {
+      @apply gap-y-0.5;
+    }
+
+    .reading-list__row .reading-list__name {
+      grid-area: 1 / 1;
+    }
+
+    .reading-list__row .reading-list__entity-id {
+      grid-area: 2 / 1;
+      font-size: var(--panel-text-caption);
+    }
+
+    .reading-list__row .reading-list__value {
+      grid-area: 1 / 2 / span 2;
+    }
+
+    .reading-list__row .reading-list__history {
+      grid-area: 1 / 3 / span 2;
+    }
   }
 }

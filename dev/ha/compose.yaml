@@ -13,6 +13,7 @@ services:
     volumes:
       - config:/config
       - ./configuration.yaml:/config/configuration.yaml:ro
+      - ./my-home.js:/config/www/my-home.js:ro
       # Panel data folder, synced by deploy.sh from a local directory.
       - ./data:/config/www/my-home-dev:ro
 volumes:

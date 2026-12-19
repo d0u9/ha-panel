@@ -1,18 +1,21 @@
-import { numericState, unavailableState } from "../../binding/state";
-import type { HistorySample } from "../../core/history";
+import type { BoundHistorySample, StateValue } from "../../binding/state";
 
 export interface Interval {
   start: number;
   end: number;
-  state: string;
+  reading: StateValue;
 }
 
-export function historyIntervals(samples: readonly HistorySample[], start: number, end: number) {
+export function historyIntervals(
+  samples: readonly BoundHistorySample[],
+  start: number,
+  end: number,
+) {
   return samples.flatMap((sample, index): Interval[] => {
     const left = Math.max(start, sample.time);
     const right = Math.min(end, samples[index + 1]?.time ?? end);
-    return left < right && !unavailableState(sample.state)
-      ? [{ start: left, end: right, state: sample.state }]
+    return left < right && sample.reading
+      ? [{ start: left, end: right, reading: sample.reading }]
       : [];
   });
 }
@@ -21,8 +24,8 @@ export function numericBounds(intervals: readonly Interval[]) {
   let min = Infinity;
   let max = -Infinity;
   for (const interval of intervals) {
-    const value = numericState(interval.state);
-    if (value === undefined) continue;
+    if (interval.reading.kind !== "numeric") return undefined;
+    const value = interval.reading.value;
     min = Math.min(min, value);
     max = Math.max(max, value);
   }
@@ -43,6 +46,7 @@ export interface ChartFrame {
   bounds?: ReturnType<typeof numericBounds>;
   unit?: string;
   colors: { accent: string; divider: string; muted: string; inactive: string };
+  fonts: { micro: string; caption: string; small: string };
 }
 
 export function position(time: number, frame: ChartFrame, left: number) {

@@ -1,9 +1,16 @@
-import type { ReactNode } from "react";
-import { bindState, formatValue } from "../../../binding/state";
+import { type ReactNode, useMemo } from "react";
+import {
+  bindHistory,
+  bindState,
+  type EntityMetadata,
+  entityMetadata,
+  entityName,
+  formatValue,
+  stateText,
+} from "../../../binding/state";
 import type { HistoryResult } from "../../../core/history";
 import { useEntities } from "../../../data/hass-hooks";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
-import { entityName } from "../entities";
 
 export interface HistoryTarget {
   ids: readonly string[];
@@ -12,16 +19,23 @@ export interface HistoryTarget {
 
 export function useHistoryReadings(ids: readonly string[]) {
   const states = useEntities(ids);
-  return ids.map((id, index) => {
-    const state = states[index];
-    const binding = bindState(state);
-    return {
-      id,
-      name: entityName(id, state),
-      unit: binding.ok ? binding.unit : undefined,
-      value: binding.ok ? formatValue(binding.value, binding.unit) : (state?.state ?? "Missing"),
-    };
-  });
+  return useMemo(
+    () =>
+      ids.map((id, index) => {
+        const state = states[index];
+        const binding = bindState(state);
+        const metadata = binding.ok ? binding.metadata : entityMetadata(state);
+        return {
+          id,
+          name: entityName(id, state),
+          metadata,
+          value: binding.ok
+            ? formatValue(binding.value, metadata.unit)
+            : (stateText(state?.state) ?? (state ? "Invalid" : "Missing")),
+        };
+      }),
+    [ids, states],
+  );
 }
 
 export function HistoryReadouts({
@@ -34,7 +48,7 @@ export function HistoryReadouts({
   return (
     <dl className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(72px,1fr))] gap-2">
       {readings.map(({ id, name, value }, index) => (
-        <div key={id} className="min-w-0 rounded-xl bg-panel px-2.5 py-2">
+        <div key={id} className="min-w-0 rounded-control bg-panel px-2.5 py-2">
           <dt className="wrap-anywhere text-xs leading-snug text-muted">{name}</dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">{value}</dd>
           {plot && <dd className="mt-1">{plot(index)}</dd>}
@@ -46,10 +60,14 @@ export function HistoryReadouts({
 
 export function HistoryContent({
   history,
+  metadata,
   ...plot
 }: {
   history: HistoryResult;
+  metadata: EntityMetadata;
 } & Omit<Parameters<typeof HistoryChart>[0], "samples">) {
+  const samples = history.status === "ready" ? history.samples : undefined;
+  const bound = useMemo(() => (samples ? bindHistory(samples, metadata) : []), [samples, metadata]);
   switch (history.status) {
     case "loading":
       return (
@@ -64,6 +82,6 @@ export function HistoryContent({
         </p>
       );
     case "ready":
-      return <HistoryChart samples={history.samples} {...plot} />;
+      return <HistoryChart samples={bound} {...plot} />;
   }
 }

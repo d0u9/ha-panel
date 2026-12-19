@@ -151,10 +151,25 @@ it("rejects a vanished entity on add, replacement or placement without changing 
   ];
   const apply = vi.fn();
   const notice = vi.fn();
-  expect(applyEntityEdit(store, battery, edits[0], apply, notice)).toBe(true);
+  expect(applyEntityEdit(store.hasEntity, battery, edits[0], apply, notice)).toBe(true);
   store.set({ user, states: {} });
   for (const operation of edits)
-    expect(applyEntityEdit(store, battery, operation, apply, notice)).toBe(false);
+    expect(applyEntityEdit(store.hasEntity, battery, operation, apply, notice)).toBe(false);
   expect(apply).toHaveBeenCalledTimes(1);
   expect(notice).toHaveBeenCalledTimes(3);
+});
+
+it("places an unrecognized entity kind using only its current existence", () => {
+  const id = "future_device.example";
+  const store = createHassStore();
+  const user = { is_admin: true };
+  const operation: Edit = (layout) => placeEntity(layout, id, position);
+  const apply = vi.fn((edit: Edit) => edit(original));
+  const notice = vi.fn();
+  store.set({ user, states: { [id]: entity(id, "new state") } });
+  expect(applyEntityEdit(store.hasEntity, id, operation, apply, notice)).toBe(true);
+  expect(markerForMember(apply.mock.results[0].value, id)?.members).toContain(id);
+  store.set({ user, states: {} });
+  expect(applyEntityEdit(store.hasEntity, id, operation, apply, notice)).toBe(false);
+  expect(apply).toHaveBeenCalledOnce();
 });

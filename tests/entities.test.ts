@@ -53,3 +53,17 @@ it("filters and sorts by name", () => {
   expect(search(rows, "", "unplaced").map(({ id }) => id)).toEqual(["light.example"]);
   expect(search(rows, "", "missing").map(({ id }) => id)).toEqual(["switch.removed"]);
 });
+
+it("discovers and searches unknown domains without requiring optional sensor attributes", () => {
+  const id = "future_device.example";
+  const discovered = listEntities(
+    { [id]: entity(id, "custom state") },
+    {
+      image: { file: "plan.svg", width: 10, height: 10 },
+      markers: [],
+    },
+  );
+  expect(search(discovered, "future_device", "unplaced")).toEqual([
+    { id, name: id, state: "custom state", placed: false, missing: false },
+  ]);
+});
