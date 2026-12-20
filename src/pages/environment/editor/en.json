@@ -1,0 +1,10 @@
+{
+  "save": "Save",
+  "saved": "Saved.",
+  "savedEarlier": "Saved. Newer edits are still unsaved.",
+  "saveFailed": "Save failed.",
+  "refreshFailed": "Saved. Could not refresh the current layout.",
+  "loadLatest": "Load latest",
+  "confirmLoadLatest": "Load the latest layout? Your unsaved draft will be discarded.",
+  "loadFailed": "Could not load latest layout."
+}

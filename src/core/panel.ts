@@ -1,8 +1,7 @@
 import type { Connection, HassEntityStates } from "home-assistant-js-websocket";
 
 export interface PanelConfig {
-  my_home?: { entry?: string };
-  [section: string]: { data?: string; entry?: string } | undefined;
+  ha_panel?: { entry?: string; title?: string };
 }
 
 export interface Panel {
@@ -26,6 +25,7 @@ export function panelPath(panel?: Panel) {
 export interface HassSnapshot {
   states: HassEntityStates;
   connection?: Connection;
+  fetchWithAuth?: (path: string, init?: RequestInit) => Promise<Response>;
   panels?: PanelRegistry;
   user: { is_admin: boolean };
   themes?: { darkMode?: boolean };

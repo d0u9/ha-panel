@@ -5,24 +5,24 @@ import { appDeviceReadings } from "../src/pages/app-devices/model";
 import { entity } from "./entity-fixtures";
 
 it("places App Devices between Environment and Settings and routes to it from the panel", () => {
-  const panel = { url_path: "my-home", config: { my_home: {} } };
+  const panel = { url_path: "ha-panel", config: { ha_panel: {} } };
   const settings = {
-    url_path: "my-home-settings",
+    url_path: "ha-panel-settings",
     require_admin: true,
-    config: { my_home: { entry: "settings" } },
+    config: { ha_panel: { entry: "settings" } },
   };
-  const panels = { "my-home": panel, "my-home-settings": settings };
+  const panels = { "ha-panel": panel, "ha-panel-settings": settings };
   const nav = panelNavigation(
     subpages,
     panel,
-    { prefix: "/my-home", path: "/app-devices" },
+    { prefix: "/ha-panel", path: "/app-devices" },
     panels,
     true,
   );
   expect(nav.links.map(({ id }) => id)).toEqual(["environment", "app-devices", "settings"]);
   expect(nav.selected?.id).toBe("app-devices");
   expect(
-    panelNavigation(subpages, panel, { prefix: "/my-home", path: "/app-devices" }, panels, false)
+    panelNavigation(subpages, panel, { prefix: "/ha-panel", path: "/app-devices" }, panels, false)
       .selected?.id,
   ).toBe("app-devices");
 });

@@ -3,8 +3,8 @@ import { useAllStates } from "../../data/hass-hooks";
 import { type EntityRow, type Filter, filters, listEntities, search } from "./entities";
 import type { Layout } from "./layout/model";
 
-export const entityDragType = "application/x-my-home-entity";
-export const memberDragType = "application/x-my-home-member";
+export const entityDragType = "application/x-ha-panel-entity";
+export const memberDragType = "application/x-ha-panel-member";
 
 interface EntityPanelProps {
   layout: Layout;

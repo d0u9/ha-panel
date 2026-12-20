@@ -32,5 +32,6 @@ export async function loadProvider(url: string, entities: DemoEntity[]) {
   for (const [kind, definition] of Object.entries(registryDefinitions)) {
     provider.hass.mockWS(definition.command, () => responses[kind as RegistryKind]);
   }
+  provider.hass.mockWS("ha_panel/subscribe", () => null);
   return provider;
 }

@@ -1,3 +1,4 @@
+import type { PageData } from "../../core/subpage";
 import { exportLayout, layoutFile } from "./adapters/homedash";
 import type { Layout } from "./layout/model";
 
@@ -40,4 +41,16 @@ export function prepareExport(layout: Layout) {
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Cannot export layout." };
   }
+}
+
+export function layoutVersion(data: PageData<Layout>) {
+  return data.status === "ready" ? data.versions?.[layoutFile] : undefined;
+}
+
+export async function persistLayout(
+  save: (file: string, text: string, version: string) => Promise<string>,
+  layout: Layout,
+  version: string,
+) {
+  return save(layoutFile, exportLayout(layout), version);
 }

@@ -22,7 +22,7 @@ function PanelRoot({ children }: { children?: ReactNode }) {
   );
 }
 
-class MyHomePanel extends HTMLElement implements PanelHost {
+class HaPanelRoot extends HTMLElement implements PanelHost {
   private readonly store = createHassStore();
   private readonly mount = document.createElement("div");
   private root?: Root;
@@ -81,4 +81,4 @@ class MyHomePanel extends HTMLElement implements PanelHost {
   }
 }
 
-defineElement("my-home-panel", MyHomePanel);
+defineElement("hapanel-root", HaPanelRoot);

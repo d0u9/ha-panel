@@ -6,7 +6,7 @@ not finished functionality.
 ## Purpose
 
 A redesigned Home Assistant dashboard, built as a custom sidebar panel
-(`panel_custom`) instead of generated Lovelace YAML. Pages are fully custom;
+registered by the `ha_panel` integration instead of generated Lovelace YAML. Pages are fully custom;
 all data comes live from Home Assistant.
 
 ## Requirements
@@ -17,7 +17,7 @@ all data comes live from Home Assistant.
   invented data.
 - **HA login.** Only logged-in HA users see the panel. The panel holds no
   token; it uses the session HA gives it. The panel code itself is served
-  from `/local/` without login, so it carries no deployment data.
+  from `/ha_panel/` without login, so it carries no deployment data.
 - **Live data.** States come from `hass.states` and update on push. History,
   statistics and the area, device and entity registries come from
   `hass.connection` websocket commands. Services are called with
@@ -58,16 +58,13 @@ all data comes live from Home Assistant.
   overview and a temperature page.
 - Each subpage has its own URL under the panel path, taken from the `route`
   property HA passes, so it can be bookmarked and the back button works.
-- A standalone subpage uses a second `panel_custom` entry pointing at the
-  same code. The configuration repository marks the app entries with
-  `config.my_home` and sets `config.my_home.entry` to the page ID on each
-  standalone entry. The shell reads destinations from `hass.panels`.
+- The integration registers the standalone settings page at `/ha-panel-settings`. It identifies entries with `config.ha_panel` and sets `config.ha_panel.entry` to the standalone page ID. The shell reads destinations from `hass.panels`.
 - Settings has a standalone entry with `require_admin: true`. It is linked
-  from My Home for administrators. Settings shows the version embedded by
+  from the main panel for administrators. Settings shows the version embedded by
   the build. Releases use the Git tag and development builds use the
   package version.
 - `panel.config` holds one section per subpage, read only by that subpage.
-  It says where the subpage's data is, never the data itself.
+  It holds authored settings, never page data.
 
 ## Data
 
@@ -78,21 +75,24 @@ Code and data are separate. Changing data never needs a new build.
   has a section in it; no subpage keeps data elsewhere.
 - Administrators save from the panel. Home Assistant refuses a save from
   anyone else.
-- Registration and the user-to-subpage table stay in the configuration
-  repository. They configure the panel; the panel does not save them.
-- Not built yet: until the store exists, the panel reads a data folder such as
-  `/config/www/my-home-<random>/`, served as `/local/my-home-<random>/`, and
-  editors only export.
-- Files under `/local/` are readable without logging in. The random part of
-  the folder name keeps the URL from being guessed; it does not protect a
-  leaked URL.
+- The configuration repository provides the title and user-to-subpage table in
+  `/config/packages/ha_panel.yaml`. The integration registers both panels.
+- The package keeps replaceable integration and frontend code under
+  `/config/ha_panel/code/` and all persistent panel data under
+  `/config/ha_panel/data/`. The only package entries outside the directory
+  are the YAML file and the link `/config/custom_components/ha_panel` pointing
+  to `../ha_panel/code`.
+- Data and images are read by authenticated HA HTTP requests under
+  `/api/ha_panel/`. Administrators save with `If-Match`; missing headers
+  return 428, changed revisions return 412. Comparison and atomic replacement
+  occur under one lock. A WebSocket collection refreshes viewers after saves
+  and reconnects. Unsaved drafts retain their original revision.
 
 ## Environment subpage
 
 A floor plan with live entity markers.
 
-- Data: the subpage's `panel.config` section gives the data folder URL, for
-  example `environment: {data: /local/my-home-<random>/}`. The folder holds
+- Data: `data/environment/` holds the floor plan image and
   `layout.json`, which names the floor plan image in the same folder and
   places entities on it. Its format is homedash-glance's `homedash.layout`
   contract (a copy is in `contracts/homedash/`), so homedash-glance shows
@@ -118,7 +118,7 @@ A floor plan with live entity markers.
   shown whole at the declared size's aspect. `refs` are entity IDs; each
   entity belongs to one marker. Replacing the image or the JSON and
   redeploying changes the page; nothing is rebuilt. When the loaded image
-  has another size, the page says so, and an administrator's Export saves
+  has another size, the page says so, and an administrator's Save or Export includes
   the new size.
 - A marker with several refs is one map location: it displays the first
   as the primary value above up to two more readings in order. A +N badge
@@ -183,13 +183,13 @@ A floor plan with live entity markers.
     the destination. Moving a marker moves the entire group. Removing
     the last reading removes its marker;
   - a draft kept only in that browser, invisible to other users. Undo and
-    Redo treat each marker drag as one change. A dot on Edit or Done marks
+    Redo treat each marker drag as one change. A dot on Save marks
     changes without a confirmed copy. Download requests cannot confirm that
     the browser saved the file, so the warning remains until Copy succeeds
     or the draft matches the deployed layout. Reset restores that layout;
-  - Export, which gives the complete `layout.json` to save into the
-    configuration repository. A draft that is not exported is discarded by
-    the next deploy or by Reset. Copy uses the same validated document.
+  - Save persists the complete layout and exits edit mode on success. Failed
+    and conflicting saves preserve the draft and leave edit mode active. Load latest asks before discarding the draft. Export and Copy use
+    the same validated document.
 - Markers whose entity no longer exists are hidden for viewers and flagged in
   edit mode.
 
@@ -252,7 +252,7 @@ and states through the existing examples and registry collections.
 | ----------------------------------------------- | ------------------------- |
 | Panel code, subpages, shared components         | this repository           |
 | Released panel version (pinned, never `latest`) | configuration repository  |
-| `panel_custom` registration                     | configuration repository  |
+| Panel registration                              | ha_panel integration      |
 | User-to-subpage table, keyed by account name    | configuration repository  |
 | Floor plan image and layout                     | panel data store in HA    |
 | The `homedash.layout` format                    | homedash-glance           |
@@ -260,34 +260,32 @@ and states through the existing examples and registry collections.
 
 ## Delivery
 
-- The build produces one file, `my-home.js`, defining the element
-  `my-home-panel`, shown in the sidebar as My Home at `/my-home`. Element names never start with `ha-`: Home Assistant
-  uses that prefix for its own elements (it already defines
-  `ha-panel-home`). The build output is not committed.
-- A release publishes `my-home.js` with its sha256. The configuration
-  repository installs a pinned release into `/config/www/`, checks the
-  sha256, and registers `module_url` with the version as a query, for
-  example `/local/my-home.js?v=0.1.0`, so browsers drop the cached file.
+- The build produces `dist/code/`, containing the HA integration and
+  `ha-panel.js`, whose element is `hapanel-root`. Main and settings URLs are
+  `/ha-panel` and `/ha-panel-settings`. The panel uses the single YAML title.
+- Releases publish the code package and configuration example with a SHA-256
+  checksum. Installation replaces code only and preserves the data directory.
+  The module URL incorporates its content hash to invalidate browser caches.
+- Home Assistant 2026.12.2 is the only supported and tested version.
 
 ## Tooling
 
 - mise pins tool versions (`mise.toml`); the npm lockfile pins packages.
 - Language and framework: TypeScript, React and Tailwind CSS.
 - HA subscriptions: `home-assistant-js-websocket`, bundled into
-  `my-home.js` because HA does not expose it to custom panels.
+  `ha-panel.js` because HA does not expose it to custom panels.
 - Lint and format: Biome.
 - Bundler: Vite. Tests: Vitest. Type check: TypeScript 7 (`tsc --noEmit`;
   Vite strips types when building).
 - CI: GitHub Actions with `jdx/mise-action`. Every push runs `npm run
-  check`; a `v*` tag also publishes a release with `my-home.js` and its
-  sha256.
+  check`; a `v*` tag also publishes the package archive and its SHA-256 checksum.
 
 ## Development
 
 ### Local preview
 
-Run `npm run dev` and open `http://127.0.0.1:5173/`. Vite serves the
-development-only `index.html` and the same `my-home-panel` custom element
+Run `npm run dev` and open the local preview URL printed by Vite. Vite serves the
+development-only `index.html` and the same `hapanel-root` custom element
 used in production. It reloads source and fixture changes during development.
 
 - `examples/entities.json` is the authored list of invented HA entities.
@@ -343,23 +341,21 @@ production build without needing the official demo site or a running HA.
 ### Dev HA integration
 
 `dev/ha/` is a throwaway Home Assistant with invented entities and no
-automatic device discovery. To deploy the integration build and example
-data, run:
+automatic device discovery. To deploy the integration build, run:
 
 ```sh
-npm run dev:deploy -- dev examples/data
+npm run dev:deploy -- <ssh-host> <deployment-directory>
 ```
 
-The script builds `dist/my-home.js`, transfers it to the test deployment at
-`/path/to/ha-panel-test`, registers `/local/my-home.js` with the build's
-SHA-256 as cache key, and recreates that test HA container on port 8124.
-The optional data directory replaces the test panel's data folder; omit it
-to retain the deployed data. The first visit creates the admin account.
-The Panel is served by HA itself and the local Vite server can be stopped.
+Both parameters are required. The script replaces the integration code, registers
+the YAML configuration on first installation, and recreates the test container.
+Initial data must be installed separately without overwriting existing files.
+Test HA data is rebuildable and may live on the operating-system disk without
+backups. Production does not use this exception.
 
 ### Production build
 
-`npm run build` emits only `dist/my-home.js` from `src/main.tsx`. Neither
+`npm run build` emits `dist/code/ha-panel.js` and the integration package from `src/main.tsx`. Neither
 the preview entry nor its config, demo script or invented entity fixtures
 is a dependency of that bundle. Production release and installation follow
 the delivery process above.

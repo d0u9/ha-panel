@@ -11,7 +11,7 @@ async function readFile(folder: URL, file: string, fetchFn: typeof fetch) {
     const response = await fetchFn(new URL(file, folder), { cache: "no-cache" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const value: unknown = await (file.endsWith(".json") ? response.json() : response.text());
-    return [file, value] as const;
+    return { file, value, version: response.headers.get("ETag") };
   } catch (error) {
     throw new FileError(`${file}: ${messageOf(error)}`);
   }
@@ -19,20 +19,24 @@ async function readFile(folder: URL, file: string, fetchFn: typeof fetch) {
 
 export async function loadPageData<T>(
   subpage: DataSubpage<T>,
-  folder: string | undefined,
+  folder: string,
   fetchFn: typeof fetch,
 ): Promise<PageData<T>> {
   const files = subpage.dataFiles.join(", ");
-  if (!folder?.trim()) {
-    return { status: "error", message: `Missing panel.config.${subpage.id}.data for ${files}.` };
-  }
-
   try {
     const base = dataUrl(folder);
     const entries = await Promise.all(
       subpage.dataFiles.map((file) => readFile(base, file, fetchFn)),
     );
-    return { status: "ready", value: subpage.validate(Object.fromEntries(entries)), folder: base };
+    const versions = Object.fromEntries(
+      entries.flatMap(({ file, version }) => (version ? [[file, version]] : [])),
+    );
+    return {
+      status: "ready",
+      value: subpage.validate(Object.fromEntries(entries.map(({ file, value }) => [file, value]))),
+      folder: base,
+      ...(Object.keys(versions).length ? { versions } : {}),
+    };
   } catch (error) {
     return {
       status: "error",

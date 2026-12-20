@@ -10,7 +10,6 @@ const subpage: DataSubpage<unknown> = {
   validate: (files) => files,
 };
 const folder = "https://example.test/layout";
-const noFetch = vi.fn<typeof fetch>();
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -63,10 +62,11 @@ it("reports validation failures with the input file name", async () => {
   });
 });
 
-it("reports a missing config section without fetching", async () => {
-  await expect(loadPageData(subpage, undefined, noFetch)).resolves.toMatchObject({
-    status: "error",
-    message: expect.stringContaining("panel.config.example.data"),
-  });
-  expect(noFetch).not.toHaveBeenCalled();
+it("passes HA authenticated fetch a path without duplicating its origin", async () => {
+  const { authPath } = await import("../src/data/panel-data");
+  vi.stubGlobal("location", { origin: "https://example.test" });
+  expect(authPath(new URL("https://example.test/api/ha_panel/environment/layout.json"))).toBe(
+    "/api/ha_panel/environment/layout.json",
+  );
+  expect(() => authPath(new URL("https://other.example/layout.json"))).toThrow();
 });

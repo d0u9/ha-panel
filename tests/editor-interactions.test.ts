@@ -12,7 +12,11 @@ import {
 } from "../src/pages/environment/editor/history";
 import { useNameInput } from "../src/pages/environment/editor/MarkerInspector";
 import { saveLayout } from "../src/pages/environment/editor/Toolbar";
-import { needsCopy, warnBeforeUnload } from "../src/pages/environment/editor/useLayoutEditor";
+import {
+  needsCopy,
+  updateDraft,
+  warnBeforeUnload,
+} from "../src/pages/environment/editor/useLayoutEditor";
 import { type Layout, sameLayout } from "../src/pages/environment/layout/model";
 import { renameMarker } from "../src/pages/environment/layout/operations";
 
@@ -124,4 +128,16 @@ it("keeps the warning after a rejected copy", async () => {
   await saveLayout(editor, true, null);
   expect(warned()).toBe(true);
   expect(editor.setNotice).toHaveBeenCalledWith(expect.stringContaining("Could not copy"));
+});
+
+it("retains a dirty draft and its original revision after another viewer saves", () => {
+  const base = validate(home);
+  const local = { ...base, markers: base.markers.slice(1) };
+  const latest = { layout: { ...base, markers: [] }, version: '"new"' };
+  const current = { layout: base, version: '"old"', draft: history(local) };
+  expect(updateDraft(current, latest)).toBe(current);
+  expect(updateDraft({ ...current, draft: history(base) }, latest)).toEqual({
+    ...latest,
+    draft: history(latest.layout),
+  });
 });

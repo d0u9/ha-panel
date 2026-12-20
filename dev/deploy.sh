@@ -1,26 +1,52 @@
 #!/bin/sh
-# Deploy the throwaway test Home Assistant to an SSH host.
-# Usage: dev/deploy.sh <ssh-host> [data-dir]
-# [data-dir] is a local panel data folder, served as /local/my-home-dev/.
-# Build and deploy the same static module as production.
+# Deploy the test HA package. Both host and directory must be supplied.
 set -eu
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-  echo "Usage: $0 <ssh-host> [data-dir]" >&2
+if [ "$#" -ne 2 ]; then
+  echo "Usage: $0 <ssh-host> <deployment-directory>" >&2
   exit 2
 fi
 host=$1
-data=${2:-}
-dir=/path/to/ha-panel-test
+dir=$2
+case "$dir" in
+  /*) ;;
+  *) echo "Deployment directory must be absolute." >&2; exit 2 ;;
+esac
+case "$dir" in
+  *[!a-zA-Z0-9_./-]*) echo "Invalid deployment directory." >&2; exit 2 ;;
+esac
+case "$host" in
+  ""|-*|*[!a-zA-Z0-9_.@-]*) echo "Invalid SSH host." >&2; exit 2 ;;
+esac
+ssh "$host" "test -d '$dir'"
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
-if [ -n "$data" ] && [ ! -d "$data" ]; then
-  echo "Panel data directory does not exist: $data" >&2
-  exit 2
-fi
 (cd "$root" && npm run build)
-module="$root/dist/my-home.js"
-version=$(shasum -a 256 "$module")
-version=${version%% *}
-rsync -a "$root/dev/ha/" "$host:$dir/"
-if [ -n "$data" ]; then rsync -a --delete "$data/" "$host:$dir/data/"; fi
-rsync -a --checksum "$module" "$host:$dir/my-home.js"
-ssh "$host" "cd $dir && printf 'HA_PANEL_MODULE_URL=%s\n' '/local/my-home.js?v=$version' > .env && docker compose up -d --force-recreate"
+rsync -a "$root/dev/ha/compose.yaml" "$root/dev/ha/configuration.yaml" "$host:$dir/"
+tar -C "$root/dist" -cf - code ha_panel.yaml | ssh "$host" "
+  cd '$dir' &&
+  docker compose run --rm --no-deps -T --entrypoint sh ha -eu -c '
+    mkdir -p /config/ha_panel /config/custom_components /config/packages
+    link=/config/custom_components/ha_panel
+    if [ -L \"\$link\" ]; then
+      [ \"\$(readlink \"\$link\")\" = ../ha_panel/code ]
+    elif [ -e \"\$link\" ]; then
+      exit 1
+    fi
+    stage=\$(mktemp -d /config/ha_panel/.code.XXXXXX)
+    trap \"rm -rf \\\"\$stage\\\"\" EXIT
+    tar -xf - -C \"\$stage\"
+    if [ -e /config/ha_panel/code ]; then
+      mv /config/ha_panel/code \"\$stage/previous\"
+    fi
+    if ! mv \"\$stage/code\" /config/ha_panel/code; then
+      if [ -d \"\$stage/previous\" ]; then mv \"\$stage/previous\" /config/ha_panel/code; fi
+      exit 1
+    fi
+    if [ ! -L \"\$link\" ]; then
+      ln -s ../ha_panel/code \"\$link\"
+    fi
+    if [ ! -e /config/packages/ha_panel.yaml ]; then
+      cp \"\$stage/ha_panel.yaml\" /config/packages/ha_panel.yaml
+    fi
+  ' &&
+  docker compose up -d --force-recreate
+"

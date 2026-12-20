@@ -7,23 +7,8 @@ logbook:
 recorder:
 person:
 
-panel_custom:
-  - name: my-home-panel
-    url_path: my-home
-    sidebar_title: My Home
-    sidebar_icon: mdi:view-dashboard
-    module_url: !env_var HA_PANEL_MODULE_URL
-    config:
-      my_home: {}
-      environment:
-        data: /local/my-home-dev/
-  - name: my-home-panel
-    url_path: my-home-settings
-    require_admin: true
-    module_url: !env_var HA_PANEL_MODULE_URL
-    config:
-      my_home:
-        entry: settings
+homeassistant:
+  packages: !include_dir_named packages
 
 # Virtual entities. Change the inputs to move the sensors.
 input_number:

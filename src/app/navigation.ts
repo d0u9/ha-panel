@@ -7,7 +7,7 @@ function mayOpen(page: Subpage<unknown>, admin: boolean) {
 
 function matchesMount(page: Subpage<unknown>, panel: Panel) {
   return (
-    (!page.adminOnly || panel.require_admin === true) && panel.config?.my_home?.entry === page.id
+    (!page.adminOnly || panel.require_admin === true) && panel.config?.ha_panel?.entry === page.id
   );
 }
 
@@ -20,7 +20,7 @@ export function panelNavigation(
 ) {
   const visible = pages.filter((page) => mayOpen(page, admin));
   const inline = visible.filter((page) => !page.standalone);
-  const entry = panel?.config?.my_home?.entry;
+  const entry = panel?.config?.ha_panel?.entry;
   const path = route?.path.replace(/^\/+|\/+$/g, "");
   const selected = entry
     ? !path && panel && visible.find((page) => page.standalone && matchesMount(page, panel))
@@ -28,9 +28,9 @@ export function panelNavigation(
       ? inline.find(({ id }) => id === path)
       : inline[0];
 
-  const mounts = Object.values(panels).filter((item) => item.config?.my_home);
+  const mounts = Object.values(panels).filter((item) => item.config?.ha_panel);
   const home = entry
-    ? panelPath(mounts.find((item) => !item.config?.my_home?.entry))
+    ? panelPath(mounts.find((item) => !item.config?.ha_panel?.entry))
     : route?.prefix || panelPath(panel);
   const links = visible.flatMap((page) => {
     const href = page.standalone

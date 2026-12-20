@@ -6,6 +6,7 @@ export interface PageViewProps {
 
 export interface PageProps<T> extends PageViewProps {
   data: PageData<T>;
+  reload?: () => Promise<PageData<T>>;
 }
 
 interface PageDefinition {
@@ -30,5 +31,5 @@ export type Subpage<T> = DataSubpage<T> | StaticSubpage;
 
 export type PageData<T> =
   | { status: "loading" }
-  | { status: "ready"; value: T; folder: URL }
+  | { status: "ready"; value: T; folder: URL; versions?: Readonly<Record<string, string>> }
   | { status: "error"; message: string };

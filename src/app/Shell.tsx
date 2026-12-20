@@ -1,9 +1,8 @@
 import { House } from "lucide-react";
-import { useEffect, useState } from "react";
 import type { Panel, Route } from "../core/panel";
-import type { DataSubpage, PageData } from "../core/subpage";
+import type { DataSubpage } from "../core/subpage";
 import { usePanels, useUser } from "../data/hass-hooks";
-import { loadPageData } from "../data/load";
+import { usePanelData } from "../data/panel-data";
 import { panelNavigation } from "./navigation";
 import { subpages } from "./registry";
 
@@ -13,40 +12,20 @@ interface ShellProps {
   narrow: boolean;
 }
 
-const loading: PageData<never> = { status: "loading" };
-
-function usePageData(page: DataSubpage<unknown>, folder: string | undefined) {
-  const [result, setResult] = useState<{ folder?: string; data: PageData<unknown> }>();
-
-  useEffect(() => {
-    const request = new AbortController();
-    void loadPageData(page, folder, (input, init) =>
-      fetch(input, { ...init, signal: request.signal }),
-    ).then((data) => {
-      if (!request.signal.aborted) setResult({ folder, data });
-    });
-    return () => request.abort();
-  }, [page, folder]);
-
-  return result && result.folder === folder ? result.data : loading;
-}
-
-function LoadedPage({
-  page,
-  folder,
-  narrow,
-}: {
-  page: DataSubpage<unknown>;
-  folder?: string;
-  narrow: boolean;
-}) {
-  const data = usePageData(page, folder);
-  return <page.Component data={data} narrow={narrow} />;
+function LoadedPage({ page, narrow }: { page: DataSubpage<unknown>; narrow: boolean }) {
+  const { data, reload, refreshError } = usePanelData(page);
+  return (
+    <>
+      {refreshError && <p role="alert">{refreshError}</p>}
+      <page.Component data={data} reload={reload} narrow={narrow} />
+    </>
+  );
 }
 
 export function Shell({ panel, route, narrow }: ShellProps) {
   const user = useUser();
   const panels = usePanels();
+  const title = panel?.config?.ha_panel?.title;
   const { selected, links } = panelNavigation(
     subpages,
     panel,
@@ -57,9 +36,9 @@ export function Shell({ panel, route, narrow }: ShellProps) {
 
   return (
     <div className="panel-shell">
-      <nav className="panel-navigation" aria-label="My Home">
+      <nav className="panel-navigation" aria-label={title}>
         <span className="inline-flex items-center gap-2 font-semibold">
-          <House aria-hidden="true" size={17} /> My Home
+          <House aria-hidden="true" size={17} /> {title}
         </span>
         {links.map(({ id, title, href }) => (
           <a
@@ -75,12 +54,7 @@ export function Shell({ panel, route, narrow }: ShellProps) {
       {!user ? (
         <p role="status">Waiting for Home Assistant…</p>
       ) : selected?.dataFiles ? (
-        <LoadedPage
-          key={selected.id}
-          page={selected}
-          folder={panel?.config?.[selected.id]?.data}
-          narrow={narrow}
-        />
+        <LoadedPage key={selected.id} page={selected} narrow={narrow} />
       ) : selected ? (
         <selected.Component narrow={narrow} />
       ) : (

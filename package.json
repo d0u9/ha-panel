@@ -6,12 +6,13 @@
   "scripts": {
     "dev": "vite",
     "dev:deploy": "sh dev/deploy.sh",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/package.mjs",
     "test": "vitest run --passWithNoTests",
     "lint": "biome check .",
     "format": "biome check --write .",
     "check:contracts": "node scripts/check-contracts.mjs",
-    "check": "node scripts/check-contracts.mjs --if-configured && npm run lint && npm run test && npm run build"
+    "check": "node scripts/check-contracts.mjs --if-configured && npm run lint && npm run test && npm run test:backend && npm run build",
+    "test:backend": "python3 -B -m unittest discover -s tests/backend"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

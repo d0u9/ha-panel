@@ -14,11 +14,11 @@ const adminPage = {
 };
 const pages = [overview, readings, adminPage] satisfies Subpage<unknown>[];
 const panels = {
-  example: { url_path: "example", config: { my_home: {} } },
+  example: { url_path: "example", config: { ha_panel: {} } },
   "example-admin": {
     url_path: "example-admin",
     require_admin: true,
-    config: { my_home: { entry: "admin" } },
+    config: { ha_panel: { entry: "admin" } },
   },
 } satisfies PanelRegistry;
 

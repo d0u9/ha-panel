@@ -4,17 +4,12 @@
 services:
   ha:
     container_name: ha-panel-test
-    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
     restart: unless-stopped
-    environment:
-      HA_PANEL_MODULE_URL: ${HA_PANEL_MODULE_URL:?set by deploy.sh}
     ports:
       - "8124:8123"
     volumes:
       - config:/config
       - ./configuration.yaml:/config/configuration.yaml:ro
-      - ./my-home.js:/config/www/my-home.js:ro
-      # Panel data folder, synced by deploy.sh from a local directory.
-      - ./data:/config/www/my-home-dev:ro
 volumes:
   config:

@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { PageProps } from "../../core/subpage";
 import { useUser } from "../../data/hass-hooks";
+import { usePanelFileAccess, usePanelImage } from "../../data/panel-data";
 import { EntityPanel } from "./EntityPanel";
 import {
   EnvironmentList,
@@ -8,6 +9,7 @@ import {
   EnvironmentTabs,
   type EnvironmentView,
 } from "./EnvironmentViews";
+import editorLabels from "./editor/en.json";
 import { MarkerInspector } from "./editor/MarkerInspector";
 import { EditActions } from "./editor/Toolbar";
 import { type Editor, useLayoutEditor } from "./editor/useLayoutEditor";
@@ -19,6 +21,7 @@ import type { Layout } from "./layout/model";
 import { addMember, type PlaceMember } from "./layout/operations";
 import { defaultLabelSize, type LabelSize } from "./markers/display";
 import { LabelSizeControl } from "./markers/LabelSizeControl";
+import { layoutVersion, persistLayout } from "./transfer";
 import { usePlanNavigation } from "./usePlanNavigation";
 
 function Sidebar({ editor }: { editor: Editor }) {
@@ -128,23 +131,58 @@ function FloorView({
   );
 }
 
+function EnvironmentEditActions({
+  editor,
+  folder,
+  reload,
+}: {
+  editor: Editor;
+  folder: URL;
+  reload?: PageProps<Layout>["reload"];
+}) {
+  const access = usePanelFileAccess();
+  return (
+    <EditActions
+      editor={editor}
+      save={(layout, etag) =>
+        persistLayout(
+          (file, text, expected) => access.save(folder, file, text, expected),
+          layout,
+          etag,
+        )
+      }
+      reload={async () => {
+        const latest = await reload?.();
+        if (latest?.status !== "ready") throw new Error(editorLabels.loadFailed);
+        return { layout: latest.value, version: layoutVersion(latest) };
+      }}
+    />
+  );
+}
+
 function EnvironmentWorkspace({
   loaded,
+  version,
+  reload,
   placeEntity,
   folder,
   narrow,
 }: {
   loaded: Layout;
+  version?: string;
+  reload?: PageProps<Layout>["reload"];
   placeEntity: PlaceMember;
   folder: URL;
   narrow: boolean;
 }) {
   const admin = useUser()?.is_admin === true;
-  const editor = useLayoutEditor(loaded, admin);
+  const editor = useLayoutEditor({ layout: loaded, version }, admin);
   const navigation = usePlanNavigation();
   const [failedUrl, setFailedUrl] = useState<string>();
-  const imageUrl = new URL(encodeURIComponent(editor.layout.image.file), folder);
-  const imageFailed = failedUrl === imageUrl.href;
+  const imagePath = new URL(encodeURIComponent(editor.layout.image.file), folder);
+  const image = usePanelImage(imagePath);
+  const imageUrl = image?.url ?? imagePath;
+  const imageFailed = !!image && (!image.url || failedUrl === imageUrl.href);
   const [view, setView] = useState<EnvironmentView>("floor");
   const [labelSize, setLabelSize] = useState<LabelSize>(defaultLabelSize);
   const prefix = useId();
@@ -163,7 +201,7 @@ function EnvironmentWorkspace({
                   <PlanZoom navigation={navigation} />
                 </>
               )}
-              {admin && <EditActions editor={editor} />}
+              {admin && <EnvironmentEditActions editor={editor} folder={folder} reload={reload} />}
             </div>
           )}
         </header>
@@ -174,17 +212,21 @@ function EnvironmentWorkspace({
           hidden={view !== "floor"}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <FloorView
-            labelSize={labelSize}
-            admin={admin}
-            narrow={narrow}
-            editor={editor}
-            navigation={navigation}
-            imageUrl={imageUrl}
-            imageFailed={imageFailed}
-            onImageError={() => setFailedUrl(imageUrl.href)}
-            placeEntity={placeEntity}
-          />
+          {image ? (
+            <FloorView
+              labelSize={labelSize}
+              admin={admin}
+              narrow={narrow}
+              editor={editor}
+              navigation={navigation}
+              imageUrl={imageUrl}
+              imageFailed={imageFailed}
+              onImageError={() => setFailedUrl(imageUrl.href)}
+              placeEntity={placeEntity}
+            />
+          ) : (
+            <p role="status">Loading floor plan…</p>
+          )}
         </div>
         <div
           id={`${prefix}-room-history-view`}
@@ -220,6 +262,7 @@ function EnvironmentWorkspace({
 
 export function Environment({
   data,
+  reload,
   narrow,
   placeEntity,
 }: PageProps<Layout> & { placeEntity: PlaceMember }) {
@@ -233,6 +276,8 @@ export function Environment({
         <EnvironmentWorkspace
           key={data.folder.href}
           loaded={data.value}
+          version={layoutVersion(data)}
+          reload={reload}
           placeEntity={placeEntity}
           folder={data.folder}
           narrow={narrow}

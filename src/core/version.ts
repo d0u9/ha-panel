@@ -1,3 +1,3 @@
-declare const __MY_HOME_VERSION__: string;
+declare const __HA_PANEL_VERSION__: string;
 
-export const panelVersion = __MY_HOME_VERSION__;
+export const panelVersion = __HA_PANEL_VERSION__;

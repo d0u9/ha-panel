@@ -8,7 +8,7 @@ import { entity } from "./entity-fixtures";
 
 it("keeps the panel's accepted host properties and HA data contract explicit", () => {
   expectTypeOf<keyof HassSnapshot>().toEqualTypeOf<
-    "states" | "connection" | "panels" | "user" | "themes"
+    "states" | "connection" | "fetchWithAuth" | "panels" | "user" | "themes"
   >();
   expectTypeOf<Exclude<keyof PanelHost, keyof HTMLElement>>().toEqualTypeOf<
     "hass" | "panel" | "route" | "narrow"
@@ -22,6 +22,7 @@ it("passes only the declared data and preserves HA state and context identities"
   const snapshot = previewSnapshot(data, context);
   expect(Object.keys(snapshot).sort()).toEqual([
     "connection",
+    "fetchWithAuth",
     "panels",
     "states",
     "themes",
@@ -35,15 +36,15 @@ it("passes only the declared data and preserves HA state and context identities"
 
 it("mounts the same panel and route properties as HA for home and settings links", () => {
   expect(previewMount(config.panels, "/")).toEqual({
-    panel: config.panels["my-home"],
-    route: { prefix: "/my-home", path: "" },
+    panel: config.panels["ha-panel"],
+    route: { prefix: "/ha-panel", path: "" },
   });
-  expect(previewMount(config.panels, "/my-home/environment")).toEqual({
-    panel: config.panels["my-home"],
-    route: { prefix: "/my-home", path: "/environment" },
+  expect(previewMount(config.panels, "/ha-panel/environment")).toEqual({
+    panel: config.panels["ha-panel"],
+    route: { prefix: "/ha-panel", path: "/environment" },
   });
-  expect(previewMount(config.panels, "/my-home-settings").panel).toBe(
-    config.panels["my-home-settings"],
+  expect(previewMount(config.panels, "/ha-panel-settings").panel).toBe(
+    config.panels["ha-panel-settings"],
   );
   expect(previewMount(config.panels, "/unknown").panel).toBeUndefined();
 });

@@ -1,8 +1,10 @@
-import { Check, Copy, Download, Pencil, Redo2, RotateCcw, Undo2 } from "lucide-react";
-import { useContext } from "react";
+import { Copy, Download, Pencil, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
+import { useContext, useRef, useState } from "react";
 import { PortalContainer } from "../../../core/portal";
+import { type Layout, sameLayout } from "../layout/model";
 import { copyLayout, downloadLayout, prepareExport } from "../transfer";
-import type { Editor } from "./useLayoutEditor";
+import labels from "./en.json";
+import type { Editor, LayoutVersion } from "./useLayoutEditor";
 
 export async function saveLayout(
   editor: Pick<Editor, "sized" | "setNotice" | "markCopied">,
@@ -27,28 +29,103 @@ export async function saveLayout(
   }
 }
 
-export function EditActions({ editor }: { editor: Editor }) {
-  const portal = useContext(PortalContainer);
+function PersistenceActions({
+  editor,
+  save,
+  reload,
+}: {
+  editor: Editor;
+  save: (layout: Layout, version: string) => Promise<string>;
+  reload: () => Promise<LayoutVersion>;
+}) {
+  const latest = useRef(editor);
+  latest.current = editor;
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function commit() {
+    if (!editor.dirty) {
+      editor.toggle();
+      return;
+    }
+    if (!editor.version) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const version = await save(editor.sized, editor.version);
+      const unchanged = sameLayout(latest.current.sized, editor.sized);
+      editor.saved(editor.layout, { layout: editor.sized, version });
+      if (unchanged) latest.current.toggle();
+      editor.setNotice(unchanged ? labels.saved : labels.savedEarlier);
+      void reload().catch(() => editor.setNotice(labels.refreshFailed));
+    } catch (error) {
+      setFailed(true);
+      editor.setNotice(error instanceof Error ? error.message : labels.saveFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function loadLatest() {
+    if (!window.confirm(labels.confirmLoadLatest)) return;
+    setBusy(true);
+    try {
+      editor.loadLatest(await reload());
+      setFailed(false);
+    } catch {
+      editor.setNotice(labels.loadFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       <button
         type="button"
         className="panel-control"
-        aria-pressed={editor.editing}
-        title={editor.pending ? "Changes without a confirmed copy" : undefined}
         data-primary
-        onClick={editor.toggle}
+        disabled={busy || (editor.dirty && !editor.version)}
+        onClick={() => void commit()}
       >
-        {editor.editing ? <Check size={15} /> : <Pencil size={15} />}
-        {editor.editing ? "Done" : "Edit"}
+        <Save size={15} /> {labels.save}
         {editor.pending && (
           <span role="img" aria-label="Changes without a confirmed copy">
             •
           </span>
         )}
       </button>
+      {(editor.conflict || failed) && (
+        <button
+          type="button"
+          className="panel-control"
+          disabled={busy}
+          onClick={() => void loadLatest()}
+        >
+          {labels.loadLatest}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function EditActions({
+  editor,
+  save,
+  reload,
+}: {
+  editor: Editor;
+  save: (layout: Layout, version: string) => Promise<string>;
+  reload: () => Promise<LayoutVersion>;
+}) {
+  const portal = useContext(PortalContainer);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {!editor.editing && (
+        <button type="button" className="panel-control" data-primary onClick={editor.toggle}>
+          <Pencil size={15} /> Edit
+        </button>
+      )}
       {editor.editing && (
         <>
+          <PersistenceActions editor={editor} save={save} reload={reload} />
           <button
             type="button"
             className="panel-control"

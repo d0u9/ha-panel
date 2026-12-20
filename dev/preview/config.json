@@ -2,14 +2,14 @@
   "providerModule": "https://demo.home-assistant.io/embed.js",
   "narrowWidth": 600,
   "panels": {
-    "my-home": {
-      "url_path": "my-home",
-      "config": { "my_home": {}, "environment": { "data": "/examples/data/" } }
+    "ha-panel": {
+      "url_path": "ha-panel",
+      "config": { "ha_panel": { "title": "Example home" } }
     },
-    "my-home-settings": {
-      "url_path": "my-home-settings",
+    "ha-panel-settings": {
+      "url_path": "ha-panel-settings",
       "require_admin": true,
-      "config": { "my_home": { "entry": "settings" } }
+      "config": { "ha_panel": { "entry": "settings", "title": "Example home" } }
     }
   }
 }

@@ -24,7 +24,7 @@ function useImage(layout: Layout, admin: boolean) {
     sized === layout
       ? ""
       : `${file} is ${sized.image.width}×${sized.image.height}, not the ${width}×${height} the layout gives.` +
-        (admin ? " Export the layout to save the new size." : "");
+        (admin ? " Save the layout to update the size." : "");
   return {
     sized,
     sizeNotice,
@@ -32,41 +32,73 @@ function useImage(layout: Layout, admin: boolean) {
   };
 }
 
-export function useLayoutEditor(loaded: Layout, admin: boolean) {
+export interface LayoutVersion {
+  layout: Layout;
+  version?: string;
+}
+
+export function updateDraft(
+  current: LayoutVersion & { draft: ReturnType<typeof history> },
+  latest: LayoutVersion,
+) {
+  if (current.version === latest.version && sameLayout(current.layout, latest.layout))
+    return current;
+  return sameLayout(current.layout, current.draft.present)
+    ? { ...latest, draft: history(latest.layout) }
+    : current;
+}
+
+function useDraft(loaded: LayoutVersion, admin: boolean) {
+  const [state, setState] = useState(() => ({ ...loaded, draft: history(loaded.layout) }));
+  useEffect(() => {
+    setState((current) =>
+      admin ? updateDraft(current, loaded) : { ...loaded, draft: history(loaded.layout) },
+    );
+  }, [loaded.layout, loaded.version, admin]);
+  return {
+    state,
+    setDraft: (action: (current: ReturnType<typeof history>) => ReturnType<typeof history>) =>
+      setState((current) => ({ ...current, draft: action(current.draft) })),
+    reset: (latest: LayoutVersion) => setState({ ...latest, draft: history(latest.layout) }),
+    saved: (submitted: Layout, saved: LayoutVersion) =>
+      setState((current) => ({
+        ...saved,
+        draft: sameLayout(current.draft.present, submitted) ? history(saved.layout) : current.draft,
+      })),
+  };
+}
+
+export function useLayoutEditor(loaded: LayoutVersion, admin: boolean) {
   const entityExists = useEntityExists();
-  const [state, setState] = useState(() => history(loaded));
+  const draft = useDraft(loaded, admin);
+  const { state, setDraft } = draft;
   const [mode, setMode] = useState(false);
   const [notice, setNotice] = useState("");
   const editing = admin && mode;
-  const layout = admin ? state.present : loaded;
+  const layout = admin ? state.draft.present : loaded.layout;
   const selection = useSelection(layout);
-  const dirty = !sameLayout(layout, loaded);
   const { sized, sizeNotice, imageSize } = useImage(layout, admin);
-  const copyStatus = useCopyStatus(layout, dirty, loaded, admin);
+  const dirty = admin && !sameLayout(sized, state.layout);
+  const copyStatus = useCopyStatus(sized, dirty, state.layout, admin);
 
   function clear() {
     selection.clear();
     setNotice("");
   }
-
-  useEffect(() => {
-    setState(history(loaded));
-    setMode(false);
-    clear();
-  }, [loaded, admin]);
-
   function navigate(action: typeof undo) {
-    setState(action);
+    setDraft(action);
     clear();
   }
-
   function edit(operation: Edit, gesture?: object) {
     if (!editing) return;
-    setState((current) => change(current, operation, gesture));
+    setDraft((current) => change(current, operation, gesture));
     setNotice("");
     selection.cancelSplit();
   }
-
+  function loadLatest(latest: LayoutVersion) {
+    draft.reset(latest);
+    clear();
+  }
   return {
     layout,
     editing,
@@ -74,11 +106,15 @@ export function useLayoutEditor(loaded: Layout, admin: boolean) {
     ...copyStatus,
     sized,
     imageSize,
+    version: state.version,
+    conflict: dirty && state.version !== loaded.version,
     notice: [notice, sizeNotice].filter(Boolean).join(" "),
     setNotice,
     ...selection,
     edit,
-    cancel: (gesture: object) => setState((current) => cancelGesture(current, gesture)),
+    saved: draft.saved,
+    loadLatest,
+    cancel: (gesture: object) => setDraft((current) => cancelGesture(current, gesture)),
     editEntity: (id: string, operation: Edit) =>
       editing && applyEntityEdit(entityExists, id, operation, edit, setNotice),
     move: (id: string, position: Point, gesture?: object) =>
@@ -91,13 +127,13 @@ export function useLayoutEditor(loaded: Layout, admin: boolean) {
       edit((l) => removeMember(l, id));
       selection.clearMember();
     },
-    reset: () => navigate(() => history(loaded)),
+    reset: () => loadLatest(loaded),
     toggle: () => {
       setMode(!mode);
       clear();
     },
-    canUndo: state.past.length > 0,
-    canRedo: state.future.length > 0,
+    canUndo: state.draft.past.length > 0,
+    canRedo: state.draft.future.length > 0,
     undo: () => navigate(undo),
     redo: () => navigate(redo),
   };

@@ -1,0 +1,8 @@
+{
+  "domain": "ha_panel",
+  "name": "HA Panel",
+  "version": "0.0.0",
+  "documentation": "https://developers.home-assistant.io/",
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "iot_class": "local_push"
+}

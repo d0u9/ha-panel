@@ -52,7 +52,7 @@ function syncEntityOptions(select: HTMLSelectElement, ids: string[]) {
 }
 
 async function start() {
-  const panel = requireElement<PanelHost>("my-home-panel");
+  const panel = requireElement<PanelHost>("hapanel-root");
   mountNavigation(panel);
   const form = requireElement<HTMLFormElement>("#state-form");
   const entity = requireElement<HTMLSelectElement>('[name="entity"]');

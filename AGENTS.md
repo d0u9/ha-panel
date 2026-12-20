@@ -387,8 +387,7 @@ task.
   follow-up in one line.
 <!-- agents-baseline end -->
 
-ha-panel builds My Home, a custom Home Assistant sidebar panel
-(`panel_custom`). Read the
+ha-panel builds a Home Assistant sidebar panel through the `ha_panel` integration. Read the
 [project requirements](docs/project.md) before changing behaviour. They
 describe the target design, not finished functionality, and their
 [fact ownership table](docs/project.md#fact-ownership) says which system owns
@@ -399,10 +398,10 @@ repository.
 
 ## Data in the repository — mandatory
 
-The repository holds code only. Deployment facts (users, rooms, entity IDs,
+The public repository holds code and invented examples only. Never record real hosts, IP addresses, users, physical storage, deployment directories or entity IDs. Deployment facts (users, rooms, entity IDs,
 the user-to-subpage table) belong to the configuration repository.
 
-- `my-home.js` is served from `/local/` without login. It never contains
+- `ha-panel.js` is served from `/ha_panel/` without login. It never contains
   deployment data.
 - Use invented data in tests, examples and docs: users `alice`, `bob`;
   entities such as `sensor.example_temperature`; areas such as `area-a`.
@@ -439,13 +438,9 @@ that a sensor, attribute, value type, service or operation is present.
 The production panel keeps all data it saves in one panel data store (see
 "Panel model"). The local preview owns no persistent state. Rebuildable output
 and caches remain project-local; exported layouts go to the user-selected
-destination. HA owns its runtime state. The Dev HA test container persists its
-state in its configured `config` volume. Its resolved host path, filesystem,
-physical disk and backup location have not been verified. Before a change to
-or deployment of that service, establish those facts and its storage policy
-on the target host; do not assume Docker defaults.
+destination. HA owns its runtime state. Test HA data is rebuildable and may live on the operating-system disk without backups. This exception does not apply to production.
 
-The shell loads declared page files through `src/data/load.ts`. The Environment
+The integration owns `/config/ha_panel/data/` and its authenticated interface. The shell loads declared page files through `src/data/load.ts`. The Environment
 adapter and transfer module own layout serialization and export. The preview
 host reads its own fixture and configuration files. `dev/deploy.sh` owns the
 Dev deployment file transfers and container lifecycle. No panel page writes
@@ -458,8 +453,7 @@ HA configuration or state files directly.
   be found, backed up, upgraded and removed as a whole. No subpage has a
   store of its own, and nothing is kept in browser storage, in per-user HA
   data or in a second file or key.
-- **One module writes the store.** One module in `src/data/` owns its
-  location, format, validation, reads and writes. Subpages declare their
+- **One module writes the store.** One backend module, `integration/ha_panel/store.py`, owns its location, validation, reads and atomic conditional writes. The frontend data layer owns API access. Subpages declare their
   section and never write it themselves. Only administrators save, and Home
   Assistant enforces that, not the interface. A failed save is shown and the
   draft is kept.
@@ -468,7 +462,7 @@ HA configuration or state files directly.
   Navigation, routing and page visibility iterate the registry. Only the
   registry imports a subpage module.
 - **Administrator-only standalone pages use HA’s boundary.** They mount
-  only through a `panel_custom` entry with `require_admin: true`. The shell
+  only through an integration-registered panel with `require_admin: true`. The shell
   uses `hass.user.is_admin` for UI visibility and `hass.panels` for registered
   destinations. `tests/navigation.test.ts` checks both conditions.
 - **Users are matched by ID.** The panel compares `hass.user.id` with the
@@ -568,6 +562,4 @@ rules kept by review. Keep it current with every change.
 
 A change that cannot keep a rule adds its line here.
 
-- Dev HA uses a named volume whose resolved persistent storage and backup policy are unverified.
-- The panel data store is not built: the Environment layout is still read from
-  the data folder `panel.config` names, and its editor only exports.
+- None.

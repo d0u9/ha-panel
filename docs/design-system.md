@@ -1,6 +1,6 @@
-# My Home design system
+# HA Panel design system
 
-My Home is an operational interface for observing and managing a home.
+HA Panel is an operational interface for observing and managing a home.
 Every page, component and interaction state follows this document. A feature
 introduces its content and behavior through the existing visual system.
 
