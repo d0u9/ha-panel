@@ -1,16 +1,16 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
-import type { DataSubpage, PageData } from "../../core/subpage";
+import type { DataSource, PageData } from "../../core/subpage";
 import { loadPageData } from "../load";
 
-export function panelDataCollection(
+export function panelDataCollection<T>(
   connection: Connection,
-  page: DataSubpage<unknown>,
+  page: DataSource<T>,
   folder: string,
   fetchFn: typeof fetch,
 ) {
-  let latest: Promise<PageData<unknown>>;
+  let latest: Promise<PageData<T>>;
   function refresh() {
-    const request: Promise<PageData<unknown>> = loadPageData(page, folder, fetchFn).then((value) =>
+    const request: Promise<PageData<T>> = loadPageData(page, folder, fetchFn).then((value) =>
       request === latest ? value : latest,
     );
     latest = request;

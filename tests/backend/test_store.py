@@ -13,7 +13,7 @@ store_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(store_module)
 PanelStore = store_module.PanelStore
 Conflict = store_module.Conflict
-InvalidLayout = store_module.InvalidLayout
+InvalidData = store_module.InvalidData
 SAMPLES = ROOT / "contracts/homedash/layout"
 
 
@@ -58,7 +58,7 @@ class StoreTest(unittest.TestCase):
 
     def test_invalid_document_and_image_writes_are_rejected(self):
         _, version, _ = self.store.read("environment", "layout.json")
-        with self.assertRaises(InvalidLayout):
+        with self.assertRaises(InvalidData):
             self.store.save("environment", "layout.json", b"{}", version)
         with self.assertRaises(FileNotFoundError):
             self.store.save("environment", "floorplan.svg", b"<svg/>", version)
@@ -76,16 +76,63 @@ class StoreTest(unittest.TestCase):
         _, version, _ = self.store.read("environment", "layout.json")
         value = json.loads(self.initial)
         value["floorplan"]["file"] = "layout.json"
-        with self.assertRaises(InvalidLayout):
+        with self.assertRaises(InvalidData):
             self.store.save("environment", "layout.json", json.dumps(value).encode(), version)
         self.assertEqual(self.layout.read_bytes(), self.initial)
+
+    def test_policy_defaults_without_writing_and_saves_conditionally(self):
+        section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
+        content, version, _ = self.store.read(section, filename)
+        self.assertEqual(content, b"[]")
+        self.assertFalse((self.section.parent / section).exists())
+        rule = {"ref": {"domain": "sensor", "platform": "example", "uniqueId": "example-unique"}, "hidden": True}
+        saved = json.dumps([rule]).encode()
+        new_version = self.store.save(section, filename, saved, version)
+        self.assertEqual(PanelStore(self.section.parent).read(section, filename)[:2], (saved, new_version))
+        with self.assertRaises(Conflict):
+            self.store.save(section, filename, b"[]", version)
+        with self.assertRaises(InvalidData):
+            self.store.save(section, filename, json.dumps([rule, rule]).encode(), new_version)
+        self.assertEqual(self.store.read(section, filename)[0], saved)
+
+    def test_policy_rejects_invalid_settings_and_symlinks(self):
+        section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
+        _, version, _ = self.store.read(section, filename)
+        for rule in (
+            {"ref": {"entityId": "future.example"}, "settings": {"name": "Example"}},
+            {"ref": {"domain": "sensor", "platform": "example", "uniqueId": "example"}, "settings": {"new_entity_id": None}},
+            {"ref": {"entityId": "invalid"}, "hidden": True},
+        ):
+            with self.subTest(rule=rule), self.assertRaises(InvalidData):
+                self.store.save(section, filename, json.dumps([rule]).encode(), version)
+        (self.section.parent / section).symlink_to(self.section, target_is_directory=True)
+        with self.assertRaises(FileNotFoundError):
+            self.store.save(section, filename, b"[]", version)
+
+    def test_mqtt_policy_accepts_independent_runtime_rules_and_rejects_topic_conflicts(self):
+        section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
+        _, version, _ = self.store.read(section, filename)
+        mqtt = {"enabled": True, "topic": "hub/example", "attributeNames": ["unit_of_measurement"],
+                "trigger": {"kind": "interval", "seconds": 60}, "qos": 1, "retain": True,
+                "historySeconds": [3600]}
+        rule = {"ref": {"entityId": "sensor.example"}, "hidden": True, "mqtt": mqtt}
+        content = json.dumps([rule]).encode()
+        version = self.store.save(section, filename, content, version)
+        self.assertEqual(self.store.read(section, filename)[0], content)
+        for invalid in (
+            [rule, {"ref": {"entityId": "sensor.example_other"}, "mqtt": mqtt}],
+            [{**rule, "mqtt": {**mqtt, "topic": "hub/#"}}],
+            [{**rule, "mqtt": {**mqtt, "trigger": {"kind": "interval", "seconds": 0}}}],
+        ):
+            with self.assertRaises(InvalidData):
+                self.store.save(section, filename, json.dumps(invalid).encode(), version)
 
     def test_shared_layout_contract(self):
         for path in (SAMPLES / "valid").glob("*.json"):
             with self.subTest(path=path.name):
                 store_module.validate_layout(path.read_bytes())
         for path in (SAMPLES / "invalid").glob("*.json"):
-            with self.subTest(path=path.name), self.assertRaises(InvalidLayout):
+            with self.subTest(path=path.name), self.assertRaises(InvalidData):
                 store_module.validate_layout(path.read_bytes())
 
 

@@ -6,7 +6,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import callback
 import voluptuous as vol
 
-from .store import Conflict, InvalidLayout
+from .store import Conflict, InvalidData, POLICY_SECTION
 
 
 class DataView(HomeAssistantView):
@@ -14,10 +14,12 @@ class DataView(HomeAssistantView):
     name = "api:ha_panel:data"
     requires_auth = True
 
-    def __init__(self, hass, store, subscribers):
+    def __init__(self, hass, store, subscribers, policy, mqtt):
         self.hass = hass
         self.store = store
         self.subscribers = subscribers
+        self.policy = policy
+        self.mqtt = mqtt
 
     async def get(self, request, section, filename):
         try:
@@ -43,19 +45,22 @@ class DataView(HomeAssistantView):
             )
         except Conflict as error:
             raise web.HTTPPreconditionFailed() from error
-        except InvalidLayout as error:
+        except InvalidData as error:
             raise web.HTTPBadRequest(text=str(error)) from error
         except FileNotFoundError as error:
             raise web.HTTPNotFound() from error
 
+        if section == POLICY_SECTION:
+            await self.policy.reconcile()
+            await self.mqtt.reconcile()
         for connection, message_id in tuple(self.subscribers):
             connection.send_message(websocket_api.event_message(message_id, {"section": section}))
         return web.Response(status=204, headers={"ETag": version})
 
 
-def async_register_api(hass, store):
+def async_register_api(hass, store, policy, mqtt):
     subscribers = set()
-    hass.http.register_view(DataView(hass, store, subscribers))
+    hass.http.register_view(DataView(hass, store, subscribers, policy, mqtt))
 
     @websocket_api.websocket_command({vol.Required("type"): "ha_panel/subscribe"})
     @callback
@@ -65,4 +70,33 @@ def async_register_api(hass, store):
         connection.subscriptions[msg["id"]] = lambda: subscribers.discard(key)
         connection.send_result(msg["id"])
 
+    @websocket_api.require_admin
+    @websocket_api.websocket_command({vol.Required("type"): "ha_panel/entity_policy_status"})
+    @callback
+    def policy_status(hass, connection, msg):
+        message_id = msg["id"]
+        connection.send_result(message_id)
+        connection.subscriptions[message_id] = policy.subscribe(
+            lambda status: connection.send_message(websocket_api.event_message(message_id, status))
+        )
+
+    @websocket_api.websocket_command({vol.Required("type"): "ha_panel/mqtt_export_rules"})
+    @websocket_api.async_response
+    async def mqtt_rules(hass, connection, msg):
+        try:
+            rules = await mqtt.plan(connection.user)
+        except InvalidData:
+            connection.send_error(msg["id"], "invalid_config", "Invalid MQTT export rules.")
+            return
+        connection.send_result(msg["id"], rules)
+
+    @websocket_api.require_admin
+    @websocket_api.websocket_command({vol.Required("type"): "ha_panel/mqtt_export_status"})
+    @websocket_api.async_response
+    async def mqtt_status(hass, connection, msg):
+        connection.send_result(msg["id"], await mqtt.status())
+
     websocket_api.async_register_command(hass, subscribe)
+    websocket_api.async_register_command(hass, policy_status)
+    websocket_api.async_register_command(hass, mqtt_rules)
+    websocket_api.async_register_command(hass, mqtt_status)

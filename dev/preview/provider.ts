@@ -33,5 +33,7 @@ export async function loadProvider(url: string, entities: DemoEntity[]) {
     provider.hass.mockWS(definition.command, () => responses[kind as RegistryKind]);
   }
   provider.hass.mockWS("ha_panel/subscribe", () => null);
+  provider.hass.mockWS("ha_panel/entity_policy_status", () => ({ failures: [] }));
+  provider.hass.mockWS("ha_panel/mqtt_export_status", () => ({ publications: [] }));
   return provider;
 }

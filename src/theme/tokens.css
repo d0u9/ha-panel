@@ -97,15 +97,15 @@
   }
 
   .panel-navigation {
-    @apply flex min-h-10 items-stretch gap-4 border-b border-divider text-sm;
+    @apply flex min-h-10 shrink-0 items-stretch gap-4 overflow-x-auto whitespace-nowrap border-b border-divider text-sm;
   }
 
   .panel-navigation > span {
-    @apply mr-1 self-center;
+    @apply mr-1 shrink-0 self-center;
   }
 
   .panel-tab {
-    @apply flex items-center border-b-2 border-transparent px-2.5 text-control font-medium text-muted;
+    @apply flex shrink-0 items-center border-b-2 border-transparent px-2.5 text-control font-medium text-muted;
   }
 
   .panel-tab[aria-current="page"] {

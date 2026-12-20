@@ -8,14 +8,31 @@
       "config": {
         "ha_panel": {
           "title": "Example home",
-          "users": { "example-alice-id": ["environment", "app-devices", "settings"] }
+          "users": {
+            "example-alice-id": ["environment", "app-devices", "entity-manager", "settings"]
+          }
         }
       }
     },
     "ha-panel-settings": {
       "url_path": "ha-panel-settings",
       "require_admin": true,
-      "config": { "ha_panel": { "entry": "settings", "title": "Example home" } }
+      "config": {
+        "ha_panel": {
+          "entry": "settings",
+          "title": "Example home"
+        }
+      }
+    },
+    "ha-panel-entity-manager": {
+      "url_path": "ha-panel-entity-manager",
+      "require_admin": true,
+      "config": {
+        "ha_panel": {
+          "entry": "entity-manager",
+          "title": "Example home"
+        }
+      }
     }
   }
 }

@@ -25,6 +25,12 @@ something without a row adds the row and its owner in the same change.
 | Resolve registry membership and display names                      | `src/data/registry-model.ts`                                                             | duplicate joins or inference from entity names                      |
 | Represent a named reference by stable ID and name                  | `src/core/reference.ts`                                                                  | separate group and registry name records                            |
 | Discover devices registered by an integration and their entity IDs | `src/data/registry-model.ts`                                                             | device-name conventions or registry scans in pages                  |
+| Describe authored MQTT publication rules                           | `src/data/mqtt-export.ts` and the panel store contract                                   | per-device or per-integration exports in pages                      |
+| Resolve backend entity references                                  | `integration/ha_panel/entity_reference.py`                                               | duplicate registry matching in publication handlers                 |
+| Notify Data Hub and query its live publication status              | `integration/ha_panel/mqtt_export.py`, `src/data/collections/mqtt-status.ts`             | MQTT credentials, publishing or status storage in HA Panel          |
+| Resolve authored entity references and panel visibility            | `src/data/entity-policy.ts`, `src/data/use-entity-policy.ts`                             | per-page hidden lists or entity-name matching                       |
+| Apply administrator-authored HA entity settings                    | `integration/ha_panel/entity_policy.py`                                                  | frontend-only reconciliation or registry file writes                |
+| Discover and present the complete entity management inventory      | `src/pages/entity-manager/model.ts`                                                      | static entity lists or separate registry joins in components        |
 | Present app device live readings and latest state update           | `src/pages/app-devices/model.ts`                                                         | guessing online or available status from device names or timestamps |
 | Determine Environment reading group membership and ordering        | `src/pages/environment/list/grouping/registry.ts`                                        | grouping logic in rendering components                              |
 | Build room history cards from live reading groups                  | `src/pages/environment/history/room-model.ts`                                            | separate area resolution, sensor lists or unit inference            |
@@ -79,6 +85,9 @@ Guarded now:
   covers the grouping registry, unknown types, search, multi-tag membership,
   ungrouped ordering, Room entities outside the authored floor plan and
   runtime room history grouping by type and unit.
+- `tests/entity-manager.test.ts` covers dynamic inventory, stable references across renames,
+  independent rules, policy validation, failure decoding and admin navigation.
+  `tests/backend/test_store.py` verifies conditional saves and path checks for entity policy.
 - `tests/app-devices.test.ts` covers navigation order, runtime readings,
   missing data and update timestamps. `tests/registries.test.ts` checks
   integration-based discovery including registrations without enabled entities.

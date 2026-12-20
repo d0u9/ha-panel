@@ -16,10 +16,14 @@ interface PageDefinition {
   standalone?: boolean;
 }
 
-export interface DataSubpage<T> extends PageDefinition {
-  Component: ComponentType<PageProps<T>>;
+export interface DataSource<T> {
+  id: string;
   dataFiles: readonly string[];
   validate(files: Record<string, unknown>): T;
+}
+
+export interface DataSubpage<T> extends PageDefinition, DataSource<T> {
+  Component: ComponentType<PageProps<T>>;
 }
 
 interface StaticSubpage extends PageDefinition {

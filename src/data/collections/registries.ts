@@ -49,17 +49,23 @@ export const registryDefinitions: {
   };
 } = {
   entities: {
-    command: "config/entity_registry/list_for_display",
+    command: "config/entity_registry/list",
     event: "entity_registry_updated",
-    decode: (data: unknown): RegistryEntries["entities"] => {
-      if (!isRecord(data)) throw new Error("Invalid entity registry.");
-      return records(data.entities, (row) => ({
-        id: requiredString(row.ei),
-        areaId: optionalString(row.ai),
-        deviceId: optionalString(row.di),
-        labels: labelIds(row.lb),
-      }));
-    },
+    decode: (data: unknown): RegistryEntries["entities"] =>
+      records(data, ({ entity_id, ...row }) => ({
+        id: requiredString(entity_id),
+        registryId: requiredString(row.id),
+        platform: requiredString(row.platform),
+        uniqueId: requiredString(row.unique_id),
+        name: optionalString(row.name),
+        originalName: optionalString(row.original_name),
+        icon: optionalString(row.icon),
+        hiddenBy: optionalString(row.hidden_by),
+        disabledBy: optionalString(row.disabled_by),
+        areaId: optionalString(row.area_id),
+        deviceId: optionalString(row.device_id),
+        labels: labelIds(row.labels),
+      })),
   },
   devices: {
     command: "config/device_registry/list",

@@ -33,7 +33,7 @@ export function previewMount(panels: PanelRegistry, pathname: string) {
 const previewFetch: typeof fetch = async (input, init) => {
   const url = new URL(String(input), location.origin);
   const response = await fetch(
-    url.pathname.replace("/api/ha_panel/environment/", "/examples/data/"),
+    url.pathname.replace(/^\/api\/ha_panel\/(environment|entity-manager)\//, "/examples/data/"),
     init,
   );
   const headers = new Headers(response.headers);

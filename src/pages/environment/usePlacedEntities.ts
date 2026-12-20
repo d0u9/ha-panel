@@ -2,14 +2,18 @@ import type { HassEntityState, HassEntityStates } from "home-assistant-js-websoc
 import { useMemo } from "react";
 import { bindState, entityMetadata, entityName, stateText } from "../../binding/state";
 import { useAllStates, useEntities } from "../../data/hass-hooks";
+import { useEntityPolicy } from "../../data/use-entity-policy";
 import { floorPins, type Layout, markerDisplayName, placedPoints } from "./layout/model";
 
-export function usePlacedEntities(layout: Layout) {
+export function usePlacedEntities(layout: Layout, editing = false) {
   const points = useMemo(() => placedPoints(layout), [layout]);
   const ids = useMemo(() => Object.keys(points), [points]);
   const states = useEntities(ids);
 
-  return ids.map((id, index) => entityReading(id, states[index]));
+  const { policy } = useEntityPolicy();
+  return ids
+    .map((id, index) => entityReading(id, states[index]))
+    .filter((reading) => editing || policy.visible(reading.id));
 }
 
 function entityReading(id: string, state?: HassEntityState) {
@@ -31,23 +35,33 @@ export function allEntityReadings(states: HassEntityStates): EntityReading[] {
 
 export function useRoomEntities() {
   const states = useAllStates();
-  return useMemo(() => allEntityReadings(states), [states]);
+  const { policy } = useEntityPolicy();
+  return useMemo(
+    () => allEntityReadings(states).filter((reading) => policy.visible(reading.id)),
+    [states, policy],
+  );
 }
 
 export function canShowEntity({ binding }: EntityReading, admin: boolean) {
   return admin || binding.ok || binding.issue !== "missing";
 }
 
-export function useFloorPins(layout: Layout, admin: boolean) {
-  const entities = usePlacedEntities(layout);
+export function useFloorPins(layout: Layout, admin: boolean, editing = false) {
+  const entities = usePlacedEntities(layout, editing);
   const pins = useMemo(() => floorPins(layout), [layout]);
   const byId = new Map(entities.map((entity) => [entity.id, entity]));
   return pins.flatMap((pin) => {
     const readings = pin.members.flatMap((id) => byId.get(id) ?? []);
-    const primary = byId.get(pin.primary);
+    const primary = byId.get(pin.primary) ?? readings[0];
     if (!primary || !readings.some((reading) => canShowEntity(reading, admin))) return [];
     return [
-      { ...pin, name: markerDisplayName(pin.name, primary.name), reading: primary, readings },
+      {
+        ...pin,
+        members: readings.map((reading) => reading.id),
+        name: markerDisplayName(pin.name, primary.name),
+        reading: primary,
+        readings,
+      },
     ];
   });
 }

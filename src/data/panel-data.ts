@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { DataSubpage, PageData } from "../core/subpage";
+import type { DataSource, PageData } from "../core/subpage";
 import { panelDataCollection } from "./collections/panel-data";
 import { useHassStore } from "./hass-hooks";
 import { dataUrl, loadPageData } from "./load";
@@ -13,7 +13,7 @@ export function authPath(url: URL) {
   return url.pathname + url.search;
 }
 
-export function usePanelData(page: DataSubpage<unknown>) {
+export function usePanelData<T>(page: DataSource<T>) {
   const store = useHassStore();
   const connection = useSyncExternalStore(store.subscribe, () => store.get()?.connection);
   const available = useSyncExternalStore(store.subscribe, () => !!store.get()?.fetchWithAuth);
@@ -34,7 +34,7 @@ export function usePanelData(page: DataSubpage<unknown>) {
         : undefined,
     [connection, page, folder, available, fetchWithAuth],
   );
-  const [fallback, setFallback] = useState<PageData<unknown>>(loading);
+  const [fallback, setFallback] = useState<PageData<T>>(loading);
   useEffect(() => {
     if (collection || !available) return;
     let active = true;
@@ -49,7 +49,7 @@ export function usePanelData(page: DataSubpage<unknown>) {
     (notify) => collection?.subscribe(notify) ?? (() => {}),
     () => collection?.state ?? fallback,
   );
-  const [lastReady, setLastReady] = useState<PageData<unknown>>(loading);
+  const [lastReady, setLastReady] = useState<PageData<T>>(loading);
   if (data.status === "ready" && data !== lastReady) setLastReady(data);
   // Keep the editor mounted across refresh failures.
   return {
@@ -79,7 +79,7 @@ export function usePanelFileAccess() {
         if (!response?.ok)
           throw new Error(
             response?.status === 412
-              ? "Layout changed. Load the latest version or export your draft."
+              ? "Configuration changed. Reload the latest version and retry."
               : `Save failed (HTTP ${response?.status ?? "no response"}).`,
           );
         const next = response.headers.get("ETag");

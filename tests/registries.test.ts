@@ -58,12 +58,16 @@ it("honors entity room overrides and inherits a child device's room without loop
 });
 
 it("decodes documented registry envelopes and rejects malformed data", () => {
-  expect(
-    registryDefinitions.entities.decode({ entities: [{ ei: "future_device.example" }] }),
-  ).toEqual([{ id: "future_device.example", areaId: undefined, deviceId: undefined, labels: [] }]);
-  expect(() =>
-    registryDefinitions.entities.decode({ entities: [{ ei: "future_device.example", lb: 10 }] }),
-  ).toThrow();
+  const row = {
+    entity_id: "future_device.example",
+    id: "example-registry",
+    platform: "example",
+    unique_id: "example-unique",
+  };
+  expect(registryDefinitions.entities.decode([row])).toEqual([
+    expect.objectContaining({ id: row.entity_id, registryId: row.id, labels: [] }),
+  ]);
+  expect(() => registryDefinitions.entities.decode([{ ...row, labels: 10 }])).toThrow();
   expect(() => registryDefinitions.areas.decode({})).toThrow();
   expect(() => registryDefinitions.labels.decode([{ label_id: "example" }])).toThrow();
 });

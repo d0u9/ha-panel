@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { PortalContainer } from "../../../core/portal";
+import { useEntityPolicy } from "../../../data/use-entity-policy";
 import type { HistoryTarget } from "./HistoryContent";
 import { HistoryDialog } from "./HistoryDialog";
 import { HistoryPreview } from "./HistoryPreview";
@@ -23,12 +24,17 @@ export function useHistoryTrigger() {
 
 export function HistoryInteractions({ children }: { children: ReactNode }) {
   const portal = useContext(PortalContainer);
+  const { policy } = useEntityPolicy();
   const id = useId();
   const [preview, setPreview] = useState<{ target: HistoryTarget; anchor: HTMLElement }>();
   const [dialog, setDialog] = useState<HistoryTarget>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (preview && !preview.target.ids.every(policy.visible)) setPreview(undefined);
+    if (dialog && !dialog.ids.every(policy.visible)) setDialog(undefined);
+  }, [preview, dialog, policy]);
 
   function openPreview(anchor: HTMLElement, target: HistoryTarget) {
     if (dialog) return;
@@ -61,9 +67,11 @@ export function HistoryInteractions({ children }: { children: ReactNode }) {
   return (
     <HistoryTrigger.Provider value={trigger}>
       {children}
-      {portal && preview && createPortal(<HistoryPreview id={id} {...preview} />, portal)}
       {portal &&
-        dialog &&
+        preview?.target.ids.every(policy.visible) &&
+        createPortal(<HistoryPreview id={id} {...preview} />, portal)}
+      {portal &&
+        dialog?.ids.every(policy.visible) &&
         createPortal(
           <HistoryDialog target={dialog} onClose={() => setDialog(undefined)} />,
           portal,

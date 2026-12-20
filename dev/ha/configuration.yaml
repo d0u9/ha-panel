@@ -6,6 +6,7 @@ history:
 logbook:
 recorder:
 person:
+ha_panel_demo:
 
 homeassistant:
   packages: !include_dir_named packages

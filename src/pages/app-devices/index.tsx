@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Subpage } from "../../core/subpage";
 import { useEntities } from "../../data/hass-hooks";
 import type { DeviceRegistryEntry, RegistryKind } from "../../data/registry-model";
+import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
 import labels from "./en.json";
 import { appDeviceReadings } from "./model";
@@ -87,24 +88,28 @@ function DeviceCard({
 
 function AppDevices() {
   const registry = useRegistries(requiredRegistries);
+  const { policy, loading, error } = useEntityPolicy();
   const devices = useMemo(
-    () => registry.model.devicesForIntegration(appIntegration),
-    [registry.model],
+    () =>
+      registry.model
+        .devicesForIntegration(appIntegration)
+        .map(({ device, entityIds }) => ({ device, entityIds: entityIds.filter(policy.visible) })),
+    [registry.model, policy],
   );
   return (
     <section className="min-h-0 flex-1 overflow-auto">
       <h1 className="mb-4 text-2xl font-semibold">{labels.title}</h1>
-      {registry.loading && (
+      {(registry.loading || loading) && (
         <p role="status" className="mb-3 text-sm text-muted">
           {labels.loading}
         </p>
       )}
-      {registry.error && (
+      {(registry.error || error) && (
         <p role="status" className="mb-3 text-sm text-muted">
           {labels.error}
         </p>
       )}
-      {!registry.loading && !registry.error && !devices.length && (
+      {!registry.loading && !loading && !registry.error && !error && !devices.length && (
         <p className="panel-card text-sm text-muted">{labels.empty}</p>
       )}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">

@@ -2,6 +2,14 @@ import type { NamedReference } from "../core/reference";
 
 export interface EntityRegistryEntry {
   id: string;
+  platform?: string;
+  uniqueId?: string;
+  registryId?: string;
+  name?: string;
+  originalName?: string;
+  icon?: string;
+  hiddenBy?: string;
+  disabledBy?: string;
   deviceId?: string;
   areaId?: string;
   labels: readonly string[];
@@ -34,18 +42,24 @@ function index<T extends { id: string }>(records: readonly T[]) {
   return new Map(records.map((record) => [record.id, record]));
 }
 
-export function createRegistryModel(entries: RegistryEntries) {
-  const entities = index(entries.entities);
-  const devices = index(entries.devices);
-  const areas = index(entries.areas);
-  const labels = index(entries.labels);
+function deviceMembers(entities: readonly EntityRegistryEntry[]) {
   const entitiesByDevice = new Map<string, string[]>();
-  for (const entity of entries.entities) {
+  for (const entity of entities) {
     if (!entity.deviceId) continue;
     const members = entitiesByDevice.get(entity.deviceId);
     if (members) members.push(entity.id);
     else entitiesByDevice.set(entity.deviceId, [entity.id]);
   }
+
+  return entitiesByDevice;
+}
+
+export function createRegistryModel(entries: RegistryEntries) {
+  const entities = index(entries.entities);
+  const devices = index(entries.devices);
+  const areas = index(entries.areas);
+  const labels = index(entries.labels);
+  const entitiesByDevice = deviceMembers(entries.entities);
 
   function deviceArea(deviceId?: string) {
     const visited = new Set<string>();
@@ -68,10 +82,19 @@ export function createRegistryModel(entries: RegistryEntries) {
   }
 
   return {
+    entity: (id: string) => entities.get(id),
+    entityIds: () => Array.from(entities.keys()),
+    areaOptions: () => Array.from(areas.values()),
+    labelOptions: () => Array.from(labels.values()),
     devicesForIntegration(integration: string) {
       return Array.from(devices.values())
         .filter((device) => device.integrationDomains.includes(integration))
-        .map((device) => ({ device, entityIds: entitiesByDevice.get(device.id) ?? [] }))
+        .map((device) => ({
+          device,
+          entityIds: (entitiesByDevice.get(device.id) ?? []).filter(
+            (id) => !entities.get(id)?.disabledBy,
+          ),
+        }))
         .sort(
           (left, right) =>
             left.device.name.localeCompare(right.device.name) ||

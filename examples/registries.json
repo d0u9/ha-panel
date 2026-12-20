@@ -1,45 +1,66 @@
 {
-  "entities": {
-    "entity_categories": {},
-    "entities": [
-      {
-        "ei": "sensor.example_temperature",
-        "di": "device-a",
-        "lb": ["comfort"]
-      },
-      {
-        "ei": "sensor.example_humidity",
-        "di": "device-a",
-        "lb": ["comfort", "monitoring"]
-      },
-      {
-        "ei": "sensor.example_pressure",
-        "di": "device-a",
-        "lb": ["monitoring"]
-      },
-      {
-        "ei": "binary_sensor.example_door",
-        "di": "device-b",
-        "lb": ["monitoring"]
-      },
-      {
-        "ei": "sensor.example_phone_battery",
-        "di": "device-c"
-      },
-      {
-        "ei": "input_boolean.example_light",
-        "ai": "area-a"
-      },
-      {
-        "ei": "sensor.example_tablet_battery",
-        "di": "device-d"
-      },
-      {
-        "ei": "sensor.example_phone_connection",
-        "di": "device-c"
-      }
-    ]
-  },
+  "entities": [
+    {
+      "entity_id": "sensor.example_temperature",
+      "id": "example-registry-0",
+      "unique_id": "example-unique-0",
+      "platform": "example_integration",
+      "device_id": "device-a",
+      "labels": ["comfort"]
+    },
+    {
+      "entity_id": "sensor.example_humidity",
+      "id": "example-registry-1",
+      "unique_id": "example-unique-1",
+      "platform": "example_integration",
+      "device_id": "device-a",
+      "labels": ["comfort", "monitoring"]
+    },
+    {
+      "entity_id": "sensor.example_pressure",
+      "id": "example-registry-2",
+      "unique_id": "example-unique-2",
+      "platform": "example_integration",
+      "device_id": "device-a",
+      "labels": ["monitoring"]
+    },
+    {
+      "entity_id": "binary_sensor.example_door",
+      "id": "example-registry-3",
+      "unique_id": "example-unique-3",
+      "platform": "example_integration",
+      "device_id": "device-b",
+      "labels": ["monitoring"]
+    },
+    {
+      "entity_id": "sensor.example_phone_battery",
+      "id": "example-registry-4",
+      "unique_id": "example-unique-4",
+      "platform": "example_integration",
+      "device_id": "device-c"
+    },
+    {
+      "entity_id": "input_boolean.example_light",
+      "id": "example-registry-5",
+      "unique_id": "example-unique-5",
+      "platform": "example_integration",
+      "area_id": "area-a"
+    },
+    {
+      "entity_id": "sensor.example_tablet_battery",
+      "id": "example-registry-6",
+      "unique_id": "example-unique-6",
+      "platform": "example_integration",
+      "device_id": "device-d"
+    },
+    {
+      "entity_id": "sensor.example_phone_connection",
+      "id": "example-registry-7",
+      "unique_id": "example-unique-7",
+      "platform": "example_integration",
+      "device_id": "device-c"
+    }
+  ],
   "devices": [
     {
       "id": "device-a",

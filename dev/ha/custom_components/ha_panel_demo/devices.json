@@ -1,0 +1,102 @@
+[
+  {
+    "platform": "matter",
+    "id": "example-matter-climate",
+    "name": "Simulated Matter climate monitor",
+    "entities": [
+      {
+        "domain": "sensor",
+        "id": "temperature",
+        "name": "Simulated Matter temperature",
+        "state": "23.5",
+        "attributes": {
+          "device_class": "temperature",
+          "unit_of_measurement": "°C",
+          "state_class": "measurement"
+        }
+      },
+      {
+        "domain": "sensor",
+        "id": "humidity",
+        "name": "Simulated Matter humidity",
+        "state": "48",
+        "attributes": {
+          "device_class": "humidity",
+          "unit_of_measurement": "%",
+          "state_class": "measurement"
+        }
+      }
+    ]
+  },
+  {
+    "platform": "matter",
+    "id": "example-matter-door",
+    "name": "Simulated Matter door monitor",
+    "entities": [
+      {
+        "domain": "binary_sensor",
+        "id": "door",
+        "name": "Simulated Matter door",
+        "state": "off",
+        "attributes": { "device_class": "door" }
+      },
+      {
+        "domain": "sensor",
+        "id": "battery",
+        "name": "Simulated Matter battery",
+        "state": "86",
+        "attributes": { "device_class": "battery", "unit_of_measurement": "%" }
+      }
+    ]
+  },
+  {
+    "platform": "mqtt",
+    "id": "example-mqtt-climate",
+    "name": "Simulated MQTT climate monitor",
+    "entities": [
+      {
+        "domain": "sensor",
+        "id": "temperature",
+        "name": "Simulated MQTT temperature",
+        "state": "21.8",
+        "attributes": {
+          "device_class": "temperature",
+          "unit_of_measurement": "°C",
+          "state_class": "measurement"
+        }
+      },
+      {
+        "domain": "sensor",
+        "id": "humidity",
+        "name": "Simulated MQTT humidity",
+        "state": "54",
+        "attributes": {
+          "device_class": "humidity",
+          "unit_of_measurement": "%",
+          "state_class": "measurement"
+        }
+      }
+    ]
+  },
+  {
+    "platform": "mqtt",
+    "id": "example-mqtt-motion",
+    "name": "Simulated MQTT motion monitor",
+    "entities": [
+      {
+        "domain": "binary_sensor",
+        "id": "motion",
+        "name": "Simulated MQTT motion",
+        "state": "on",
+        "attributes": { "device_class": "motion" }
+      },
+      {
+        "domain": "sensor",
+        "id": "battery",
+        "name": "Simulated MQTT battery",
+        "state": "unavailable",
+        "attributes": { "device_class": "battery", "unit_of_measurement": "%" }
+      }
+    ]
+  }
+]

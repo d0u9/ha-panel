@@ -132,3 +132,11 @@ export function formatValue(
         : value;
   return unit ? `${formatted} ${unit}` : formatted;
 }
+
+export function entityDetails(state?: HassEntityState) {
+  return {
+    value: stateText(state?.state),
+    unavailable: unavailableState(state?.state),
+    details: state?.attributes,
+  };
+}

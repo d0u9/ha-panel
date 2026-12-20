@@ -21,7 +21,7 @@ ssh "$host" "test -d '$dir'"
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 (cd "$root" && npm run build)
 rsync -a "$root/dev/ha/compose.yaml" "$root/dev/ha/configuration.yaml" "$host:$dir/"
-tar -C "$root/dist" -cf - code ha_panel.yaml | ssh "$host" "
+tar -C "$root/dist" -cf - code ha_panel.yaml -C "$root/dev/ha" custom_components | ssh "$host" "
   cd '$dir' &&
   docker compose run --rm --no-deps -T --entrypoint sh ha -eu -c '
     mkdir -p /config/ha_panel /config/custom_components /config/packages
@@ -43,6 +43,15 @@ tar -C "$root/dist" -cf - code ha_panel.yaml | ssh "$host" "
     fi
     if [ ! -L \"\$link\" ]; then
       ln -s ../ha_panel/code \"\$link\"
+    fi
+    demo=/config/custom_components/ha_panel_demo
+    if [ -L \"\$demo\" ]; then exit 1; fi
+    if [ -e \"\$demo\" ]; then
+      mv \"\$demo\" \"\$stage/previous-demo\"
+    fi
+    if ! mv \"\$stage/custom_components/ha_panel_demo\" \"\$demo\"; then
+      if [ -d \"\$stage/previous-demo\" ]; then mv \"\$stage/previous-demo\" \"\$demo\"; fi
+      exit 1
     fi
     if [ ! -e /config/packages/ha_panel.yaml ]; then
       cp \"\$stage/ha_panel.yaml\" /config/packages/ha_panel.yaml

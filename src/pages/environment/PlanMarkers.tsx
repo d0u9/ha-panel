@@ -56,7 +56,7 @@ function useMarkerDrag({ editing, select, move, pointAt }: PlanMarkersProps) {
 
 export function PlanMarkers(props: PlanMarkersProps) {
   const { layout, admin, editing, selected, move, remove, select } = props;
-  const pins = useFloorPins(layout, admin);
+  const pins = useFloorPins(layout, admin, editing);
   const drag = useMarkerDrag(props);
   const history = useHistoryTrigger();
 

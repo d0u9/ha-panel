@@ -9,13 +9,19 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.helpers import config_validation as cv
 
 from .api import async_register_api
+from .entity_policy import EntityPolicy
 from .store import PanelStore
+from .mqtt_export import MqttExport
 
 DOMAIN = "ha_panel"
 CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({
         vol.Required("title"): cv.string,
         vol.Required("users"): {cv.string: [cv.string]},
+        vol.Optional("mqtt_export", default={}): vol.Schema({
+            vol.Optional("trigger_url"): cv.url,
+            vol.Optional("status_url"): cv.url,
+        }),
     })},
     extra=vol.ALLOW_EXTRA,
 )
@@ -30,10 +36,14 @@ async def async_setup(hass, config):
         [StaticPathConfig("/ha_panel/ha-panel.js", str(module), False)]
     )
     store = PanelStore(code.parent / "data")
-    async_register_api(hass, store)
+    policy = EntityPolicy(hass, store)
+    policy.register()
+    mqtt = MqttExport(hass, store, config[DOMAIN]["mqtt_export"])
+    mqtt.register()
+    async_register_api(hass, store, policy, mqtt)
     title = config[DOMAIN]["title"]
     users = config[DOMAIN]["users"]
-    for path, entry in (("ha-panel", None), ("ha-panel-settings", "settings")):
+    for path, entry in (("ha-panel", None), ("ha-panel-settings", "settings"), ("ha-panel-entity-manager", "entity-manager")):
         panel_config = {"title": title, "entry": entry}
         if entry is None:
             panel_config["users"] = users

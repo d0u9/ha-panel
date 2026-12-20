@@ -1,4 +1,4 @@
-import type { DataSubpage, PageData } from "../core/subpage";
+import type { DataSource, PageData } from "../core/subpage";
 
 export function dataUrl(folder: string, file = ""): URL {
   const base = new URL(folder, globalThis.location?.origin);
@@ -18,7 +18,7 @@ async function readFile(folder: URL, file: string, fetchFn: typeof fetch) {
 }
 
 export async function loadPageData<T>(
-  subpage: DataSubpage<T>,
+  subpage: DataSource<T>,
   folder: string,
   fetchFn: typeof fetch,
 ): Promise<PageData<T>> {
