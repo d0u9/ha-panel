@@ -429,6 +429,52 @@ that a sensor, attribute, value type, service or operation is present.
 - Authored configuration may declare references and requested behavior.
   Runtime state, available data and capabilities belong to HA. Development
   fixtures are invented, external to production, and never serve as defaults.
+- **Dynamic discovery and adaptation are mandatory.** Every feature must work
+  with the HA installation as it exists at runtime, including a fresh, empty,
+  partially configured or changing installation. Discover devices, entities,
+  integrations, areas, labels, attributes and capabilities through HA's
+  supported interfaces. Refresh the current inventory and resolved references
+  when the corresponding runtime data changes and after reconnecting. New
+  objects become discoverable and configurable without a code change, rebuild,
+  redeployment or manually maintained inventory.
+- **Integration and transport independence.** Apply the same discovery,
+  reference resolution, configuration and capability rules to every integration
+  exposed by HA, including integrations added after deployment, such as Matter.
+  HA owns protocol discovery, commissioning, connectivity and the relationships
+  between devices and entities. Never assume a fixed set of integrations, a
+  particular transport or topology, a one-to-one device-to-entity relationship,
+  or a fixed set of capabilities for a protocol. Use the current entity and
+  device registry relationships and reported capabilities, and allow entities
+  without a device or area assignment to be managed.
+- **No implicit deployment bindings.** Neither code nor default configuration
+  may bind behaviour to a particular installation, device, entity, integration,
+  room or attribute. An administrator may explicitly declare references and
+  desired behaviour. Resolve those references against current HA data using
+  documented identities and relationships. Never guess a replacement from a
+  similar name, device class or location. A new or unknown kind must remain
+  discoverable, with generic handling for the capabilities actually available.
+- **Continuous reconciliation of desired configuration.** On startup, after a
+  connection is restored, after relevant HA discovery or registry changes, and
+  after an administrator changes configuration, reconcile the authored desired
+  state with the current HA state. Apply supported, resolvable settings
+  idempotently. An empty inventory, missing reference, unavailable entity,
+  unsupported capability or partially applied configuration must not prevent
+  startup or the independent configuration of other objects. Report unresolved,
+  unsupported and failed settings, preserve the authored intent, and retry
+  when the relevant conditions change. Disappearance alone must never delete
+  authored configuration or silently redirect it to another object. An
+  administrator can explicitly reassign or remove an unresolved reference.
+- **Reproducible configuration across deployments.** Export authored desired
+  configuration and its required assets through a complete, declarative
+  configuration contract that the configuration repository can supply on a
+  fresh deployment. Include administrator-defined references and settings,
+  including panel visibility and MQTT export rules when present. HA-owned
+  inventories, live states, capabilities, derived values, history and
+  credentials are not part of that export. Restore and reconcile the same
+  configuration regardless of the order in which HA discovers devices and
+  entities. The committed configuration repository is the source of deployed
+  intent; live edits are configuration changes that can be exported and
+  committed through that repository's deployment workflow.
 - Guard hard-coded deployment identifiers, provider-specific assumptions and
   closed capability lists where mechanically testable; use review for semantic
   assumptions a source scan cannot establish.
