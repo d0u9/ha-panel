@@ -436,10 +436,10 @@ that a sensor, attribute, value type, service or operation is present.
 
 ## Storage and file ownership
 
-The production panel and local preview own no persistent runtime state.
-Rebuildable output and caches remain project-local; exported layouts go to the
-user-selected destination. HA owns its runtime state and the configuration
-repository owns authored panel data. The Dev HA test container persists its
+The production panel keeps all data it saves in one panel data store (see
+"Panel model"). The local preview owns no persistent state. Rebuildable output
+and caches remain project-local; exported layouts go to the user-selected
+destination. HA owns its runtime state. The Dev HA test container persists its
 state in its configured `config` volume. Its resolved host path, filesystem,
 physical disk and backup location have not been verified. Before a change to
 or deployment of that service, establish those facts and its storage policy
@@ -449,14 +449,20 @@ The shell loads declared page files through `src/data/load.ts`. The Environment
 adapter and transfer module own layout serialization and export. The preview
 host reads its own fixture and configuration files. `dev/deploy.sh` owns the
 Dev deployment file transfers and container lifecycle. No panel page writes
-HA configuration or state files.
+HA configuration or state files directly.
 
 ## Panel model — mandatory
 
-- **The panel writes no data.** All panel data is authored in the
-  configuration repository and read from the data folder `panel.config`
-  names. Editors produce files to export; they never save into Home
-  Assistant.
+- **All panel data lives in one place.** Everything the panel saves, for
+  every subpage, goes into one panel data store in Home Assistant, so it can
+  be found, backed up, upgraded and removed as a whole. No subpage has a
+  store of its own, and nothing is kept in browser storage, in per-user HA
+  data or in a second file or key.
+- **One module writes the store.** One module in `src/data/` owns its
+  location, format, validation, reads and writes. Subpages declare their
+  section and never write it themselves. Only administrators save, and Home
+  Assistant enforces that, not the interface. A failed save is shown and the
+  draft is kept.
 - **Subpages go behind one interface.** Each subpage implements the subpage
   interface in its own file and is listed once in the subpage registry.
   Navigation, routing and page visibility iterate the registry. Only the
@@ -563,3 +569,5 @@ rules kept by review. Keep it current with every change.
 A change that cannot keep a rule adds its line here.
 
 - Dev HA uses a named volume whose resolved persistent storage and backup policy are unverified.
+- The panel data store is not built: the Environment layout is still read from
+  the data folder `panel.config` names, and its editor only exports.

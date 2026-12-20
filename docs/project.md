@@ -73,11 +73,16 @@ all data comes live from Home Assistant.
 
 Code and data are separate. Changing data never needs a new build.
 
-- Every piece of panel data is authored in the configuration repository and
-  deployed by it into a data folder the panel reads, such as
-  `/config/www/my-home-<random>/`, served as `/local/my-home-<random>/`.
-- The panel writes nothing to Home Assistant. There is no runtime state that
-  the configuration repository does not hold.
+- All data the panel saves is kept in one panel data store in Home Assistant,
+  so it can be found, backed up, upgraded and removed as a whole. Each subpage
+  has a section in it; no subpage keeps data elsewhere.
+- Administrators save from the panel. Home Assistant refuses a save from
+  anyone else.
+- Registration and the user-to-subpage table stay in the configuration
+  repository. They configure the panel; the panel does not save them.
+- Not built yet: until the store exists, the panel reads a data folder such as
+  `/config/www/my-home-<random>/`, served as `/local/my-home-<random>/`, and
+  editors only export.
 - Files under `/local/` are readable without logging in. The random part of
   the folder name keeps the URL from being guessed; it does not protect a
   leaked URL.
@@ -249,7 +254,7 @@ and states through the existing examples and registry collections.
 | Released panel version (pinned, never `latest`) | configuration repository  |
 | `panel_custom` registration                     | configuration repository  |
 | User-to-subpage table, keyed by account name    | configuration repository  |
-| Floor plan image and `layout.json`              | configuration repository  |
+| Floor plan image and layout                     | panel data store in HA    |
 | The `homedash.layout` format                    | homedash-glance           |
 | User IDs, states, history, registries           | Home Assistant at runtime |
 
