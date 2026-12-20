@@ -98,7 +98,9 @@ class PanelStore:
             if revision(path.read_bytes()) != expected:
                 raise Conflict()
             image = validate_layout(content)
-            self.read(section, image)
+            _, _, mime = self.read(section, image)
+            if not mime or not mime.startswith("image/"):
+                raise InvalidLayout("Floor plan must reference an image.")
             self.atomic_write(path, content)
             return revision(content)
 

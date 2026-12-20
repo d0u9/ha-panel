@@ -3,6 +3,7 @@ import type { Panel, Route } from "../core/panel";
 import type { DataSubpage } from "../core/subpage";
 import { usePanels, useUser } from "../data/hass-hooks";
 import { usePanelData } from "../data/panel-data";
+import labels from "./en.json";
 import { panelNavigation } from "./navigation";
 import { subpages } from "./registry";
 
@@ -26,13 +27,7 @@ export function Shell({ panel, route, narrow }: ShellProps) {
   const user = useUser();
   const panels = usePanels();
   const title = panel?.config?.ha_panel?.title;
-  const { selected, links } = panelNavigation(
-    subpages,
-    panel,
-    route,
-    panels,
-    user?.is_admin === true,
-  );
+  const { selected, links } = panelNavigation(subpages, panel, route, panels, user);
 
   return (
     <div className="panel-shell">
@@ -57,6 +52,8 @@ export function Shell({ panel, route, narrow }: ShellProps) {
         <LoadedPage key={selected.id} page={selected} narrow={narrow} />
       ) : selected ? (
         <selected.Component narrow={narrow} />
+      ) : links.length === 0 ? (
+        <p role="alert">{labels.noAccess}</p>
       ) : (
         <p role="alert">This page is unavailable.</p>
       )}

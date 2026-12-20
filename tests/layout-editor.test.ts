@@ -142,7 +142,7 @@ it("identifies targets by their declared grammar, even when a marker is absent",
 
 it("rejects a vanished entity on add, replacement or placement without changing the draft", () => {
   const store = createHassStore();
-  const user = { is_admin: true };
+  const user = { id: "alice-id", is_admin: true };
   store.set({ user, states: { [battery]: entity(battery, "20") } });
   const edits: Edit[] = [
     (l) => addMember(l, group, battery),
@@ -162,7 +162,7 @@ it("rejects a vanished entity on add, replacement or placement without changing 
 it("places an unrecognized entity kind using only its current existence", () => {
   const id = "future_device.example";
   const store = createHassStore();
-  const user = { is_admin: true };
+  const user = { id: "alice-id", is_admin: true };
   const operation: Edit = (layout) => placeEntity(layout, id, position);
   const apply = vi.fn((edit: Edit) => edit(original));
   const notice = vi.fn();

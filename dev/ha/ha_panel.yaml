@@ -1,2 +1,4 @@
 ha_panel:
   title: My Home
+  # Replace with the user IDs and assigned subpage IDs from the configuration repository.
+  users: {}

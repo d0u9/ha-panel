@@ -180,7 +180,7 @@ function EnvironmentWorkspace({
   const navigation = usePlanNavigation();
   const [failedUrl, setFailedUrl] = useState<string>();
   const imagePath = new URL(encodeURIComponent(editor.layout.image.file), folder);
-  const image = usePanelImage(imagePath);
+  const image = usePanelImage(imagePath, loaded);
   const imageUrl = image?.url ?? imagePath;
   const imageFailed = !!image && (!image.url || failedUrl === imageUrl.href);
   const [view, setView] = useState<EnvironmentView>("floor");

@@ -13,8 +13,17 @@ const adminPage = {
   standalone: true,
 };
 const pages = [overview, readings, adminPage] satisfies Subpage<unknown>[];
+const alice = { id: "alice-id", is_admin: true };
+const bob = { id: "bob-id", is_admin: false };
 const panels = {
-  example: { url_path: "example", config: { ha_panel: {} } },
+  example: {
+    url_path: "example",
+    config: {
+      ha_panel: {
+        users: { [alice.id]: ["overview", "readings", "admin"], [bob.id]: ["readings", "admin"] },
+      },
+    },
+  },
   "example-admin": {
     url_path: "example-admin",
     require_admin: true,
@@ -26,7 +35,7 @@ const home: Route = { prefix: "/example", path: "" };
 const adminRoute: Route = { prefix: "/example-admin", path: "" };
 
 it("uses HA's route and panel paths to build application navigation", () => {
-  const initial = panelNavigation(pages, panels.example, home, panels, true);
+  const initial = panelNavigation(pages, panels.example, home, panels, alice);
   expect(initial.selected).toBe(overview);
   expect(initial.links.map(({ href }) => href)).toEqual([
     "/example",
@@ -39,30 +48,59 @@ it("uses HA's route and panel paths to build application navigation", () => {
     panels.example,
     { ...home, path: "/readings" },
     panels,
-    true,
+    alice,
   );
   expect(nested.selected).toBe(readings);
 
-  const standalone = panelNavigation(pages, panels["example-admin"], adminRoute, panels, true);
+  const standalone = panelNavigation(pages, panels["example-admin"], adminRoute, panels, alice);
   expect(standalone.selected).toBe(adminPage);
   expect(standalone.links[0].href).toBe("/example");
 });
 
 it("hides administrator links and refuses to render an administrator entry for non-admin users", () => {
-  const guest = panelNavigation(pages, panels.example, home, panels, false);
-  expect(guest.links.map(({ id }) => id)).toEqual(["overview", "readings"]);
+  const guest = panelNavigation(pages, panels.example, home, panels, bob);
+  expect(guest.links.map(({ id }) => id)).toEqual(["readings"]);
+  expect(guest.selected).toBe(readings);
   expect(
-    panelNavigation(pages, panels["example-admin"], adminRoute, panels, false).selected,
+    panelNavigation(pages, panels["example-admin"], adminRoute, panels, bob).selected,
+  ).toBeUndefined();
+  expect(
+    panelNavigation(pages, panels.example, { ...home, path: "/overview" }, panels, bob).selected,
   ).toBeUndefined();
 });
 
 it("does not mount a privileged page through an unprotected entry or a nested route", () => {
   const unprotected = { ...panels["example-admin"], require_admin: false };
   const registry = { ...panels, "example-admin": unprotected };
-  const admin = panelNavigation(pages, unprotected, adminRoute, registry, true);
+  const admin = panelNavigation(pages, unprotected, adminRoute, registry, alice);
   expect(admin.selected).toBeUndefined();
   expect(admin.links.some(({ id }) => id === "admin")).toBe(false);
   expect(
-    panelNavigation(pages, panels.example, { ...home, path: "/admin" }, panels, true).selected,
+    panelNavigation(pages, panels.example, { ...home, path: "/admin" }, panels, alice).selected,
+  ).toBeUndefined();
+});
+
+it("provides no links or page to an unassigned user even if they are an administrator", () => {
+  const unknown = { id: "unknown-id", name: "alice", is_admin: true };
+  expect(panelNavigation(pages, panels.example, home, panels, unknown)).toEqual({
+    selected: undefined,
+    links: [],
+  });
+  expect(panelNavigation(pages, panels["example-admin"], adminRoute, panels, unknown)).toEqual({
+    selected: undefined,
+    links: [],
+  });
+  expect(panelNavigation(pages, panels.example, home, panels, undefined)).toEqual({
+    selected: undefined,
+    links: [],
+  });
+});
+
+it("does not grant an assigned administrator access to an unassigned standalone page", () => {
+  const assignedAdmin = { ...bob, is_admin: true };
+  const main = { ...panels.example, config: { ha_panel: { users: { [bob.id]: ["readings"] } } } };
+  const registry = { ...panels, example: main };
+  expect(
+    panelNavigation(pages, panels["example-admin"], adminRoute, registry, assignedAdmin).selected,
   ).toBeUndefined();
 });

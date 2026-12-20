@@ -87,7 +87,7 @@ export function usePanelFileAccess() {
         return next;
       },
       async read(url: URL) {
-        const response = await store.get()?.fetchWithAuth?.(authPath(url));
+        const response = await store.get()?.fetchWithAuth?.(authPath(url), { cache: "no-cache" });
         if (!response?.ok) throw new Error("Could not load image.");
         return response.blob();
       },
@@ -96,9 +96,9 @@ export function usePanelFileAccess() {
   );
 }
 
-export function usePanelImage(url: URL) {
+export function usePanelImage(url: URL, refreshed: object) {
   const access = usePanelFileAccess();
-  const [result, setResult] = useState<{ source: string; url?: URL }>();
+  const [result, setResult] = useState<{ source: string; refreshed: object; url?: URL }>();
   const source = url.href;
   useEffect(() => {
     let active = true;
@@ -108,15 +108,15 @@ export function usePanelImage(url: URL) {
       .then((blob) => {
         if (!active) return;
         objectUrl = URL.createObjectURL(blob);
-        setResult({ source, url: new URL(objectUrl) });
+        setResult({ source, refreshed, url: new URL(objectUrl) });
       })
       .catch(() => {
-        if (active) setResult({ source });
+        if (active) setResult({ source, refreshed });
       });
     return () => {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [access, source]);
-  return result?.source === source ? result : undefined;
+  }, [access, source, refreshed]);
+  return result?.source === source && result.refreshed === refreshed ? result : undefined;
 }

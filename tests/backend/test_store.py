@@ -72,6 +72,14 @@ class StoreTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(FileNotFoundError):
                 self.store.read("environment", name)
 
+    def test_layout_cannot_reference_itself_as_the_floor_plan(self):
+        _, version, _ = self.store.read("environment", "layout.json")
+        value = json.loads(self.initial)
+        value["floorplan"]["file"] = "layout.json"
+        with self.assertRaises(InvalidLayout):
+            self.store.save("environment", "layout.json", json.dumps(value).encode(), version)
+        self.assertEqual(self.layout.read_bytes(), self.initial)
+
     def test_shared_layout_contract(self):
         for path in (SAMPLES / "valid").glob("*.json"):
             with self.subTest(path=path.name):

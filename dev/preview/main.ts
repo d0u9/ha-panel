@@ -61,7 +61,7 @@ async function start() {
   const dark = requireElement<HTMLInputElement>('[name="dark"]');
   const status = requireElement<HTMLOutputElement>("#status");
   const provider = await loadProvider(config.providerModule, entities);
-  let user = { is_admin: admin.checked };
+  let user = { id: config.userId, is_admin: admin.checked };
   let themes = { darkMode: dark.checked };
   const showState = () => {
     state.value = provider.hass.states[entity.value]?.state ?? "";
@@ -74,7 +74,7 @@ async function start() {
   entity.addEventListener("change", showState);
   provider.addEventListener("states-changed", publish);
   admin.addEventListener("change", () => {
-    user = { is_admin: admin.checked };
+    user = { id: config.userId, is_admin: admin.checked };
     publish();
   });
   dark.addEventListener("change", () => {

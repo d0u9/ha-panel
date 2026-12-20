@@ -13,7 +13,10 @@ from .store import PanelStore
 
 DOMAIN = "ha_panel"
 CONFIG_SCHEMA = vol.Schema(
-    {DOMAIN: vol.Schema({vol.Required("title"): cv.string})},
+    {DOMAIN: vol.Schema({
+        vol.Required("title"): cv.string,
+        vol.Required("users"): {cv.string: [cv.string]},
+    })},
     extra=vol.ALLOW_EXTRA,
 )
 
@@ -29,7 +32,11 @@ async def async_setup(hass, config):
     store = PanelStore(code.parent / "data")
     async_register_api(hass, store)
     title = config[DOMAIN]["title"]
+    users = config[DOMAIN]["users"]
     for path, entry in (("ha-panel", None), ("ha-panel-settings", "settings")):
+        panel_config = {"title": title, "entry": entry}
+        if entry is None:
+            panel_config["users"] = users
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=path,
@@ -37,7 +44,7 @@ async def async_setup(hass, config):
             sidebar_title=title if entry is None else None,
             sidebar_icon="mdi:view-dashboard",
             module_url=f"/ha_panel/ha-panel.js?v={digest}",
-            config={DOMAIN: {"title": title, "entry": entry}},
+            config={DOMAIN: panel_config},
             require_admin=entry is not None,
         )
     return True

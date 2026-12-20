@@ -45,7 +45,17 @@ all data comes live from Home Assistant.
   `alice: [overview, temperature]`.
 - At install, the configuration repository looks up each account's HA user
   ID (`config/auth/list`, admin only) and renders the table keyed by ID into
-  `panel.config`. An account name with no HA user fails the install.
+  `ha_panel.users` in the integration's YAML configuration. The integration
+  supplies the table in the main panel's `panel.config`. An account name with
+  no HA user fails the install. For example:
+
+  ```yaml
+  ha_panel:
+    title: Example home
+    users:
+      example-alice-id: [environment, app-devices, settings]
+      example-bob-id: [environment]
+  ```
 - The panel matches only `hass.user.id`. Display names can change and are
   never keys.
 - Changing the table or recreating a user takes a new install.
@@ -60,7 +70,7 @@ all data comes live from Home Assistant.
   property HA passes, so it can be bookmarked and the back button works.
 - The integration registers the standalone settings page at `/ha-panel-settings`. It identifies entries with `config.ha_panel` and sets `config.ha_panel.entry` to the standalone page ID. The shell reads destinations from `hass.panels`.
 - Settings has a standalone entry with `require_admin: true`. It is linked
-  from the main panel for administrators. Settings shows the version embedded by
+  from the main panel for administrators assigned the settings subpage. Settings shows the version embedded by
   the build. Releases use the Git tag and development builds use the
   package version.
 - `panel.config` holds one section per subpage, read only by that subpage.
@@ -350,6 +360,8 @@ npm run dev:deploy -- <ssh-host> <deployment-directory>
 Both parameters are required. The script replaces the integration code, registers
 the YAML configuration on first installation, and recreates the test container.
 Initial data must be installed separately without overwriting existing files.
+Assign the test HA user's ID to the desired subpages in the integration YAML
+before opening the panel.
 Test HA data is rebuildable and may live on the operating-system disk without
 backups. Production does not use this exception.
 

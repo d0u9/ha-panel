@@ -18,7 +18,11 @@ it("keeps the panel's accepted host properties and HA data contract explicit", (
 it("passes only the declared data and preserves HA state and context identities", () => {
   const states = { example: entity("sensor.example_temperature", "21") };
   const data = { states, mockEntities: {}, extra: true };
-  const context = { panels: config.panels, user: { is_admin: true }, themes: { darkMode: false } };
+  const context = {
+    panels: config.panels,
+    user: { id: config.userId, is_admin: true },
+    themes: { darkMode: false },
+  };
   const snapshot = previewSnapshot(data, context);
   expect(Object.keys(snapshot).sort()).toEqual([
     "connection",

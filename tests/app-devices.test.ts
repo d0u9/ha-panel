@@ -5,7 +5,11 @@ import { appDeviceReadings } from "../src/pages/app-devices/model";
 import { entity } from "./entity-fixtures";
 
 it("places App Devices between Environment and Settings and routes to it from the panel", () => {
-  const panel = { url_path: "ha-panel", config: { ha_panel: {} } };
+  const user = { id: "alice-id", is_admin: true };
+  const panel = {
+    url_path: "ha-panel",
+    config: { ha_panel: { users: { [user.id]: ["environment", "app-devices", "settings"] } } },
+  };
   const settings = {
     url_path: "ha-panel-settings",
     require_admin: true,
@@ -17,13 +21,15 @@ it("places App Devices between Environment and Settings and routes to it from th
     panel,
     { prefix: "/ha-panel", path: "/app-devices" },
     panels,
-    true,
+    user,
   );
   expect(nav.links.map(({ id }) => id)).toEqual(["environment", "app-devices", "settings"]);
   expect(nav.selected?.id).toBe("app-devices");
   expect(
-    panelNavigation(subpages, panel, { prefix: "/ha-panel", path: "/app-devices" }, panels, false)
-      .selected?.id,
+    panelNavigation(subpages, panel, { prefix: "/ha-panel", path: "/app-devices" }, panels, {
+      ...user,
+      is_admin: false,
+    }).selected?.id,
   ).toBe("app-devices");
 });
 

@@ -1,10 +1,16 @@
 {
   "providerModule": "https://demo.home-assistant.io/embed.js",
   "narrowWidth": 600,
+  "userId": "example-alice-id",
   "panels": {
     "ha-panel": {
       "url_path": "ha-panel",
-      "config": { "ha_panel": { "title": "Example home" } }
+      "config": {
+        "ha_panel": {
+          "title": "Example home",
+          "users": { "example-alice-id": ["environment", "app-devices", "settings"] }
+        }
+      }
     },
     "ha-panel-settings": {
       "url_path": "ha-panel-settings",

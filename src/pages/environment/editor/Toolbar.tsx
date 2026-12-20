@@ -29,6 +29,16 @@ export async function saveLayout(
   }
 }
 
+export async function reloadLayout(
+  editor: Pick<Editor, "loadLatest">,
+  reload: () => Promise<LayoutVersion>,
+) {
+  const latest = await reload();
+  if (!window.confirm(labels.confirmLoadLatest)) return false;
+  editor.loadLatest(latest);
+  return true;
+}
+
 function PersistenceActions({
   editor,
   save,
@@ -65,11 +75,9 @@ function PersistenceActions({
     }
   }
   async function loadLatest() {
-    if (!window.confirm(labels.confirmLoadLatest)) return;
     setBusy(true);
     try {
-      editor.loadLatest(await reload());
-      setFailed(false);
+      if (await reloadLayout(editor, reload)) setFailed(false);
     } catch {
       editor.setNotice(labels.loadFailed);
     } finally {

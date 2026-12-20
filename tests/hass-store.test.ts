@@ -4,7 +4,7 @@ import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
 const state = entity(id, "21");
-const snapshot = { states: { [id]: state }, user: { is_admin: false } };
+const snapshot = { states: { [id]: state }, user: { id: "alice-id", is_admin: false } };
 
 it("stores the HA snapshot by identity and notifies subscriptions only on change", () => {
   const store = createHassStore();

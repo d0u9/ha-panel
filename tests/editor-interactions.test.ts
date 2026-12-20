@@ -11,8 +11,9 @@ import {
   undo,
 } from "../src/pages/environment/editor/history";
 import { useNameInput } from "../src/pages/environment/editor/MarkerInspector";
-import { saveLayout } from "../src/pages/environment/editor/Toolbar";
+import { reloadLayout, saveLayout } from "../src/pages/environment/editor/Toolbar";
 import {
+  type LayoutVersion,
   needsCopy,
   updateDraft,
   warnBeforeUnload,
@@ -140,4 +141,32 @@ it("retains a dirty draft and its original revision after another viewer saves",
     ...latest,
     draft: history(latest.layout),
   });
+});
+
+it("confirms discarding the current draft only after the reload finishes", async () => {
+  let resolve!: (value: LayoutVersion) => void;
+  const promise = new Promise<LayoutVersion>((complete) => {
+    resolve = complete;
+  });
+  let current = draft;
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("window", { confirm });
+  const editor = {
+    loadLatest: vi.fn((next: LayoutVersion) => {
+      current = next.layout;
+    }),
+  };
+  const request = reloadLayout(editor, () => promise);
+  expect(confirm).not.toHaveBeenCalled();
+  const newer = renameMarker(current, marker.id, "Newer edit");
+  current = newer;
+  resolve({ layout: loaded, version: '"latest"' });
+  await expect(request).resolves.toBe(false);
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(editor.loadLatest).not.toHaveBeenCalled();
+  expect(current).toBe(newer);
+
+  confirm.mockReturnValue(true);
+  await expect(reloadLayout(editor, () => promise)).resolves.toBe(true);
+  expect(current).toBe(loaded);
 });
