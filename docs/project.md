@@ -6,8 +6,10 @@ not finished functionality.
 ## Purpose
 
 A redesigned Home Assistant dashboard, built as a custom sidebar panel
-registered by the `ha_panel` integration instead of generated Lovelace YAML. Pages are fully custom;
-all data comes live from Home Assistant.
+registered by the `ha_panel` integration instead of generated Lovelace YAML.
+Pages are fully custom. HA owns entity data; the Data Hub supplies its
+declared schemas and publication status, and the configuration repository supplies authored
+distribution configuration.
 
 ## Requirements
 
@@ -15,10 +17,10 @@ all data comes live from Home Assistant.
   and loaded by the HA frontend. A standalone production web application is
   out of scope. A local development host may mount the same element with
   invented data.
-- **HA login.** Only logged-in HA users see the panel. The panel holds no
-  token; it uses the session HA gives it. The panel code itself is served
+- **HA login.** Only logged-in HA users see the panel. The frontend holds no
+  separate token; it uses the session HA gives it. The panel code itself is served
   from `/ha_panel/` without login, so it carries no deployment data.
-- **Live data.** States come from `hass.states` and update on push. History,
+- **Live HA data.** States come from `hass.states` and update on push. History,
   statistics and the area, device and entity registries come from
   `hass.connection` websocket commands. Services are called with
   `hass.callService`. Nothing is copied into a static snapshot.
@@ -53,7 +55,7 @@ all data comes live from Home Assistant.
   ha_panel:
     title: Example home
     users:
-      example-alice-id: [environment, app-devices, settings]
+      example-alice-id: [environment, app-devices, entity-manager, settings]
       example-bob-id: [environment]
   ```
 - The panel matches only `hass.user.id`. Display names can change and are
@@ -73,6 +75,8 @@ all data comes live from Home Assistant.
   from the main panel for administrators assigned the settings subpage. Settings shows the version embedded by
   the build. Releases use the Git tag and development builds use the
   package version.
+- Entity Manager is registered at `/ha-panel-entity-manager` with
+  `require_admin: true` and is linked for administrators assigned `entity-manager`.
 - `panel.config` holds one section per subpage, read only by that subpage.
   It holds authored settings, never page data.
 
@@ -247,6 +251,111 @@ does not establish live device connectivity. Registry changes and entity
 state updates refresh the view. The preview supplies invented registrations
 and states through the existing examples and registry collections.
 
+## Entity management and reproducible deployment
+
+Implementation checklist. Follow the mandatory runtime discovery, transport
+independence, reconciliation and persistence rules in [AGENTS.md](../AGENTS.md).
+
+### Phase 1 — Entity Manager
+
+- [x] Add an administrator-only standalone Entity Manager page.
+- [x] Discover all entities, including hidden, disabled and unavailable entries,
+      and runtime entities without registry entries.
+- [x] Support search, sorting, grouping and filtering by integration, device,
+      area, entity type, label and status.
+- [x] Add individual and bulk panel visibility controls, defaulting new entities
+      to visible; apply the same policy across panel views.
+- [x] Display and edit supported HA entity settings, including name, ID, icon,
+      area, labels, HA visibility and enabled status; support applicable bulk edits.
+- [x] Display live state and attributes, unresolved references and failures.
+- [ ] Verify discovery, registry changes, reconnect and administrator permissions.
+
+Entity Manager stores only authored rules under the existing panel data store
+(`/config/ha_panel/data/entity-manager/entity-policy.json`). Registered references use HA's domain,
+integration platform and unique ID. Runtime-only references use an explicit
+entity ID. HA remains the source of current registry metadata and live state.
+The integration reconciles requested HA settings on startup, saves and registry
+changes. Visibility is evaluated from the current references across panel views.
+Local tests cover discovery, rename, reconciliation, conditional saves and navigation; live HA
+deployment verification remains pending.
+
+### Data Hub integration
+
+The governing specification is the n8n service's README in the
+configuration repository. Its linked `sources.md` and contracts define
+sensor collection, metadata and output behavior. Its
+`Distribution configuration` section owns the native
+`values.distribution` format. Read them before changing
+this integration. Changes to the hub or its contracts require its owner's
+explicit permission.
+
+Entity Manager edits supported HA metadata through authenticated HA
+administrator interfaces. The panel data store owns panel-specific visibility
+and requested HA settings. Distribution rules belong to the configuration repository and take
+effect through its installation workflow. Ha-panel is an editing interface
+for those declarations and a reader of the hub's published status.
+
+The integration reads the hub's schemas and status through its authenticated,
+read-only interfaces using a deployment-managed service credential. HA
+authorizes the administrator-facing requests; the browser and exported
+documents receive no Data Hub credentials.
+
+Distribution rule editing uses file import and export:
+
+- Import only the selected n8n instance's `values.distribution` block. Keep
+  the draft in memory and use the hub's declared schemas with live HA metadata
+  for HA selectors. Resolve HA identities through the declared record
+  references. Preserve other record kinds and rules outside the edit.
+- Export just the edited block in the same format. Supply the target instance,
+  source file and imported revision alongside it, outside the authored rules.
+  Show which rules are affected by edits to shared selections and outputs.
+- The maintainer compares the imported revision with the current source before
+  replacing that block in the configuration repository. On concurrent changes, re-import and review
+  against the latest configuration. Preserve all other instance values and
+  use the existing Git review, configuration check, export and installation
+  workflow. This requires no new command or configuration-writing service.
+- Editor validation checks the draft's structure, schema and references
+  available to it. The configuration repository validates the complete target instance, including
+  connections and grants, before deployment. Show draft and installed revisions
+  separately, and associate publication status only with the active revision.
+
+### Phase 2 — Data Hub integration
+
+- [ ] Align the entity management interface with the Data Hub's sensor and
+      metadata contract.
+- [ ] Provide an administrator interface for importing, editing and exporting
+      native distribution rule blocks, using the hub's declared
+      selector and output schemas and validating references without redefining
+      the distribution contract.
+- [ ] Display publication status and failures through the hub's supported
+      interfaces.
+- [ ] Coordinate the sensor source and publication migration in the configuration repository,
+      subject to its specification and owner approval.
+
+### Phase 3 — Complete configuration export
+
+- [ ] Define one declarative configuration contract for all administrator-managed
+      panel settings, entity overrides, layouts and assets. Distribution rules
+      already belong to the configuration repository.
+- [ ] Assign each authored fact one owner across ha-panel, HA and the configuration repository.
+- [ ] Implement complete configuration export from Settings and validate the
+      exported package without including runtime inventory, states or credentials.
+- [ ] Track unresolved references and expose explicit reassignment or removal.
+- [ ] Verify an export and restore round trip.
+
+### Phase 4 — Deployment and continuous reconciliation
+
+- [ ] Integrate the exported configuration into the configuration repository as deployment intent.
+- [ ] Apply configuration during installation and after relevant HA discovery,
+      registry changes and reconnects, independently of discovery order.
+- [ ] Support fresh installation, existing deployments, missing entities,
+      additions, removals, renames, replacements and newly introduced integrations.
+- [ ] Report applied, pending and failed configuration; safely retry recoverable
+      failures and preserve unresolved authored references.
+- [ ] Verify persistent storage and backup ownership, and reproducible fresh
+      deployment and recovery, including MQTT publication and Matter discovery
+      through HA.
+
 ## Future direction
 
 - Charts (history graphs) go behind one Chart component with a renderer
@@ -265,14 +374,17 @@ and states through the existing examples and registry collections.
 | Panel registration                              | ha_panel integration      |
 | User-to-subpage table, keyed by account name    | configuration repository  |
 | Floor plan image and layout                     | panel data store in HA    |
+| Entity visibility and requested overrides       | panel data store in HA    |
+| Authored distribution rules                     | configuration repository  |
+| Collected entity records and publication status | n8n Data Hub              |
 | The `homedash.layout` format                    | homedash-glance           |
 | User IDs, states, history, registries           | Home Assistant at runtime |
 
 ## Delivery
 
 - The build produces `dist/code/`, containing the HA integration and
-  `ha-panel.js`, whose element is `hapanel-root`. Main and settings URLs are
-  `/ha-panel` and `/ha-panel-settings`. The panel uses the single YAML title.
+  `ha-panel.js`, whose element is `hapanel-root`. Main and standalone URLs are
+  `/ha-panel`, `/ha-panel-settings` and `/ha-panel-entity-manager`. The panel uses the single YAML title.
 - Releases publish the code package and configuration example with a SHA-256
   checksum. Installation replaces code only and preserves the data directory.
   The module URL incorporates its content hash to invalidate browser caches.
@@ -351,7 +463,10 @@ production build without needing the official demo site or a running HA.
 ### Dev HA integration
 
 `dev/ha/` is a throwaway Home Assistant with invented entities and no
-automatic device discovery. To deploy the integration build, run:
+automatic device discovery. The Dev-only `ha_panel_demo` component supplies
+invented Matter and MQTT registry entries and live readings without connecting
+to real devices, a Matter server or a broker. Its fixtures are external to the
+production build. To deploy the integration build, run:
 
 ```sh
 npm run dev:deploy -- <ssh-host> <deployment-directory>
