@@ -374,8 +374,10 @@ removes one part of it, is deployed and verified on its own, and leaves one
 writer per fact. Dashboards and panels the script creates are replaced by
 this panel and are deleted, never migrated.
 
-1. Install `ha_panel` from the configuration repository: pinned release with checksum, the
-   `ha_panel:` YAML block and a read-only `desired` tree.
+1. Install `ha_panel` from the configuration repository (done): the latest release archive,
+   checked against its GitHub SHA-256 digest, and the `ha_panel:` YAML block.
+   The read-only `desired` tree is added when the configuration repository first supplies a
+   section.
 2. Delete the script's dashboard, its dashboard package and the floor plan
    copy it serves; confirm nothing else references them first.
 3. Move core settings and number helpers to HA's native YAML (done). HTTP
