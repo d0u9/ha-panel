@@ -15,7 +15,7 @@ from . import accounts, devices
 from .entity_policy import EntityPolicy
 from .http_policy import HttpPolicy
 from .issues import DOMAIN
-from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
+from .distribution import N8N_SCHEMA, async_register_distribution_api
 from .registry_policy import RegistryPolicy
 from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
 from .users import async_track_users
@@ -25,7 +25,7 @@ CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({
         vol.Required("title"): cv.string,
         vol.Required("users"): {cv.string: [cv.string]},
-        vol.Optional("data_hub"): DATA_HUB_SCHEMA,
+        vol.Optional("n8n"): N8N_SCHEMA,
         vol.Optional("desired"): cv.string,
         vol.Optional("credentials"): cv.string,
     })},
@@ -64,7 +64,7 @@ async def async_setup(hass, config):
     for reconciler in reconcilers.values():
         reconciler.register()
     async_register_api(hass, store, policy, reconcilers)
-    async_register_distribution_api(hass, config[DOMAIN].get("data_hub"))
+    async_register_distribution_api(hass, config[DOMAIN].get("n8n"))
     title = config[DOMAIN]["title"]
     module_url = f"/ha_panel/ha-panel.js?v={digest}"
 

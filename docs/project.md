@@ -7,7 +7,7 @@ not finished functionality.
 
 A redesigned Home Assistant dashboard, built as a custom sidebar panel
 registered by the `ha_panel` integration instead of generated Lovelace YAML.
-Pages are fully custom. HA owns entity data; the Data Hub supplies its
+Pages are fully custom. HA owns entity data; n8n supplies its
 declared schemas and publication status, and the configuration repository supplies authored
 distribution configuration.
 
@@ -293,36 +293,36 @@ changes. Visibility is evaluated from the current references across panel views.
 Local tests cover discovery, rename, reconciliation, conditional saves and navigation. Backend
 verification on the test HA deployment passed; browser verification passed.
 
-### Data Hub integration
+### n8n integration
 
 The governing specification is the n8n service's README in the
 configuration repository. Its linked `sources.md` and contracts define
 sensor collection, metadata and output behavior. Its
 `Distribution configuration` section owns the native
 `values.distribution` format. Read them before changing
-this integration. Changes to the hub or its contracts require its owner's
+this integration. Changes to n8n or its contracts require its owner's
 explicit permission.
 
 Entity Manager edits supported HA metadata through authenticated HA
 administrator interfaces. The panel data store owns panel-specific visibility
 and requested HA settings. Distribution rules belong to the configuration repository and take
 effect through its installation workflow. Ha-panel is an editing interface
-for those declarations and a reader of the hub's published status.
+for those declarations and a reader of n8n's published status.
 
-The integration reads the hub's schemas and status through its authenticated,
+The integration reads n8n's schemas and status through its authenticated,
 read-only interfaces using a deployment-managed service credential. HA
 authorizes the administrator-facing requests; the browser and exported
-documents receive no Data Hub credentials. Configure `ha_panel.data_hub.base_url`
-and `ha_panel.data_hub.token` through the configuration repository and assign
+documents receive no n8n credentials. Configure `ha_panel.n8n.base_url`
+and `ha_panel.n8n.token` through the configuration repository and assign
 the `distribution` subpage to the intended administrators. Legacy entity-policy
 files containing `mqtt` rules must be migrated before loading. The editor
 reads the authenticated publication status endpoint and uses the revision
-returned by the Data Hub validator for import provenance.
+returned by the n8n validator for import provenance.
 
 Distribution rule editing uses file import and export:
 
 - Import only the selected n8n instance's `values.distribution` block. Keep
-  the draft in memory and use the hub's declared schemas with live HA metadata
+  the draft in memory and use n8n's declared schemas with live HA metadata
   for HA selectors. Resolve HA identities through the declared record
   references. Preserve other record kinds and rules outside the edit.
 - Export just the edited block in the same format. Supply the target instance,
@@ -338,22 +338,22 @@ Distribution rule editing uses file import and export:
   connections and grants, before deployment. Show draft and installed revisions
   separately, and associate publication status only with the active revision.
 
-### Phase 2 — Data Hub integration
+### Phase 2 — n8n integration
 
-- [x] Align the entity management interface with the Data Hub's sensor and
+- [x] Align the entity management interface with n8n's sensor and
       metadata contract.
 - [x] Provide an administrator interface for importing, editing and exporting
-      native distribution rule blocks, using the hub's declared
+      native distribution rule blocks, using n8n's declared
       selector and output schemas and validating references without redefining
       the distribution contract.
-- [x] Display publication status and failures through the hub's supported
+- [x] Display publication status and failures through n8n's supported
       interfaces.
 - [x] Verify rule editing, publication status and administrator authorization
-      against a deployed Data Hub and Dev HA.
+      against a deployed n8n and Dev HA.
 - [ ] Coordinate the sensor source and publication migration in the configuration repository,
       subject to its specification and owner approval.
 
-Dev HA and Data Hub integration checks passed for administrator authentication,
+Dev HA and n8n integration checks passed for administrator authentication,
 live entity discovery, valid rule validation, rejection of unresolved selection
 references, publication status reads, schema reads, rejection of structurally
 invalid blocks and reconnect.
@@ -476,10 +476,10 @@ Acceptance:
 | Entity visibility and requested overrides       | panel data store in HA    |
 | Deployed panel package (`ha_panel.desired`)     | configuration repository  |
 | Last applied package revision per section       | panel data store in HA    |
-| Data Hub connection settings                    | configuration repository  |
+| n8n connection settings                         | configuration repository  |
 | Entity names, areas, labels, hidden, disabled   | Home Assistant registry   |
 | Authored distribution rules                     | configuration repository  |
-| Collected entity records and publication status | n8n Data Hub              |
+| Collected entity records and publication status | n8n                       |
 | The `homedash.layout` format                    | homedash-glance           |
 | User IDs, states, history, registries           | Home Assistant at runtime |
 

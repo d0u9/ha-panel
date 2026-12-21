@@ -98,7 +98,7 @@ export function decodeCatalog(value: unknown): DistributionCatalog {
     !isRecord(value.records) ||
     !isRecord(value.outputs)
   )
-    throw new Error("Invalid Data Hub catalog.");
+    throw new Error("Invalid n8n catalog.");
   const record = value.records[value.scope];
   if (
     !isRecord(record) ||
@@ -211,7 +211,7 @@ export function decodePublicationStatus(value: unknown): PublicationStatus {
     !Array.isArray(value.errors) ||
     !Array.isArray(value.rules)
   )
-    throw new Error("Invalid Data Hub publication status.");
+    throw new Error("Invalid n8n publication status.");
   const errors = value.errors.map((issue) => {
     if (!isRecord(issue) || typeof issue.message !== "string")
       throw new Error("Invalid publication issue.");

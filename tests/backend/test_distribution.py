@@ -1,4 +1,4 @@
-"""Verify the Data Hub gateway's response handling."""
+"""Verify n8n gateway's response handling."""
 
 import importlib.util
 from pathlib import Path
@@ -38,5 +38,5 @@ class DistributionGatewayTest(unittest.IsolatedAsyncioTestCase):
         response.json.assert_awaited_once_with(content_type=None)
 
         response.json.return_value = "Not a JSON object"
-        with self.assertRaises(gateway.HubUnavailable):
+        with self.assertRaises(gateway.N8nUnavailable):
             await client.request("status")

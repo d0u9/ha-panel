@@ -132,12 +132,12 @@ function DraftEditor({
   draft,
   change,
   catalog,
-  hub,
+  n8n,
 }: {
   draft: Draft;
   change(draft: Draft): void;
   catalog: DistributionCatalog;
-  hub: ReturnType<typeof useDistribution>;
+  n8n: ReturnType<typeof useDistribution>;
 }) {
   const states = useAllStates();
   const { model } = useRegistries(registries);
@@ -157,7 +157,7 @@ function DraftEditor({
     setError("");
     setResult(undefined);
     try {
-      const value = await hub.validate(draft.block);
+      const value = await n8n.validate(draft.block);
       if (value.scope !== catalog.scope) throw new Error(text.invalid);
       setResult({ block: draft.block, catalog, value });
     } catch (failure) {
@@ -302,13 +302,13 @@ function PublicationOverview({
 }
 
 function Distribution() {
-  const hub = useDistribution();
+  const n8n = useDistribution();
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function resolveRevision(original: NativeDistribution) {
     try {
-      const { revision } = await hub.validate(original);
+      const { revision } = await n8n.validate(original);
       setDraft((current) => (current?.original === original ? { ...current, revision } : current));
     } catch (failure) {
       setError(distributionError(failure));
@@ -336,6 +336,7 @@ function Distribution() {
         <label className="grid gap-1">
           {text.import}
           <input
+            className="panel-file text-sm"
             type="file"
             accept=".yaml,.yml,.json"
             disabled={busy}
@@ -346,7 +347,7 @@ function Distribution() {
             }}
           />
         </label>
-        <button className="panel-control" type="button" onClick={() => hub.refresh()}>
+        <button className="panel-control" type="button" onClick={() => n8n.refresh()}>
           {text.refresh}
         </button>
       </div>
@@ -366,16 +367,16 @@ function Distribution() {
           {text.retryRevision}
         </button>
       )}
-      <PublicationOverview publication={hub.publication} />
-      {hub.data.status === "loading" && <p role="status">{text.loading}</p>}
-      {hub.data.status === "error" && <p role="alert">{hub.data.message}</p>}
-      {hub.data.status === "ready" && draft && (
+      <PublicationOverview publication={n8n.publication} />
+      {n8n.data.status === "loading" && <p role="status">{text.loading}</p>}
+      {n8n.data.status === "error" && <p role="alert">{n8n.data.message}</p>}
+      {n8n.data.status === "ready" && draft && (
         <DraftEditor
           key={draft.sourceFile}
           draft={draft}
           change={setDraft}
-          catalog={hub.data.catalog}
-          hub={hub}
+          catalog={n8n.data.catalog}
+          n8n={n8n}
         />
       )}
     </section>

@@ -15,7 +15,7 @@ type CatalogState =
 
 export function distributionError(error: unknown): string {
   if (isRecord(error) && typeof error.message === "string") return error.message;
-  return "Data Hub request failed.";
+  return "n8n request failed.";
 }
 
 export function distributionCatalog(connection: Connection) {

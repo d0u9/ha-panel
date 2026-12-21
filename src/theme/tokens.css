@@ -124,6 +124,17 @@
     color: var(--panel-accent);
   }
 
+  /* A file input's own button gets the shared control look. */
+  .panel-file::file-selector-button {
+    @apply mr-3 inline-flex min-h-8 cursor-pointer items-center border border-divider bg-surface px-3 py-1.5 text-control font-medium text-inherit;
+    border-radius: var(--panel-radius-sm);
+  }
+
+  .panel-file:enabled::file-selector-button:hover {
+    background: var(--panel-accent-soft);
+    color: var(--panel-accent);
+  }
+
   .panel-control[data-primary] {
     @apply border-transparent bg-accent text-surface;
   }
