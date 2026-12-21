@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 import voluptuous as vol
-from homeassistant.components import panel_custom
+from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.helpers import config_validation as cv
 
@@ -18,7 +18,7 @@ from .issues import DOMAIN
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
 from .registry_policy import RegistryPolicy
 from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
-from .users import async_resolve_users
+from .users import async_track_users
 
 LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = vol.Schema(
@@ -66,22 +66,23 @@ async def async_setup(hass, config):
     async_register_api(hass, store, policy, reconcilers)
     async_register_distribution_api(hass, config[DOMAIN].get("data_hub"))
     title = config[DOMAIN]["title"]
-    users, unknown = await async_resolve_users(hass, config[DOMAIN]["users"])
-    if unknown:
-        # Unlisted accounts see the contact-admin page; a restart picks up accounts added later.
-        LOGGER.warning("Panel accounts have no HA user", extra={"accounts": unknown})
-    for path, entry in (("ha-panel", None), ("ha-panel-settings", "settings"), ("ha-panel-entity-manager", "entity-manager"), ("ha-panel-distribution", "distribution")):
-        panel_config = {"title": title, "entry": entry}
-        if entry is None:
-            panel_config["users"] = users
+    module_url = f"/ha_panel/ha-panel.js?v={digest}"
+
+    async def register(path, entry, **extra):
+        # Removing first lets the users table be published again when HA's users change.
+        frontend.async_remove_panel(hass, path, warn_if_unknown=False)
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=path,
             webcomponent_name="hapanel-root",
             sidebar_title=title if entry is None else None,
             sidebar_icon="mdi:view-dashboard",
-            module_url=f"/ha_panel/ha-panel.js?v={digest}",
-            config={DOMAIN: panel_config},
+            module_url=module_url,
+            config={DOMAIN: {"title": title, "entry": entry} | extra},
             require_admin=entry is not None,
         )
+
+    for path, entry in (("ha-panel-settings", "settings"), ("ha-panel-entity-manager", "entity-manager"), ("ha-panel-distribution", "distribution")):
+        await register(path, entry)
+    await async_track_users(hass, config[DOMAIN]["users"], LOGGER, lambda users: register("ha-panel", None, users=users))
     return True
