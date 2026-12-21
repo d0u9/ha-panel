@@ -19,14 +19,15 @@ def by_step(answers):
     return lambda result: answers.get(result["step_id"])
 
 
-async def drive(hass, result, answer, own, done, manager=None):
+async def drive(hass, result, answer, own, done, manager=None, unreachable=()):
     """Answer each form step once with answer(result), None when there is none.
 
     result may be a partial one from HA's progress list; configuring without input shows its current step, as HA's
     frontend does.
 
     A flow this started and could not finish is dropped, HA's own is left. Return "" once the flow
-    finished or aborted with a reason in done, else the problem.
+    finished or aborted with a reason in done, None when a form reports an error in unreachable (the device
+    is not there yet: waiting, not failing), else the problem.
     """
     flows = manager if manager is not None else hass.config_entries.flow
     if "type" not in result:
@@ -46,6 +47,8 @@ async def drive(hass, result, answer, own, done, manager=None):
     if result["type"] in ("form", "menu"):
         if own:
             flows.async_abort(result["flow_id"])
+        if set((result.get("errors") or {}).values()) & set(unreachable):
+            return None
         return f"Stopped at {result['step_id']}: {result.get('errors') or 'no answer'}"
     if result["type"] == "abort" and result["reason"] not in done:
         return f"Aborted: {result['reason']}"

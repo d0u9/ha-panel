@@ -73,6 +73,8 @@ class Flows:
         if answer is None:
             return next(flow for flow in self.progress if flow["flow_id"] == flow_id)
         self.answers.append(answer)
+        if answer.get("host") == "192.0.2.99":
+            return {"type": "form", "flow_id": flow_id, "step_id": "user", "errors": {"base": "connection_error"}}
         if answer.get("noise_psk") == "wrong":
             return {"type": "form", "flow_id": flow_id, "step_id": "encryption_key", "errors": {"base": "invalid_psk"}}
         if len(self.answers) < len(self.steps):
@@ -152,6 +154,15 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(flows.answers[0], {"host": "192.0.2.10", "port": 6053})
         self.assertEqual(flows.aborted, ["own"])
         self.assertEqual(self.problems()["failures"][0]["mac"], MAC)
+
+    async def test_device_that_does_not_answer_at_its_address_waits_and_is_retried(self):
+        flows = Flows()
+        policy = self.policy(Hass(flows), [{"mac": MAC, "host": "192.0.2.99"}], {MAC: "key"})
+        await policy.reconcile()
+        self.assertEqual(flows.aborted, ["own"])
+        self.issues.async_create_issue.assert_not_called()
+        self.issues.async_delete_issue.assert_called_once()
+        self.assertIsNotNone(policy.retry_timer.cancel)
 
     async def test_reauth_gets_the_declared_key_and_actions_follow_the_declaration(self):
         entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC, source="user", data={})

@@ -10,6 +10,9 @@ KEY = "noise_psk"
 ALLOW = "allow_service_calls"
 DONE = ("already_configured", "reauth_successful")
 
+# ESPHome's user step reports this when nothing answers at the host and port.
+UNREACHABLE = ("connection_error",)
+
 
 def valid(device):
     port = device.get("port", 6053)
@@ -26,7 +29,8 @@ def valid(device):
 async def apply(hass, logger, _domain, device, key):
     """HA discovers devices and asks for a new key itself; this answers its flows.
 
-    Return "" once applied, None while HA has neither an entry nor a way to add one, else the problem.
+    Return "" once applied, None while HA has neither an entry nor a way to add one or the device does not
+    answer at its address, else the problem.
     """
     flows = hass.config_entries.flow
     answers = {"discovery_confirm": {}, "user": {"host": device.get("host"), "port": device.get("port", 6053)}}
@@ -47,7 +51,8 @@ async def apply(hass, logger, _domain, device, key):
         return await drive(hass, found[0], answer, own=False, done=DONE)
     if not device.get("host"):
         return None
-    return await drive(hass, await flows.async_init(DOMAIN, context={"source": SOURCE_USER}), answer, own=True, done=DONE)
+    return await drive(hass, await flows.async_init(DOMAIN, context={"source": SOURCE_USER}), answer, own=True, done=DONE,
+                       unreachable=UNREACHABLE)
 
 
 async def set_actions(hass, logger, entry, wanted):

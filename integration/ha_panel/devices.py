@@ -14,6 +14,7 @@ from . import esphome_adapter, generic_adapter, miio_adapter
 from .credentials import read_credentials
 from .flows import find_entry
 from .issues import report_unapplied
+from .retry import PendingRetry
 from .store import InvalidData, Section
 
 SECTION = "devices"
@@ -82,6 +83,8 @@ class DevicePolicy:
         self.logger = logger
         self.credentials = credentials
         self.lock = asyncio.Lock()
+        # HA sends no event when a device added by address comes online, so a waiting device is retried.
+        self.retry_timer = PendingRetry(hass, self.reconcile)
 
     def register(self):
         for event in (EVENT_HOMEASSISTANT_STARTED, EVENT_FLOW_DISCOVERED):
@@ -112,6 +115,7 @@ class DevicePolicy:
                     elif problem:
                         failures.append(where | {"error": problem})
             report_unapplied(self.hass, SECTION, {"failures": failures, "missing": missing})
+            self.retry_timer.update(bool(missing))
 
     async def known(self, integration):
         try:
