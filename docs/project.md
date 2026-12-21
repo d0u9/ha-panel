@@ -359,7 +359,7 @@ Publication remains declared pending source and publication migration.
 - [x] Define one declarative configuration contract for all administrator-managed
       panel settings, entity overrides, layouts and assets. Distribution rules
       already belong to the configuration repository.
-- [ ] Assign each authored fact one owner across ha-panel, HA and the configuration repository.
+- [x] Assign each authored fact one owner across ha-panel, HA and the configuration repository.
 - [x] Implement complete configuration export from Settings and validate the
       exported package without including runtime inventory, states or credentials.
 - [x] Track unresolved references and expose explicit reassignment or removal.
@@ -397,6 +397,10 @@ Publication remains declared pending source and publication migration.
 | User-to-subpage table, keyed by account name    | configuration repository  |
 | Floor plan image and layout                     | panel data store in HA    |
 | Entity visibility and requested overrides       | panel data store in HA    |
+| Deployed panel package (`ha_panel.desired`)     | configuration repository  |
+| Last applied package revision per section       | panel data store in HA    |
+| Data Hub connection settings                    | configuration repository  |
+| Entity names, areas, labels, hidden, disabled   | Home Assistant registry   |
 | Authored distribution rules                     | configuration repository  |
 | Collected entity records and publication status | n8n Data Hub              |
 | The `homedash.layout` format                    | homedash-glance           |
