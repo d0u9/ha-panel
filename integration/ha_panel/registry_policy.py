@@ -43,10 +43,15 @@ class RegistryPolicy:
             devices = device_registry.async_get(self.hass)
             for device in document["devices"]:
                 (kind, pair), = device["ref"].items()
-                entry = devices.async_get_device(**{kind + "s": {tuple(pair)}})
-                if entry is None:
+                matches = devices.async_get_devices(**{kind + "s": {tuple(pair)}})
+                if not matches:
                     missing.append(device["ref"])
                     continue
+                if len(matches) > 1:
+                    # Several integrations can report the same identifier or connection; never guess which one.
+                    failures.append({"device": device["ref"], "error": f"Matches {len(matches)} devices"})
+                    continue
+                entry = matches[0]
                 failures.extend(self.apply_device(devices, entry, device))
             self.report({"failures": failures, "missing": missing})
 

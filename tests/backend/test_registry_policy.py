@@ -39,8 +39,9 @@ class Devices:
     def __init__(self):
         self.entries, self.updates = {}, []
 
-    def async_get_device(self, identifiers=None, connections=None):
-        return self.entries.get(next(iter(identifiers or connections)))
+    def async_get_devices(self, identifiers=None, connections=None):
+        found = self.entries.get(next(iter(identifiers or connections)), [])
+        return found if isinstance(found, list) else [found]
 
     def async_update_device(self, device_id, **fields):
         self.updates.append((device_id, fields))
@@ -107,3 +108,8 @@ class RegistryPolicyTest(unittest.IsolatedAsyncioTestCase):
         ISSUES.async_delete_issue.assert_called_with(policy.hass, "ha_panel", "unapplied_registry")
         await policy.reconcile()
         self.assertEqual(len(devices.updates), 1)
+
+        plug = devices.entries[("mac", "00:00:00:00:00:01")]
+        devices.entries[("mac", "00:00:00:00:00:01")] = [plug, SimpleNamespace(id="device-2")]
+        await policy.reconcile()
+        self.assertEqual(policy.status["failures"], [{"device": DOCUMENT["devices"][0]["ref"], "error": "Matches 2 devices"}])
