@@ -34,8 +34,8 @@ class EntityPolicy:
             )
             try:
                 rules = decode_policy(content)
-            except InvalidData:
-                self.publish({"failures": [], "error": "Invalid entity policy."})
+            except InvalidData as error:
+                self.publish({"failures": [], "error": str(error)})
                 return
             registry = entity_registry.async_get(self.hass)
             failures = []

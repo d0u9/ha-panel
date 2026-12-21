@@ -1,17 +1,10 @@
+import { downloadText } from "../../core/download";
 import type { PageData } from "../../core/subpage";
 import { exportLayout, layoutFile } from "./adapters/homedash";
 import type { Layout } from "./layout/model";
 
 export function downloadLayout(text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = layoutFile;
-  try {
-    anchor.click();
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  }
+  downloadText(text, layoutFile, "application/json");
 }
 
 export async function copyLayout(text: string, container: HTMLElement | null): Promise<void> {

@@ -9,7 +9,13 @@
         "ha_panel": {
           "title": "Example home",
           "users": {
-            "example-alice-id": ["environment", "app-devices", "entity-manager", "settings"]
+            "example-alice-id": [
+              "environment",
+              "app-devices",
+              "entity-manager",
+              "settings",
+              "distribution"
+            ]
           }
         }
       }
@@ -30,6 +36,16 @@
       "config": {
         "ha_panel": {
           "entry": "entity-manager",
+          "title": "Example home"
+        }
+      }
+    },
+    "ha-panel-distribution": {
+      "url_path": "ha-panel-distribution",
+      "require_admin": true,
+      "config": {
+        "ha_panel": {
+          "entry": "distribution",
           "title": "Example home"
         }
       }

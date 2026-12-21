@@ -109,23 +109,13 @@ class StoreTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.store.save(section, filename, b"[]", version)
 
-    def test_mqtt_policy_accepts_independent_runtime_rules_and_rejects_topic_conflicts(self):
+    def test_legacy_mqtt_policy_requires_migration(self):
         section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
         _, version, _ = self.store.read(section, filename)
-        mqtt = {"enabled": True, "topic": "hub/example", "attributeNames": ["unit_of_measurement"],
-                "trigger": {"kind": "interval", "seconds": 60}, "qos": 1, "retain": True,
-                "historySeconds": [3600]}
-        rule = {"ref": {"entityId": "sensor.example"}, "hidden": True, "mqtt": mqtt}
-        content = json.dumps([rule]).encode()
-        version = self.store.save(section, filename, content, version)
-        self.assertEqual(self.store.read(section, filename)[0], content)
-        for invalid in (
-            [rule, {"ref": {"entityId": "sensor.example_other"}, "mqtt": mqtt}],
-            [{**rule, "mqtt": {**mqtt, "topic": "hub/#"}}],
-            [{**rule, "mqtt": {**mqtt, "trigger": {"kind": "interval", "seconds": 0}}}],
-        ):
-            with self.assertRaises(InvalidData):
-                self.store.save(section, filename, json.dumps(invalid).encode(), version)
+        rule = {"ref": {"entityId": "sensor.example"}, "mqtt": {"enabled": True}}
+        with self.assertRaisesRegex(InvalidData, "Legacy MQTT rules must be migrated"):
+            self.store.save(section, filename, json.dumps([rule]).encode(), version)
+        self.assertEqual(self.store.read(section, filename)[1], version)
 
     def test_shared_layout_contract(self):
         for path in (SAMPLES / "valid").glob("*.json"):

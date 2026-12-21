@@ -298,7 +298,12 @@ for those declarations and a reader of the hub's published status.
 The integration reads the hub's schemas and status through its authenticated,
 read-only interfaces using a deployment-managed service credential. HA
 authorizes the administrator-facing requests; the browser and exported
-documents receive no Data Hub credentials.
+documents receive no Data Hub credentials. Configure `ha_panel.data_hub.base_url`
+and `ha_panel.data_hub.token` through the configuration repository and assign
+the `distribution` subpage to the intended administrators. Legacy entity-policy
+files containing `mqtt` rules must be migrated before loading. The editor
+reads the authenticated publication status endpoint and uses the revision
+returned by the Data Hub validator for import provenance.
 
 Distribution rule editing uses file import and export:
 

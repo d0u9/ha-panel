@@ -1,6 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
 import type { Subpage } from "../../core/subpage";
-import type { PublicationStatus } from "../../data/collections/mqtt-status";
 import {
   createEntityPolicy,
   type EntityReference,
@@ -12,15 +11,12 @@ import {
   updateRules,
 } from "../../data/entity-policy";
 import { useAllStates } from "../../data/hass-hooks";
-import { changeMqttRule } from "../../data/mqtt-export";
 import { usePanelFileAccess } from "../../data/panel-data";
 import type { RegistryKind, RegistryModel } from "../../data/registry-model";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
-import { useMqttStatus } from "../../data/use-mqtt-status";
 import { useRegistries } from "../../data/use-registries";
 import text from "./en.json";
-import { MqttSettings } from "./MqttSettings";
 import {
   type EntityRow,
   entityRows,
@@ -133,7 +129,6 @@ function Row({
   registry,
   rule,
   errors,
-  publication,
   selected,
   select,
   change,
@@ -142,7 +137,6 @@ function Row({
   registry: RegistryModel;
   rule?: EntityRule;
   errors?: readonly string[];
-  publication?: PublicationStatus;
   selected: boolean;
   select: (checked: boolean) => void;
   change: (update: (rule: EntityRule) => EntityRule) => void;
@@ -190,19 +184,6 @@ function Row({
       ))}
       <td className="p-2">{row.state}</td>
       <EntitySwitches {...{ row, rule, change, edit }} />
-      <td className="p-2">
-        <MqttSettings
-          row={row}
-          rule={rule?.mqtt}
-          publication={publication}
-          onChange={(changeMqtt) =>
-            change((current) => ({
-              ...current,
-              mqtt: changeMqttRule(current.mqtt, changeMqtt),
-            }))
-          }
-        />
-      </td>
     </tr>
   );
 }
@@ -461,7 +442,6 @@ function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow
           </span>
           <BulkControls {...{ bulk, patch, registry }} disabled={!selection.length} />
           <BulkLabels {...{ registry, selection, editor }} />
-          <BulkMqtt {...{ selection, editor }} />
         </div>
         <EntityTable {...{ matches, registry, indexed, selected, setSelected, editor, group }} />
         <Unresolved {...{ rows, editor, selection }} />
@@ -488,18 +468,9 @@ function EntityTable({
   group: Field | "";
 }) {
   const status = useEntityPolicyStatus();
-  const mqttStatus = useMqttStatus();
-  const publications = new Map(
-    mqttStatus.publications.map((publication) => [referenceKey(publication.ref), publication]),
-  );
-  const publicationFor = (row: EntityRow) => {
-    const status = publications.get(referenceKey(row.ref));
-    return status?.topic === indexed.rule(row.id)?.mqtt?.topic ? status : undefined;
-  };
   return (
     <div className="overflow-auto rounded-surface border border-divider bg-surface">
       {status.error && <p role="alert">{status.error}</p>}
-      {mqttStatus.error && <p role="status">{mqttStatus.error}</p>}
       <table className="w-full text-control text-left">
         <EntityTableHeader {...{ matches, selected, setSelected }} />
         <tbody>
@@ -507,7 +478,7 @@ function EntityTable({
             <Fragment key={referenceKey(row.ref)}>
               {group && (index === 0 || matches[index - 1][group] !== row[group]) && (
                 <tr className="border-t border-divider bg-background">
-                  <th className="p-2" colSpan={12}>
+                  <th className="p-2" colSpan={11}>
                     {row[group]}
                   </th>
                 </tr>
@@ -517,7 +488,6 @@ function EntityTable({
                 {...{ row, registry }}
                 rule={indexed.rule(row.id)}
                 errors={status.failures[referenceKey(row.ref)]}
-                publication={publicationFor(row)}
                 selected={selected.includes(referenceKey(row.ref))}
                 select={(checked) =>
                   setSelected((current) =>
@@ -568,7 +538,6 @@ function EntityTableHeader({
           text.panel,
           text.ha,
           text.enabled,
-          text.mqttExport,
         ].map((label) => (
           <th className="p-2" key={label}>
             {label}
@@ -684,70 +653,6 @@ function BulkLabels({
         onClick={() => apply(false)}
       >
         {text.removeLabel}
-      </button>
-    </fieldset>
-  );
-}
-
-function BulkMqtt({
-  selection,
-  editor,
-}: {
-  selection: EntityRow[];
-  editor: ReturnType<typeof useEditor>;
-}) {
-  const [prefix, setPrefix] = useState("");
-  const byReference = new Map(selection.map((row) => [referenceKey(row.ref), row]));
-  function change(enabled: boolean) {
-    const chosen = enabled
-      ? selection
-      : selection.filter((row) =>
-          editor.rules.some(
-            (rule) => referenceKey(rule.ref) === referenceKey(row.ref) && rule.mqtt,
-          ),
-        );
-    editor.change(
-      chosen.map((row) => row.ref),
-      (rule) => {
-        const row = byReference.get(referenceKey(rule.ref));
-        const topic = prefix && row ? `${prefix.replace(/\/+$/, "")}/${row.id}` : "";
-        return {
-          ...rule,
-          mqtt: changeMqttRule(rule.mqtt, {
-            enabled,
-            ...(enabled && !rule.mqtt?.topic ? { topic } : {}),
-          }),
-        };
-      },
-    );
-  }
-  return (
-    <fieldset className="flex flex-wrap gap-2 items-center" disabled={!selection.length}>
-      <input
-        className="panel-control"
-        value={prefix}
-        aria-label={text.mqttPrefix}
-        placeholder={text.mqttPrefix}
-        onChange={(event) => setPrefix(event.target.value)}
-      />
-      <button
-        className="panel-control"
-        type="button"
-        disabled={
-          !prefix &&
-          selection.some(
-            (row) =>
-              !editor.rules.some(
-                (rule) => referenceKey(rule.ref) === referenceKey(row.ref) && rule.mqtt?.topic,
-              ),
-          )
-        }
-        onClick={() => change(true)}
-      >
-        {text.mqttEnable}
-      </button>
-      <button className="panel-control" type="button" onClick={() => change(false)}>
-        {text.mqttDisable}
       </button>
     </fieldset>
   );

@@ -11,7 +11,6 @@ import {
   referenceKey,
   updateRules,
 } from "../src/data/entity-policy";
-import { changeMqttRule, newMqttRule } from "../src/data/mqtt-export";
 import { createRegistryModel } from "../src/data/registry-model";
 import {
   entityRows,
@@ -112,30 +111,10 @@ it("mounts entity management only through the assigned admin standalone destinat
   ).toBeUndefined();
 });
 
-it("keeps MQTT export independent of visibility, supports runtime-only entities and rejects conflicting topics", () => {
-  const ref = { entityId: runtimeId };
-  const mqtt = changeMqttRule(newMqttRule("hub/example/temperature"), {
-    enabled: true,
-    attributeNames: ["unit_of_measurement"],
-  });
-  const rules = updateRules([], [ref], (rule) => ({ ...rule, hidden: true, mqtt }));
-  expect(createEntityPolicy(rules, registry()).visible(runtimeId)).toBe(false);
-  const shown = updateRules(rules, [ref], (rule) => ({ ...rule, hidden: undefined }));
-  expect(shown[0].mqtt).toEqual(mqtt);
-  expect(entityPolicySource.validate({ [entityPolicyFile]: shown })).toEqual(shown);
-  const disabled = updateRules(shown, [ref], (rule) => ({
-    ...rule,
-    mqtt: changeMqttRule(rule.mqtt, { enabled: false }),
-  }));
-  expect(disabled[0].mqtt?.topic).toBe(mqtt.topic);
+it("requires migration of legacy MQTT rules", () => {
   expect(() =>
     entityPolicySource.validate({
-      [entityPolicyFile]: [...shown, { ref: { entityId: "sensor.example_other" }, mqtt }],
+      [entityPolicyFile]: [{ ref: { entityId: runtimeId }, mqtt: { enabled: true } }],
     }),
-  ).toThrow();
-  expect(() =>
-    entityPolicySource.validate({
-      [entityPolicyFile]: [{ ref, mqtt: { ...mqtt, topic: "hub/#" } }],
-    }),
-  ).toThrow();
+  ).toThrow("Legacy MQTT rules must be migrated");
 });

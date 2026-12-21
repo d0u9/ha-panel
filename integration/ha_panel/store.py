@@ -80,15 +80,14 @@ def decode_policy(content):
         rules = json.loads(content)
         if not isinstance(rules, list):
             raise ValueError()
-        seen, topics = set(), set()
+        seen = set()
         for rule in rules:
+            if isinstance(rule, dict) and "mqtt" in rule:
+                raise InvalidData("Legacy MQTT rules must be migrated before loading.")
             validate_rule(rule, seen)
-            mqtt = rule.get("mqtt")
-            if mqtt and mqtt["enabled"]:
-                if mqtt["topic"] in topics:
-                    raise ValueError("Duplicate MQTT topic.")
-                topics.add(mqtt["topic"])
         return rules
+    except InvalidData:
+        raise
     except (ValueError, TypeError, KeyError, AttributeError) as error:
         raise InvalidData("Invalid entity policy.") from error
 
@@ -109,13 +108,11 @@ def validate_rule(rule, seen):
     if "domain" in ref and not valid_string(ref["domain"], r"[a-z0-9_]+"):
         raise ValueError()
     identity = tuple(sorted(ref.items()))
-    if identity in seen or set(rule) - {"ref", "hidden", "settings", "mqtt"}:
+    if identity in seen or set(rule) - {"ref", "hidden", "settings"}:
         raise ValueError()
     seen.add(identity)
     if "hidden" in rule and rule["hidden"] is not True:
         raise ValueError()
-    if "mqtt" in rule:
-        validate_mqtt(rule["mqtt"])
     settings = rule.get("settings", {})
     if "entityId" in ref and settings:
         raise ValueError()
@@ -128,38 +125,6 @@ def validate_rule(rule, seen):
             continue
         if key == "labels" and isinstance(value, list) and all(isinstance(label, str) and label for label in value):
             continue
-        raise ValueError()
-
-
-def positive_seconds(value):
-    return type(value) is int and 0 < value <= 9007199254740991
-
-
-def valid_mqtt_topic(value):
-    return isinstance(value, str) and bool(value) and not any(
-        char in value for char in ("+", "#", "\0")
-    ) and len(value.encode("utf-8")) <= 65535
-
-
-def validate_mqtt(rule):
-    if set(rule) != {"enabled", "topic", "attributeNames", "trigger", "qos", "retain", "historySeconds"}:
-        raise ValueError()
-    if type(rule["enabled"]) is not bool or type(rule["retain"]) is not bool:
-        raise ValueError()
-    if not valid_mqtt_topic(rule["topic"]) and not (not rule["enabled"] and rule["topic"] == ""):
-        raise ValueError()
-    if type(rule["qos"]) is not int or rule["qos"] not in (0, 1, 2):
-        raise ValueError()
-    attributes = rule["attributeNames"]
-    if not isinstance(attributes, list) or not all(isinstance(value, str) and value for value in attributes) or len(set(attributes)) != len(attributes):
-        raise ValueError()
-    history = rule["historySeconds"]
-    if not isinstance(history, list) or not all(positive_seconds(value) for value in history) or len(set(history)) != len(history):
-        raise ValueError()
-    trigger = rule["trigger"]
-    if trigger == {"kind": "change"}:
-        return
-    if set(trigger) != {"kind", "seconds"} or trigger["kind"] != "interval" or not positive_seconds(trigger["seconds"]):
         raise ValueError()
 
 

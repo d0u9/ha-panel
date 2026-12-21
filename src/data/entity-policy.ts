@@ -1,5 +1,4 @@
 import type { DataSource } from "../core/subpage";
-import { type MqttExportRule, validMqttRule } from "./mqtt-export";
 import { isRecord } from "./record";
 import type { RegistryModel } from "./registry-model";
 
@@ -21,7 +20,6 @@ export interface EntityRule {
   ref: EntityReference;
   hidden?: true;
   settings?: EntitySettings;
-  mqtt?: MqttExportRule;
 }
 
 export const entityPolicyFile = "entity-policy.json";
@@ -87,11 +85,10 @@ function validSettings(value: unknown, ref: EntityReference): boolean {
 function validRule(rule: unknown): rule is EntityRule {
   return (
     isRecord(rule) &&
-    Object.keys(rule).every((key) => ["ref", "hidden", "settings", "mqtt"].includes(key)) &&
+    Object.keys(rule).every((key) => ["ref", "hidden", "settings"].includes(key)) &&
     validReference(rule.ref) &&
     (rule.hidden === undefined || rule.hidden === true) &&
-    validSettings(rule.settings, rule.ref) &&
-    (rule.mqtt === undefined || validMqttRule(rule.mqtt))
+    validSettings(rule.settings, rule.ref)
   );
 }
 
@@ -100,6 +97,8 @@ export const entityPolicySource: DataSource<EntityRule[]> = {
   dataFiles: [entityPolicyFile],
   validate(files) {
     const rules = files[entityPolicyFile];
+    if (Array.isArray(rules) && rules.some((rule) => isRecord(rule) && Object.hasOwn(rule, "mqtt")))
+      throw new Error("Legacy MQTT rules must be migrated before loading.");
     if (
       !Array.isArray(rules) ||
       !rules.every(validRule) ||
@@ -107,8 +106,6 @@ export const entityPolicySource: DataSource<EntityRule[]> = {
     ) {
       throw new Error("Invalid entity policy.");
     }
-    const topics = rules.flatMap((rule) => (rule.mqtt?.enabled ? [rule.mqtt.topic] : []));
-    if (new Set(topics).size !== topics.length) throw new Error("MQTT topics must be unique.");
     return rules;
   },
 };
@@ -138,8 +135,7 @@ export function updateRules(
   for (const ref of refs) {
     const key = referenceKey(ref);
     const next = change(byReference.get(key) ?? { ref });
-    if (next.hidden || next.mqtt || Object.keys(next.settings ?? {}).length)
-      byReference.set(key, next);
+    if (next.hidden || Object.keys(next.settings ?? {}).length) byReference.set(key, next);
     else byReference.delete(key);
   }
   return Array.from(byReference.values());
