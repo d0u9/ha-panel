@@ -33,11 +33,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: ha-panel
-      - run: tar -czf ha-panel.tar.gz code ha_panel.yaml
-      - run: sha256sum ha-panel.tar.gz > ha-panel.tar.gz.sha256
-      - run: gh release create "$GITHUB_REF_NAME" ha-panel.tar.gz ha-panel.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --generate-notes
+          path: dist
+      - run: sh scripts/archive.sh
+      - run: gh release create "$GITHUB_REF_NAME" dist/ha-panel.tar.gz dist/ha-panel.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

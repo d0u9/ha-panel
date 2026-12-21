@@ -434,7 +434,10 @@ Acceptance:
   `ha-panel.js`, whose element is `hapanel-root`. Main and standalone URLs are
   `/ha-panel`, `/ha-panel-settings` and `/ha-panel-entity-manager`. The panel uses the single YAML title.
 - Releases publish the code package and configuration example with a SHA-256
-  checksum. Installation replaces code only and preserves the data directory.
+  checksum. `npm run release:local` builds the same archive from the working
+  tree for testing, versioned `0.0.0-dev+<commit>` (`.dirty` with uncommitted
+  changes); only tagged releases are committed to the configuration
+  repository. Installation replaces code only and preserves the data directory.
   The module URL incorporates its content hash to invalidate browser caches.
 - Home Assistant is not pinned. Each release lists the HA release series it
   was tested on in `integration/ha_panel/tested.json`. On another series the
