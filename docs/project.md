@@ -385,8 +385,9 @@ this panel and are deleted, never migrated.
    then ignores it. Automations cannot either: their triggers expand label
    groups against the current entity registry. Both move to ha_panel with
    the registry section.
-4. Move per-entity settings (disabled entities) into `entity-manager`
-   desired configuration; the script stops writing entity registry fields.
+4. Move per-entity settings (disabled entities, automation group labels)
+   and automations to ha_panel. Deferred to step 6: the entities exist only
+   once their integration adds them, so they move with the integrations.
 5. Add a registry section (done): `registry/registry.json` declares areas
    and labels by ID with name and icon, and devices by an HA identifier or
    connection pair with name and area. It is reconciled at startup, on
