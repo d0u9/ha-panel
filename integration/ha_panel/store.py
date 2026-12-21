@@ -202,19 +202,23 @@ class PanelStore:
     def apply_desired(self, desired):
         """Apply each changed section of a deployed package; return a report per section."""
         report = {}
-        applied = self.applied()
+        try:
+            applied = self.applied()
+        except (OSError, ValueError) as error:
+            applied = {}
+            report[APPLIED_FILE] = f"failed: {error!r}"
         for section in SECTIONS:
             source = Path(desired) / section
-            if not source.is_dir():
-                continue
-            files = {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
-            digest = package_revision(files)
-            if applied.get(section) == digest:
-                report[section] = "unchanged"
-                continue
             try:
+                if not source.is_dir():
+                    continue
+                files = {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
+                digest = package_revision(files)
+                if applied.get(section) == digest:
+                    report[section] = "unchanged"
+                    continue
                 self.apply_section(section, files)
-            except (FileNotFoundError, InvalidData, Conflict) as error:
+            except (OSError, ValueError, Conflict) as error:
                 report[section] = f"failed: {error!r}"
                 continue
             applied[section] = digest
@@ -244,12 +248,16 @@ class PanelStore:
         return json.loads(path.read_bytes()) if path.is_file() else {}
 
     def apply_section(self, section, files):
-        document = SECTIONS[section].document
-        for filename, content in files.items():
-            if filename != document:
-                path = self.path(section, filename)
-                self.ensure_directory(path.parent)
-                self.atomic_write(path, content)
+        definition = SECTIONS[section]
+        document = definition.document
+        assets = {self.path(section, name): content for name, content in files.items() if name != document}
+        if document in files:
+            asset = definition.validate(files[document])
+            if asset is not None and asset not in files and self.current_revision(section, asset) is None:
+                raise InvalidData("Document must reference an allowed asset.")
+        for path, content in assets.items():
+            self.ensure_directory(path.parent)
+            self.atomic_write(path, content)
         if document in files:
             self.save(section, document, files[document], self.current_revision(section, document))
 

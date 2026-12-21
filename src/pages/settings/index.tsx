@@ -17,7 +17,8 @@ function useExport() {
       link.href = url;
       link.download = "ha-panel-config.zip";
       link.click();
-      URL.revokeObjectURL(url);
+      // Revoke after the browser has started the download.
+      setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {

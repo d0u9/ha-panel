@@ -38,7 +38,11 @@ async def async_setup(hass, config):
     store = PanelStore(code.parent / "data")
     desired = config[DOMAIN].get("desired")
     if desired:
-        report = await hass.async_add_executor_job(store.apply_desired, desired)
+        try:
+            report = await hass.async_add_executor_job(store.apply_desired, desired)
+        except OSError as error:
+            # The panel still starts with the stored configuration; the next startup retries.
+            report = {"applied-record": f"failed: {error!r}"}
         for section, status in report.items():
             level = logging.WARNING if status.startswith("failed") else logging.INFO
             LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})

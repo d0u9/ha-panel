@@ -189,3 +189,22 @@ class DesiredPackageTest(unittest.TestCase):
         self.assertEqual(fresh.apply_desired(target)["environment"], "applied")
         self.assertEqual(fresh.read("environment", "layout.json")[0], self.layout)
         self.assertEqual(fresh.read("environment", "floorplan.svg")[0], b"<svg/>")
+
+    def test_invalid_document_writes_no_asset(self):
+        (self.desired / "layout.json").write_bytes(b"{}")
+        self.store.apply_desired(self.desired.parent)
+        self.assertIsNone(self.store.current_revision("environment", "floorplan.svg"))
+
+    def test_corrupt_applied_record_reapplies(self):
+        self.store.apply_desired(self.desired.parent)
+        (self.store.root / store_module.APPLIED_FILE).write_text("{")
+        report = self.store.apply_desired(self.desired.parent)
+        self.assertTrue(report[store_module.APPLIED_FILE].startswith("failed"))
+        self.assertEqual(report["environment"], "applied")
+
+    def test_unreadable_file_fails_section_only(self):
+        unreadable = self.desired / "floorplan.svg"
+        unreadable.chmod(0)
+        self.addCleanup(unreadable.chmod, 0o644)
+        report = self.store.apply_desired(self.desired.parent)
+        self.assertTrue(report["environment"].startswith("failed: PermissionError"))
