@@ -3,6 +3,10 @@
     "untested_version": {
       "title": "HA Panel is not tested on Home Assistant {version}",
       "description": "This HA Panel release was tested on Home Assistant {tested}. It still loads, but some features may not work. Install an HA Panel release tested on this version when one is available."
+    },
+    "unapplied": {
+      "title": "HA Panel {section} configuration is not fully applied",
+      "description": "Some declared objects are missing from Home Assistant or could not be updated. HA Panel keeps the configuration and retries when the registries change or the configuration is saved. Details: {details}"
     }
   }
 }

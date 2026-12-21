@@ -17,6 +17,9 @@ def module(name, **fields):
     return result
 
 
+ISSUES = Mock()
+
+
 def load_policy(registry, available_areas):
     package = module("test_ha_panel", __path__=[str(ROOT)])
     entity_registry = module(
@@ -43,7 +46,7 @@ def load_policy(registry, available_areas):
         "homeassistant.exceptions": module("homeassistant.exceptions", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module(
             "homeassistant.helpers", entity_registry=entity_registry,
-            area_registry=area_registry, label_registry=label_registry,
+            area_registry=area_registry, label_registry=label_registry, issue_registry=ISSUES,
         ),
     }
     name = "test_ha_panel.entity_policy"
@@ -97,6 +100,8 @@ class ReconciliationTest(unittest.IsolatedAsyncioTestCase):
 
         await policy.reconcile()
         self.assertEqual(registry.updates, [])
+        self.assertEqual(policy.status["missing"], [ref])
+        self.assertEqual(ISSUES.async_create_issue.call_args.args[2], "unapplied_entity-manager")
         registry.entry = SimpleNamespace(
             entity_id="sensor.example_original", area_id=None, name=None, disabled_by="user"
         )
@@ -109,7 +114,8 @@ class ReconciliationTest(unittest.IsolatedAsyncioTestCase):
         areas.add("example-area")
         await policy.reconcile()
         self.assertEqual(registry.entry.area_id, "example-area")
-        self.assertEqual(policy.status, {"failures": []})
+        self.assertEqual(policy.status, {"failures": [], "missing": []})
+        ISSUES.async_delete_issue.assert_called_with(policy.hass, "ha_panel", "unapplied_entity-manager")
         update_count = len(registry.updates)
         await policy.reconcile()
         self.assertEqual(len(registry.updates), update_count)

@@ -47,6 +47,9 @@ class Devices:
         next(e for e in self.entries.values() if e.id == device_id).__dict__.update(fields)
 
 
+ISSUES = Mock()
+
+
 def load(areas, labels, devices):
     areas.async_get_area, labels.async_get_label = areas.get, labels.get
     helpers = module(
@@ -54,6 +57,7 @@ def load(areas, labels, devices):
         area_registry=module("a", EVENT_AREA_REGISTRY_UPDATED="area", async_get=lambda hass: areas),
         label_registry=module("l", EVENT_LABEL_REGISTRY_UPDATED="label", async_get=lambda hass: labels),
         device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device", async_get=lambda hass: devices),
+        issue_registry=ISSUES,
     )
     modules = {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
@@ -94,10 +98,12 @@ class RegistryPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(labels.get("label_a").name, "Label A")
         self.assertEqual(policy.status["missing"], [DOCUMENT["devices"][0]["ref"]])
         logger.warning.assert_called_once()
+        self.assertEqual(ISSUES.async_create_issue.call_args.args[2], "unapplied_registry")
 
         devices.entries[("mac", "00:00:00:00:00:01")] = SimpleNamespace(id="device-1", name_by_user=None, area_id=None)
         await policy.reconcile()
         self.assertEqual(devices.updates, [("device-1", {"name_by_user": "Example Plug", "area_id": "area_a"})])
         self.assertEqual(policy.status, {"failures": [], "missing": []})
+        ISSUES.async_delete_issue.assert_called_with(policy.hass, "ha_panel", "unapplied_registry")
         await policy.reconcile()
         self.assertEqual(len(devices.updates), 1)

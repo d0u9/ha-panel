@@ -7,6 +7,7 @@ from homeassistant.helpers import area_registry, entity_registry, label_registry
 from homeassistant.exceptions import HomeAssistantError
 
 from .entity_reference import resolve_reference
+from .issues import report_unapplied
 from .store import InvalidData, POLICY_FILE, POLICY_SECTION, decode_policy
 
 
@@ -15,7 +16,7 @@ class EntityPolicy:
         self.hass = hass
         self.store = store
         self.lock = asyncio.Lock()
-        self.status = {"failures": []}
+        self.status = {"failures": [], "missing": []}
         self.listeners = set()
 
     def register(self):
@@ -35,23 +36,27 @@ class EntityPolicy:
             try:
                 rules = decode_policy(content)
             except InvalidData as error:
-                self.publish({"failures": [], "error": str(error)})
+                self.publish({"failures": [], "missing": [], "error": str(error)})
                 return
             registry = entity_registry.async_get(self.hass)
-            failures = []
+            failures, missing = [], []
             for rule in rules:
                 ref = rule["ref"]
                 settings = rule.get("settings", {})
                 if not settings:
                     continue
                 entity_id = resolve_reference(registry, ref)
-                if entity_id is not None:
-                    errors = self.apply(registry, entity_id, settings)
-                    if errors:
-                        failures.append({"ref": ref, "errors": errors})
-            self.publish({"failures": failures})
+                if entity_id is None:
+                    missing.append(ref)
+                    continue
+                errors = self.apply(registry, entity_id, settings)
+                if errors:
+                    failures.append({"ref": ref, "errors": errors})
+            self.publish({"failures": failures, "missing": missing})
 
     def publish(self, status):
+        # Every run reports: an issue stored by an earlier HA run clears on the first clean run.
+        report_unapplied(self.hass, POLICY_SECTION, status)
         if status == self.status:
             return
         self.status = status

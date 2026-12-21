@@ -6,6 +6,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry, device_registry, label_registry
 
+from .issues import report_unapplied
 from .store import InvalidData, REGISTRY_FILE, REGISTRY_SECTION, decode_registry
 
 
@@ -79,6 +80,8 @@ class RegistryPolicy:
         return []
 
     def report(self, status):
+        # Every run reports: an issue stored by an earlier HA run clears on the first clean run.
+        report_unapplied(self.hass, REGISTRY_SECTION, status)
         if status == self.status:
             return
         self.status = status

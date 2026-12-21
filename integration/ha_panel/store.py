@@ -9,6 +9,7 @@ import re
 import tempfile
 import zipfile
 from io import BytesIO
+import ipaddress
 from threading import Lock
 from typing import NamedTuple, Callable
 
@@ -179,6 +180,33 @@ def validate_registry(content):
     decode_registry(content)
 
 
+HTTP_SECTION = "http"
+HTTP_FILE = "http.json"
+EMPTY_HTTP = b"{}"
+HTTP_FIELDS = {"use_x_forwarded_for", "trusted_proxies"}
+
+
+def decode_http(content):
+    """Return the declared proxy settings; an empty object leaves HA's HTTP settings alone."""
+    try:
+        document = json.loads(content)
+        if document == {}:
+            return document
+        proxies = document["trusted_proxies"]
+        if set(document) != HTTP_FIELDS or not isinstance(document["use_x_forwarded_for"], bool):
+            raise ValueError()
+        # HA stores each network in this canonical form, so declared and stored values compare exactly.
+        if not isinstance(proxies, list) or any(str(ipaddress.ip_network(proxy)) != proxy for proxy in proxies):
+            raise ValueError()
+        return document
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise InvalidData("Invalid HTTP configuration.") from error
+
+
+def validate_http(content):
+    decode_http(content)
+
+
 class Section(NamedTuple):
     document: str
     validate: Callable
@@ -190,6 +218,7 @@ SECTIONS = {
     "environment": Section("layout.json", validate_layout, asset_mime="image/"),
     POLICY_SECTION: Section(POLICY_FILE, validate_policy, default=EMPTY_POLICY),
     REGISTRY_SECTION: Section(REGISTRY_FILE, validate_registry, default=EMPTY_REGISTRY),
+    HTTP_SECTION: Section(HTTP_FILE, validate_http, default=EMPTY_HTTP),
 }
 
 

@@ -12,12 +12,13 @@ from homeassistant.helpers import config_validation as cv
 from .api import async_register_api
 from .compat import async_check_version
 from .entity_policy import EntityPolicy
+from .http_policy import HttpPolicy
+from .issues import DOMAIN
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
 from .registry_policy import RegistryPolicy
-from .store import APPLIED_FILE, POLICY_SECTION, REGISTRY_SECTION, PanelStore
+from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
 from .users import async_resolve_users
 
-DOMAIN = "ha_panel"
 LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({
@@ -51,10 +52,14 @@ async def async_setup(hass, config):
             level = logging.WARNING if status.startswith("failed") else logging.INFO
             LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
     policy = EntityPolicy(hass, store)
-    registry = RegistryPolicy(hass, store, LOGGER)
-    for reconciler in (registry, policy):
+    reconcilers = {
+        REGISTRY_SECTION: RegistryPolicy(hass, store, LOGGER),
+        POLICY_SECTION: policy,
+        HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
+    }
+    for reconciler in reconcilers.values():
         reconciler.register()
-    async_register_api(hass, store, policy, {POLICY_SECTION: policy, REGISTRY_SECTION: registry})
+    async_register_api(hass, store, policy, reconcilers)
     async_register_distribution_api(hass, config[DOMAIN].get("data_hub"))
     title = config[DOMAIN]["title"]
     users, unknown = await async_resolve_users(hass, config[DOMAIN]["users"])

@@ -392,7 +392,20 @@ this panel and are deleted, never migrated.
    connection pair with name and area. It is reconciled at startup, on
    device, area and label registry changes and on save. Undeclared areas
    and labels are left alone; missing devices are logged and applied when
-   they appear. HTTP proxy settings and automations remain separate steps.
+   they appear.
+   An `http/http.json` section (done) declares `use_x_forwarded_for` and
+   `trusted_proxies`; an empty object leaves HA's HTTP settings alone. After
+   startup and on save, ha_panel stores a differing setting as HA's pending
+   HTTP configuration and restarts HA, which tries it; the next startup
+   promotes it. A failed trial is reported, not retried, until the section
+   is saved again.
+   Automations stay HA-native YAML in the configuration repository: a template trigger over
+   `label_entities('<label>')` follows label membership as the entity
+   registry changes, so ha_panel generates none. Group labels are entity
+   settings in the `entity-manager` section (step 4).
+   Each reconciler reports missing and failed objects as one Repairs issue
+   per section, retries on its registry events and on save, and clears the
+   issue on the first clean run.
 6. Add an integrations section that runs config flows for declared devices,
    with secrets read from a separate read-only input that is never exported.
 7. Replace account creation and onboarding, or reduce them to a minimal
@@ -405,7 +418,7 @@ Acceptance:
       registry changes and reconnects, independently of discovery order.
 - [ ] Support fresh installation, existing deployments, missing entities,
       additions, removals, renames, replacements and newly introduced integrations.
-- [ ] Report applied, pending and failed configuration; safely retry recoverable
+- [x] Report applied, pending and failed configuration; safely retry recoverable
       failures and preserve unresolved authored references.
 - [ ] Verify persistent storage and backup ownership, and reproducible fresh
       deployment and recovery, including MQTT publication and Matter discovery

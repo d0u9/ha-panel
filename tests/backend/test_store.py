@@ -126,6 +126,21 @@ class StoreTest(unittest.TestCase):
             with self.subTest(document=document), self.assertRaises(InvalidData):
                 self.store.save(section, filename, json.dumps(document).encode(), version)
 
+    def test_http_accepts_its_contract_and_rejects_the_rest(self):
+        section, filename = store_module.HTTP_SECTION, store_module.HTTP_FILE
+        _, version, _ = self.store.read(section, filename)
+        valid = {"use_x_forwarded_for": True, "trusted_proxies": ["10.0.0.0/24", "fd00::1/128"]}
+        version = self.store.save(section, filename, json.dumps(valid).encode(), version)
+        for document in (
+            dict(valid, trusted_proxies=["10.0.0.5/24"]),
+            dict(valid, trusted_proxies=["proxy.example"]),
+            dict(valid, use_x_forwarded_for="yes"),
+            {"trusted_proxies": ["10.0.0.0/24"]},
+            dict(valid, server_port=8124),
+        ):
+            with self.subTest(document=document), self.assertRaises(InvalidData):
+                self.store.save(section, filename, json.dumps(document).encode(), version)
+
     def test_legacy_mqtt_policy_requires_migration(self):
         section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
         _, version, _ = self.store.read(section, filename)
