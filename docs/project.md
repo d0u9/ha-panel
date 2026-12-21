@@ -376,10 +376,10 @@ this panel and are deleted, never migrated.
 
 1. Install `ha_panel` from the configuration repository (done): the latest release archive,
    checked against its GitHub SHA-256 digest, and the `ha_panel:` YAML block.
-   The read-only `desired` tree is added when the configuration repository first supplies a
-   section.
-2. Delete the script's dashboard, its dashboard package and the floor plan
-   copy it serves; confirm nothing else references them first.
+   The configuration repository mounts the read-only `desired` tree with the registry and http
+   sections; a change restarts HA.
+2. Delete the script's dashboard and the floor plan copy it serves (done).
+   The Home Dash package feeds a physical display and stays.
 3. Move core settings and number helpers to HA's native YAML (done). HTTP
    proxy settings cannot follow: HA 2026.12 imports `http:` YAML once and
    then ignores it. Automations cannot either: their triggers expand label
@@ -399,10 +399,11 @@ this panel and are deleted, never migrated.
    HTTP configuration and restarts HA, which tries it; the next startup
    promotes it. A failed trial is reported, not retried, until the section
    is saved again.
-   Automations stay HA-native YAML in the configuration repository: a template trigger over
-   `label_entities('<label>')` follows label membership as the entity
-   registry changes, so ha_panel generates none. Group labels are entity
-   settings in the `entity-manager` section (step 4).
+   Automations are open: their state triggers use the triggering entity and
+   its old and new states, which a template trigger does not give. HA
+   2026.12 entity-target triggers (such as `battery.level_changed`) accept a
+   `label_id` target and would let the configuration repository keep plain YAML; that changes the
+   trigger semantics and needs a decision.
    Each reconciler reports missing and failed objects as one Repairs issue
    per section, retries on its registry events and on save, and clears the
    issue on the first clean run.
