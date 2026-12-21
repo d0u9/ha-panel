@@ -6,7 +6,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import callback
 import voluptuous as vol
 
-from .store import Conflict, InvalidData, POLICY_SECTION
+from .store import Conflict, InvalidData
 
 
 class DataView(HomeAssistantView):
@@ -14,11 +14,11 @@ class DataView(HomeAssistantView):
     name = "api:ha_panel:data"
     requires_auth = True
 
-    def __init__(self, hass, store, subscribers, policy):
+    def __init__(self, hass, store, subscribers, reconcilers):
         self.hass = hass
         self.store = store
         self.subscribers = subscribers
-        self.policy = policy
+        self.reconcilers = reconcilers
 
     async def get(self, request, section, filename):
         try:
@@ -49,8 +49,8 @@ class DataView(HomeAssistantView):
         except FileNotFoundError as error:
             raise web.HTTPNotFound() from error
 
-        if section == POLICY_SECTION:
-            await self.policy.reconcile()
+        if section in self.reconcilers:
+            await self.reconcilers[section].reconcile()
         for connection, message_id in tuple(self.subscribers):
             connection.send_message(websocket_api.event_message(message_id, {"section": section}))
         return web.Response(status=204, headers={"ETag": version})
@@ -75,9 +75,9 @@ class ExportView(HomeAssistantView):
         )
 
 
-def async_register_api(hass, store, policy):
+def async_register_api(hass, store, policy, reconcilers):
     subscribers = set()
-    hass.http.register_view(DataView(hass, store, subscribers, policy))
+    hass.http.register_view(DataView(hass, store, subscribers, reconcilers))
     hass.http.register_view(ExportView(hass, store))
 
     @websocket_api.websocket_command({vol.Required("type"): "ha_panel/subscribe"})

@@ -109,6 +109,23 @@ class StoreTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.store.save(section, filename, b"[]", version)
 
+    def test_registry_accepts_its_contract_and_rejects_the_rest(self):
+        section, filename = store_module.REGISTRY_SECTION, store_module.REGISTRY_FILE
+        _, version, _ = self.store.read(section, filename)
+        device = {"ref": {"identifier": ["example", "node-1"]}, "area_id": "area_a"}
+        valid = {"areas": {"area_a": {"name": "Area A"}}, "labels": {}, "devices": [device]}
+        version = self.store.save(section, filename, json.dumps(valid).encode(), version)
+        for document in (
+            dict(valid, areas={"Area A": {"name": "Area A"}}),
+            dict(valid, labels={"label_a": {"name": " "}}),
+            dict(valid, devices=[device, device]),
+            dict(valid, devices=[{"ref": {"identifier": ["example", "node-1"]}}]),
+            dict(valid, devices=[{"ref": {"serial": ["example", "1"]}, "name": "Example"}]),
+            {"areas": {}, "labels": {}},
+        ):
+            with self.subTest(document=document), self.assertRaises(InvalidData):
+                self.store.save(section, filename, json.dumps(document).encode(), version)
+
     def test_legacy_mqtt_policy_requires_migration(self):
         section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
         _, version, _ = self.store.read(section, filename)

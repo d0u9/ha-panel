@@ -13,7 +13,8 @@ from .api import async_register_api
 from .compat import async_check_version
 from .entity_policy import EntityPolicy
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
-from .store import APPLIED_FILE, PanelStore
+from .registry_policy import RegistryPolicy
+from .store import APPLIED_FILE, POLICY_SECTION, REGISTRY_SECTION, PanelStore
 from .users import async_resolve_users
 
 DOMAIN = "ha_panel"
@@ -50,8 +51,10 @@ async def async_setup(hass, config):
             level = logging.WARNING if status.startswith("failed") else logging.INFO
             LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
     policy = EntityPolicy(hass, store)
-    policy.register()
-    async_register_api(hass, store, policy)
+    registry = RegistryPolicy(hass, store, LOGGER)
+    for reconciler in (registry, policy):
+        reconciler.register()
+    async_register_api(hass, store, policy, {POLICY_SECTION: policy, REGISTRY_SECTION: registry})
     async_register_distribution_api(hass, config[DOMAIN].get("data_hub"))
     title = config[DOMAIN]["title"]
     users, unknown = await async_resolve_users(hass, config[DOMAIN]["users"])

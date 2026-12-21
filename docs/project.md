@@ -385,8 +385,12 @@ this panel and are deleted, never migrated.
    the registry section.
 4. Move per-entity settings (disabled entities) into `entity-manager`
    desired configuration; the script stops writing entity registry fields.
-5. Add a registry section: areas, labels, device names and device areas,
-   referenced by stable identifiers and reconciled on registry changes.
+5. Add a registry section (done): `registry/registry.json` declares areas
+   and labels by ID with name and icon, and devices by an HA identifier or
+   connection pair with name and area. It is reconciled at startup, on
+   device, area and label registry changes and on save. Undeclared areas
+   and labels are left alone; missing devices are logged and applied when
+   they appear. HTTP proxy settings and automations remain separate steps.
 6. Add an integrations section that runs config flows for declared devices,
    with secrets read from a separate read-only input that is never exported.
 7. Replace account creation and onboarding, or reduce them to a minimal
