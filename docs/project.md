@@ -378,8 +378,11 @@ this panel and are deleted, never migrated.
    `ha_panel:` YAML block and a read-only `desired` tree.
 2. Delete the script's dashboard, its dashboard package and the floor plan
    copy it serves; confirm nothing else references them first.
-3. Move core settings, HTTP proxy settings, number helpers and automations to
-   HA's native YAML, after verifying each on the supported HA version.
+3. Move core settings and number helpers to HA's native YAML (done). HTTP
+   proxy settings cannot follow: HA 2026.12 imports `http:` YAML once and
+   then ignores it. Automations cannot either: their triggers expand label
+   groups against the current entity registry. Both move to ha_panel with
+   the registry section.
 4. Move per-entity settings (disabled entities) into `entity-manager`
    desired configuration; the script stops writing entity registry fields.
 5. Add a registry section: areas, labels, device names and device areas,
