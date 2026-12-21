@@ -10,6 +10,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.helpers import config_validation as cv
 
 from .api import async_register_api
+from .compat import async_check_version
 from .entity_policy import EntityPolicy
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
 from .store import APPLIED_FILE, PanelStore
@@ -29,6 +30,7 @@ CONFIG_SCHEMA = vol.Schema(
 
 async def async_setup(hass, config):
     """Register the module, data API and panels."""
+    await async_check_version(hass, DOMAIN)
     code = Path(__file__).resolve().parent
     module = code / "ha-panel.js"
     digest = await hass.async_add_executor_job(lambda: sha256(module.read_bytes()).hexdigest())

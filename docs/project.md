@@ -436,7 +436,12 @@ Acceptance:
 - Releases publish the code package and configuration example with a SHA-256
   checksum. Installation replaces code only and preserves the data directory.
   The module URL incorporates its content hash to invalidate browser caches.
-- Home Assistant 2026.12.2 is the only supported and tested version.
+- Home Assistant is not pinned. Each release lists the HA release series it
+  was tested on in `integration/ha_panel/tested.json`. On another series the
+  integration still loads and raises a Repairs warning, which clears once an
+  installed release lists that series. The weekly compatibility workflow
+  (`dev/compat.sh`) loads the integration in the stable and beta images; a
+  pass adds the series to the list in the next release, a failure gets a fix.
 
 ## Tooling
 

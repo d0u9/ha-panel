@@ -1,0 +1,8 @@
+{
+  "issues": {
+    "untested_version": {
+      "title": "HA Panel is not tested on Home Assistant {version}",
+      "description": "This HA Panel release was tested on Home Assistant {tested}. It still loads, but some features may not work. Install an HA Panel release tested on this version when one is available."
+    }
+  }
+}

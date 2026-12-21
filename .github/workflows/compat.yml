@@ -1,0 +1,26 @@
+name: Home Assistant compatibility
+
+# Weekly, load the integration in the current stable and beta Home Assistant
+# images. A failure means a new release needs a fix; a pass on a series not in
+# integration/ha_panel/tested.json means that series can be added.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [stable, beta]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: npm ci
+      - run: npm run build
+      - run: sh dev/compat.sh ${{ matrix.tag }}
