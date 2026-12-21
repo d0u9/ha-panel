@@ -1,5 +1,7 @@
 """Find and answer HA config flows and entries for a device ha_panel declares by its MAC."""
 
+from homeassistant.data_entry_flow import InvalidData, UnknownFlow
+
 
 def find_entry(hass, domain, mac):
     """The domain's entry for the device; unique IDs differ in case by integration, so it is ignored."""
@@ -32,7 +34,15 @@ async def drive(hass, result, answer, own, done, manager=None):
     answered = set()
     while result["type"] in ("form", "menu") and result["step_id"] not in answered and (reply := answer(result)) is not None:
         answered.add(result["step_id"])
-        result = await flows.async_configure(result["flow_id"], reply)
+        try:
+            result = await flows.async_configure(result["flow_id"], reply)
+        except InvalidData as error:
+            # The form rejected the answer; the flow is still at this step.
+            if own:
+                flows.async_abort(result["flow_id"])
+            return f"Rejected at {result['step_id']}: {error}"
+        except UnknownFlow:
+            return "The configuration flow ended before it was answered."
     if result["type"] in ("form", "menu"):
         if own:
             flows.async_abort(result["flow_id"])

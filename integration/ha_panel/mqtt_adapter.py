@@ -8,6 +8,19 @@ from .flows import drive
 from .store import InvalidData
 
 
+def form_reply(schema, fields):
+    """Pick the form's fields from fields; a section (a field whose value has its own schema) gets a nested reply."""
+    reply = {}
+    for key, value in schema.schema.items():
+        name = str(key)
+        inner = getattr(getattr(value, "schema", None), "schema", None)
+        if isinstance(inner, dict):
+            reply[name] = form_reply(value.schema, fields)
+        elif name in fields:
+            reply[name] = fields[name]
+    return reply
+
+
 class Mqtt:
     domain = "mqtt"
     broker_fields = {"broker", "port", "username", "client_id", "keepalive", "protocol", "transport",
@@ -58,6 +71,14 @@ class Mqtt:
             answers[key] = json.loads(value) if key == "ws_headers" else value
         return answers
 
+    @staticmethod
+    def form_fields(fields):
+        """The broker form asks for certificate choices, not the entry's certificate value."""
+        values = {key: value for key, value in fields.items() if key != "certificate"}
+        values["set_ca_cert"] = "auto" if fields.get("certificate") == "auto" else "off"
+        values["set_client_cert"] = bool(fields.get("client_cert") and fields.get("client_key"))
+        return values
+
     def answer(self, fields, route):
         def respond(result):
             if result["type"] == "menu":
@@ -65,8 +86,7 @@ class Mqtt:
             schema = result.get("data_schema")
             if schema is None:
                 return fields
-            keys = {str(key) for key in schema.schema}
-            return {key: value for key, value in fields.items() if key in keys}
+            return form_reply(schema, fields)
         return respond
 
     def matches(self, existing, requested):
@@ -87,9 +107,10 @@ class Mqtt:
         if not entry or not self.matches(existing, broker):
             context = {"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id} if entry else {"source": SOURCE_USER}
             result = await hass.config_entries.flow.async_init(self.domain, context=context)
-            problem = await drive(hass, result, self.answer(broker, "broker"), own=True, done=("reconfigure_successful",))
+            problem = await drive(hass, result, self.answer(self.form_fields(broker), "broker"), own=True,
+                                  done=("reconfigure_successful",))
             if problem:
-                return "MQTT broker configuration flow failed."
+                return f"MQTT broker configuration flow failed: {problem}"
             entries = hass.config_entries.async_entries(self.domain)
             entry = next(iter(entries), None)
         if entry is None:

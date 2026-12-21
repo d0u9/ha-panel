@@ -19,6 +19,14 @@ def module(name, **fields):
     return result
 
 
+class InvalidData(ValueError):
+    """HA's data_entry_flow.InvalidData: a form rejected its input."""
+
+
+class UnknownFlow(LookupError):
+    pass
+
+
 async def known_integration(_hass, domain):
     if domain == "unknown":
         raise LookupError(domain)
@@ -32,6 +40,7 @@ def load(issues, target="devices"):
             "ce", EVENT_FLOW_DISCOVERED="discovered", SIGNAL_CONFIG_ENTRY_CHANGED="changed", SOURCE_REAUTH="reauth", SOURCE_USER="user", SOURCE_IGNORE="ignore",
             SOURCE_RECONFIGURE="reconfigure"
         ),
+        "homeassistant.data_entry_flow": module("def", InvalidData=InvalidData, UnknownFlow=UnknownFlow),
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started", EVENT_SERVICE_REGISTERED="service_registered"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),

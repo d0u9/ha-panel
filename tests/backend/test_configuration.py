@@ -8,8 +8,18 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, Mock
 
-from test_devices import Hass, MAC, load
+from test_devices import Hass, InvalidData, MAC, load
 from test_store import PanelStore
+
+
+def schema(fields):
+    return SimpleNamespace(schema=fields)
+
+
+# Like HA's MQTT broker form: TLS and client settings sit in a required section, with two required choices.
+OTHER = schema({"client_id": None, "keepalive": None, "set_client_cert": None, "set_ca_cert": None, "transport": None})
+BROKER_FORM = schema({"broker": None, "port": None, "protocol": None, "username": None, "password": None,
+                      "other_settings": SimpleNamespace(schema=OTHER)})
 
 
 class BrokerFlow:
@@ -20,11 +30,16 @@ class BrokerFlow:
 
     async def async_init(self, domain, context):
         self.context = context
-        return {"type": "form", "flow_id": "example", "step_id": "broker"}
+        return {"type": "form", "flow_id": "example", "step_id": "broker", "data_schema": BROKER_FORM}
 
     async def async_configure(self, flow_id, answer):
         self.answers.append(answer)
-        entry = SimpleNamespace(entry_id="example", data=answer, options={}, state="loaded")
+        other = answer.get("other_settings")
+        if other is None or not {"set_client_cert", "set_ca_cert"} <= other.keys():
+            raise InvalidData("required key not provided at 'other_settings'")
+        data = {key: value for key, value in answer.items() if key != "other_settings"}
+        data |= {key: value for key, value in other.items() if not key.startswith("set_")}
+        entry = SimpleNamespace(entry_id="example", data=data, options={}, state="loaded")
         self.entries[:] = [entry]
         if self.context["source"] == "reconfigure":
             return {"type": "abort", "reason": "reconfigure_successful"}
@@ -76,12 +91,31 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         credentials = {"mqtt": {"password": "invented-secret"}}
         self.assertEqual(await adapter.apply(hass, declaration, credentials), "")
         self.assertEqual(flow.context, {"source": "user"})
+        self.assertEqual(flow.answers[0]["other_settings"], {"set_client_cert": False, "set_ca_cert": "off"})
         self.assertEqual(adapter.export(entries[0]), declaration)
         self.assertEqual(await adapter.apply(hass, declaration, credentials), "")
         self.assertEqual(len(flow.answers), 1)
         declaration["steps"]["broker"]["port"] = 1884
         self.assertEqual(await adapter.apply(hass, declaration, credentials), "")
         self.assertEqual(flow.context, {"source": "reconfigure", "entry_id": "example"})
+
+    async def test_rejected_form_is_a_failure_and_drops_own_flow(self):
+        flows = load(Mock(), "flows")
+
+        class Rejecting:
+            aborted = []
+
+            async def async_configure(self, flow_id, answer):
+                raise InvalidData("required key not provided")
+
+            def async_abort(self, flow_id):
+                self.aborted.append(flow_id)
+
+        manager = Rejecting()
+        form = {"type": "form", "flow_id": "own", "step_id": "broker"}
+        problem = await flows.drive(None, form, lambda _: {}, own=True, done=(), manager=manager)
+        self.assertIn("Rejected at broker", problem)
+        self.assertEqual(manager.aborted, ["own"])
 
     async def test_missing_mqtt_password_reports_failure(self):
         issues = Mock()
