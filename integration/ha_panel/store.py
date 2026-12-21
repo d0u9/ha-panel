@@ -141,6 +141,16 @@ SECTIONS = {
 }
 
 
+APPLIED_FILE = ".applied-desired.json"
+
+
+def package_revision(files):
+    digest = sha256()
+    for name, content in files.items():
+        digest.update(name.encode() + b"\0" + revision(content).encode() + b"\0")
+    return digest.hexdigest()
+
+
 class PanelStore:
     def __init__(self, root):
         self.root = Path(root).absolute()
@@ -176,8 +186,7 @@ class PanelStore:
             raise FileNotFoundError(filename)
         with self.lock:
             path = self.path(section, filename)
-            _, current, _ = self.read(section, filename)
-            if current != expected:
+            if self.current_revision(section, filename) != expected:
                 raise Conflict()
             asset = definition.validate(content)
             if asset is not None:
@@ -187,6 +196,51 @@ class PanelStore:
             self.ensure_directory(path.parent)
             self.atomic_write(path, content)
             return revision(content)
+
+    def apply_desired(self, desired):
+        """Apply each changed section of a deployed package; return a report per section."""
+        report = {}
+        applied = self.applied()
+        for section in SECTIONS:
+            source = Path(desired) / section
+            if not source.is_dir():
+                continue
+            files = {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
+            digest = package_revision(files)
+            if applied.get(section) == digest:
+                report[section] = "unchanged"
+                continue
+            try:
+                self.apply_section(section, files)
+            except (FileNotFoundError, InvalidData, Conflict) as error:
+                report[section] = f"failed: {error!r}"
+                continue
+            applied[section] = digest
+            report[section] = "applied"
+        self.ensure_directory(self.root)
+        self.atomic_write(self.root / APPLIED_FILE, json.dumps(applied, sort_keys=True).encode())
+        return report
+
+    def applied(self):
+        path = self.root / APPLIED_FILE
+        return json.loads(path.read_bytes()) if path.is_file() else {}
+
+    def apply_section(self, section, files):
+        document = SECTIONS[section].document
+        for filename, content in files.items():
+            if filename != document:
+                path = self.path(section, filename)
+                self.ensure_directory(path.parent)
+                self.atomic_write(path, content)
+        if document in files:
+            self.save(section, document, files[document], self.current_revision(section, document))
+
+    def current_revision(self, section, filename):
+        """Return the stored revision, or None when the document does not exist yet."""
+        try:
+            return self.read(section, filename)[1]
+        except FileNotFoundError:
+            return None
 
     def ensure_directory(self, path):
         if path.is_dir():

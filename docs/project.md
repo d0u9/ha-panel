@@ -96,6 +96,15 @@ Code and data are separate. Changing data never needs a new build.
   `/config/ha_panel/data/`. The only package entries outside the directory
   are the YAML file and the link `/config/custom_components/ha_panel` pointing
   to `../ha_panel/code`.
+- Deployed intent: the optional `ha_panel.desired` setting names a read-only
+  directory that the configuration repository supplies, such as
+  `/config/ha_panel/desired/`. It has one folder per store section with the
+  same file names as `data/`. At startup the integration validates each section
+  and writes it through the store only when that section's package revision
+  differs from the one last applied, recorded in
+  `data/.applied-desired.json`. An unchanged package keeps live edits; a changed
+  one replaces them. A section that fails validation is logged and skipped
+  without blocking the others, and is retried at the next startup.
 - Data and images are read by authenticated HA HTTP requests under
   `/api/ha_panel/`. Administrators save with `If-Match`; missing headers
   return 428, changed revisions return 412. Comparison and atomic replacement
@@ -347,7 +356,7 @@ Publication remains declared pending source and publication migration.
 
 ### Phase 3 — Complete configuration export
 
-- [ ] Define one declarative configuration contract for all administrator-managed
+- [x] Define one declarative configuration contract for all administrator-managed
       panel settings, entity overrides, layouts and assets. Distribution rules
       already belong to the configuration repository.
 - [ ] Assign each authored fact one owner across ha-panel, HA and the configuration repository.

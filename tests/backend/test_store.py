@@ -128,3 +128,50 @@ class StoreTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DesiredPackageTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        base = Path(self.directory.name).resolve()
+        self.store = PanelStore(base / "data")
+        self.desired = base / "desired" / "environment"
+        self.desired.mkdir(parents=True)
+        self.layout = (SAMPLES / "valid/home.json").read_bytes()
+        (self.desired / "layout.json").write_bytes(self.layout)
+        (self.desired / "floorplan.svg").write_text("<svg/>")
+
+    def test_fresh_store_loads_package(self):
+        report = self.store.apply_desired(self.desired.parent)
+        self.assertEqual(report["environment"], "applied")
+        self.assertEqual(self.store.read("environment", "layout.json")[0], self.layout)
+
+    def test_unchanged_package_keeps_live_edit(self):
+        self.store.apply_desired(self.desired.parent)
+        _, current, _ = self.store.read("environment", "layout.json")
+        edited = json.loads(self.layout)
+        edited["items"][0]["x"] = 0.5
+        self.store.save("environment", "layout.json", json.dumps(edited).encode(), current)
+        report = self.store.apply_desired(self.desired.parent)
+        self.assertEqual(report["environment"], "unchanged")
+        self.assertEqual(json.loads(self.store.read("environment", "layout.json")[0])["items"][0]["x"], 0.5)
+
+    def test_changed_package_overrides_live_edit(self):
+        self.store.apply_desired(self.desired.parent)
+        changed = json.loads(self.layout)
+        changed["items"][0]["x"] = 0.25
+        (self.desired / "layout.json").write_bytes(json.dumps(changed).encode())
+        self.assertEqual(self.store.apply_desired(self.desired.parent)["environment"], "applied")
+        self.assertEqual(json.loads(self.store.read("environment", "layout.json")[0])["items"][0]["x"], 0.25)
+
+    def test_invalid_section_fails_alone_and_retries(self):
+        (self.desired / "layout.json").write_bytes(b"{}")
+        policy = self.desired.parent / "entity-manager"
+        policy.mkdir()
+        policy_file = store_module.POLICY_FILE
+        (policy / policy_file).write_bytes(store_module.EMPTY_POLICY)
+        report = self.store.apply_desired(self.desired.parent)
+        self.assertTrue(report["environment"].startswith("failed"))
+        self.assertEqual(report["entity-manager"], "applied")
+        self.assertTrue(self.store.apply_desired(self.desired.parent)["environment"].startswith("failed"))

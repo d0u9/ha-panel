@@ -1,6 +1,7 @@
 """Register the HA Panel integration."""
 
 from hashlib import sha256
+import logging
 from pathlib import Path
 
 import voluptuous as vol
@@ -14,11 +15,13 @@ from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
 from .store import PanelStore
 
 DOMAIN = "ha_panel"
+LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({
         vol.Required("title"): cv.string,
         vol.Required("users"): {cv.string: [cv.string]},
         vol.Optional("data_hub"): DATA_HUB_SCHEMA,
+        vol.Optional("desired"): cv.string,
     })},
     extra=vol.ALLOW_EXTRA,
 )
@@ -33,6 +36,12 @@ async def async_setup(hass, config):
         [StaticPathConfig("/ha_panel/ha-panel.js", str(module), False)]
     )
     store = PanelStore(code.parent / "data")
+    desired = config[DOMAIN].get("desired")
+    if desired:
+        report = await hass.async_add_executor_job(store.apply_desired, desired)
+        for section, status in report.items():
+            level = logging.WARNING if status.startswith("failed") else logging.INFO
+            LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
     policy = EntityPolicy(hass, store)
     policy.register()
     async_register_api(hass, store, policy)
