@@ -403,11 +403,10 @@ this panel and are deleted, never migrated.
    HTTP configuration and restarts HA, which tries it; the next startup
    promotes it. A failed trial is reported, not retried, until the section
    is saved again.
-   Automations are open: their state triggers use the triggering entity and
-   its old and new states, which a template trigger does not give. HA
-   2026.12 entity-target triggers (such as `battery.level_changed`) accept a
-   `label_id` target and would let the configuration repository keep plain YAML; that changes the
-   trigger semantics and needs a decision.
+   Automations stay plain YAML in the deployment: HA 2026.12 entity-target
+   triggers (such as `battery.level_crossed_threshold`) accept a `label_id`
+   target that HA resolves at run time, and the entity-manager section puts
+   the label members in. They fire once per threshold crossing.
    Each reconciler reports missing and failed objects as one Repairs issue
    per section, retries on its registry events and on save, and clears the
    issue on the first clean run.
