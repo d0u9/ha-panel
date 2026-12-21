@@ -367,6 +367,28 @@ Publication remains declared pending source and publication migration.
 
 ### Phase 4 — Deployment and continuous reconciliation
 
+Goal: retire the configuration repository's one-shot setup script. Each step
+removes one part of it, is deployed and verified on its own, and leaves one
+writer per fact. Dashboards and panels the script creates are replaced by
+this panel and are deleted, never migrated.
+
+1. Install `ha_panel` from the configuration repository: pinned release with checksum, the
+   `ha_panel:` YAML block and a read-only `desired` tree.
+2. Delete the script's dashboard, its dashboard package and the floor plan
+   copy it serves; confirm nothing else references them first.
+3. Move core settings, HTTP proxy settings, number helpers and automations to
+   HA's native YAML, after verifying each on the supported HA version.
+4. Move per-entity settings (disabled entities) into `entity-manager`
+   desired configuration; the script stops writing entity registry fields.
+5. Add a registry section: areas, labels, device names and device areas,
+   referenced by stable identifiers and reconciled on registry changes.
+6. Add an integrations section that runs config flows for declared devices,
+   with secrets read from a separate read-only input that is never exported.
+7. Replace account creation and onboarding, or reduce them to a minimal
+   bootstrap; research HA's supported mechanism first.
+
+Acceptance:
+
 - [ ] Integrate the exported configuration into the configuration repository as deployment intent.
 - [ ] Apply configuration during installation and after relevant HA discovery,
       registry changes and reconnects, independently of discovery order.
