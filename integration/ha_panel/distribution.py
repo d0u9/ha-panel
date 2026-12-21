@@ -46,7 +46,8 @@ class DistributionGateway:
             ) as response:
                 if response.status != 200 and not (operation == "validate" and response.status == 422):
                     raise HubUnavailable("Data Hub refused the request.")
-                result = await response.json()
+                # n8n's text webhook response can label a JSON body as text/html.
+                result = await response.json(content_type=None)
                 if not isinstance(result, dict):
                     raise HubUnavailable("Invalid Data Hub response.")
                 return result

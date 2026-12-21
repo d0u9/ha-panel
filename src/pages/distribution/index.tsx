@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import type { Subpage } from "../../core/subpage";
 import { distributionError } from "../../data/collections/distribution";
-import type {
-  DistributionCatalog,
-  NativeDistribution,
-  ValidationResult,
+import {
+  activePublicationRules,
+  type DistributionCatalog,
+  type NativeDistribution,
+  type ValidationResult,
 } from "../../data/distribution";
 import { useAllStates } from "../../data/hass-hooks";
 import { useDistribution } from "../../data/use-distribution";
@@ -224,6 +225,11 @@ function DraftEditor({
       <p role="status">
         {validation ? (validation.valid ? text.valid : text.invalid) : text.unvalidated}
       </p>
+      {validation && (
+        <p className="break-all">
+          {text.draftRevision}: {validation.revision}
+        </p>
+      )}
       {validation?.errors.map((issue, index) => (
         <p key={`${issue.path.join("/")}-${issue.code}-${index}`} role="alert">
           {issue.path.join("/")}: {issue.message}
@@ -270,7 +276,7 @@ function PublicationOverview({
           {error}
         </p>
       ))}
-      {value.rules.map((rule) => (
+      {activePublicationRules(value).map((rule) => (
         <div className="grid gap-1 border-t border-divider pt-2" key={rule.rule}>
           <p className="font-medium">
             {rule.rule}: {rule.status}

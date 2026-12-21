@@ -4,6 +4,7 @@
   "instance": "Target instance",
   "sourceFile": "Source file",
   "revision": "Imported revision",
+  "draftRevision": "Draft revision",
   "publication": "Publication status",
   "loadingPublication": "Loading publication status…",
   "activeRevision": "Active revision",

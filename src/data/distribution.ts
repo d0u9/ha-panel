@@ -167,6 +167,10 @@ export interface PublicationStatus {
   rules: PublicationRuleStatus[];
 }
 
+export function activePublicationRules(publication: PublicationStatus): PublicationRuleStatus[] {
+  return publication.rules.filter((rule) => rule.configuration === publication.activeRevision);
+}
+
 function nullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }

@@ -328,14 +328,22 @@ Distribution rule editing uses file import and export:
 
 - [ ] Align the entity management interface with the Data Hub's sensor and
       metadata contract.
-- [ ] Provide an administrator interface for importing, editing and exporting
+- [x] Provide an administrator interface for importing, editing and exporting
       native distribution rule blocks, using the hub's declared
       selector and output schemas and validating references without redefining
       the distribution contract.
-- [ ] Display publication status and failures through the hub's supported
+- [x] Display publication status and failures through the hub's supported
       interfaces.
+- [x] Verify rule editing, publication status and administrator authorization
+      against a deployed Data Hub and Dev HA.
 - [ ] Coordinate the sensor source and publication migration in the configuration repository,
       subject to its specification and owner approval.
+
+Dev HA and Data Hub integration checks passed for administrator authentication,
+live entity discovery, valid rule validation, rejection of unresolved selection
+references, publication status reads, schema reads, rejection of structurally
+invalid blocks and reconnect.
+Publication remains declared pending source and publication migration.
 
 ### Phase 3 — Complete configuration export
 

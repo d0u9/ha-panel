@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { decodeCatalog, decodePublicationStatus, decodeValidation } from "../src/data/distribution";
+import {
+  activePublicationRules,
+  decodeCatalog,
+  decodePublicationStatus,
+  decodeValidation,
+} from "../src/data/distribution";
 import { createDistributionModel } from "../src/pages/distribution/model";
 import { importDistribution, serializeDistribution } from "../src/pages/distribution/transfer";
 
@@ -61,8 +66,25 @@ it("keeps validation revision and active publication revision independent", () =
     activeRevision: active,
     observedAt: null,
     errors: [{ message: "Example failure" }],
-    rules: [],
+    rules: [
+      {
+        rule: "current",
+        status: "failed",
+        configuration: active,
+        publishedRevision: revision,
+        publishedAt: 1000,
+      },
+      {
+        rule: "previous",
+        status: "published",
+        configuration: revision,
+        publishedRevision: revision,
+        publishedAt: 1000,
+      },
+    ],
   });
   expect(status.activeRevision).toBe(active);
   expect(status.errors).toEqual(["Example failure"]);
+  expect(activePublicationRules(status).map((rule) => rule.rule)).toEqual(["current"]);
+  expect(activePublicationRules({ ...status, activeRevision: null })).toEqual([]);
 });
