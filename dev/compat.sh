@@ -10,11 +10,18 @@ fi
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 config=$(mktemp -d)
 name="ha-panel-compat-$$"
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$config"' EXIT INT TERM
+# HA writes as root inside the container, so it also deletes what it wrote.
+cleanup() {
+  docker exec "$name" sh -c 'rm -rf /config/* /config/.[!.]*' >/dev/null 2>&1 || true
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  rm -rf "$config"
+}
+trap cleanup EXIT INT TERM
 mkdir -p "$config/custom_components"
 cp -R "$root/dist/code" "$config/custom_components/ha_panel"
-printf 'frontend:\nha_panel:\n  title: Example\n  users: {}\n' > "$config/configuration.yaml"
-docker run -d --name "$name" -v "$config:/config" "ghcr.io/home-assistant/home-assistant:$1" >/dev/null
+# bootstrap logs "Home Assistant initialized" at info, below HA's default level.
+printf 'logger:\n  default: warning\n  logs:\n    homeassistant.bootstrap: info\nfrontend:\nha_panel:\n  title: Example\n  users: {}\n' > "$config/configuration.yaml"
+docker run -d --pull always --name "$name" -v "$config:/config" "ghcr.io/home-assistant/home-assistant:$1" >/dev/null
 for _ in $(seq 1 150); do
   if docker logs "$name" 2>&1 | grep -q "Home Assistant initialized"; then
     version=$(docker exec "$name" python3 -c "from homeassistant.const import __version__; print(__version__)")
