@@ -1,5 +1,7 @@
 """Authenticated HTTP data and WebSocket change notifications."""
 
+import re
+
 from aiohttp import web
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
@@ -71,7 +73,9 @@ def expected_revision(request):
     expected = request.headers.get("If-Match")
     if expected is None:
         raise web.HTTPPreconditionRequired()
-    return expected
+    # A compressing reverse proxy marks the ETag weak (W/) or tags the encoding
+    # ("...-zstd"); the revision it names is unchanged.
+    return re.sub(r'^W/|-(?:gzip|br|zstd|deflate)(?=")', "", expected)
 
 
 async def save(view, request, section, write):
