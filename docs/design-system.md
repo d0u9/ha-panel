@@ -80,6 +80,7 @@ surface borders and dividers fine and consistent.
 | ------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | Shell and main tabs | `.panel-shell`, `.panel-navigation`, `.panel-tab`                                 | Consistent page width, spacing and selected navigation |
 | Controls            | `.panel-control`                                                                  | Buttons, select controls and their interaction states  |
+| Save and discard    | `SaveActions` (`src/theme/SaveActions.tsx`)                                       | The first controls of every editing page's action row  |
 | Local tabs          | `.environment-tabs`                                                               | Related view and range controls                        |
 | Search              | `.entity-search` or `.reading-list__search`                                       | Consistent labeling, input border and focus            |
 | Surfaces            | `.panel-card`, `.reading-list__table`                                             | Continuous information areas with restrained borders   |
@@ -87,6 +88,11 @@ surface borders and dividers fine and consistent.
 | Data table          | `.reading-list__columns`, `.reading-list__header`, `.reading-list__group-heading` | Compact grouped records and consistent columns         |
 | Floor plan          | `.floor-plan-canvas`, `.marker`, `.marker-group`                                  | Legible map overlays with stable coordinate placement  |
 | Floating detail     | `.history-preview`, `.history-dialog`                                             | Shared panel borders, radius and elevation             |
+
+Every page that edits saved configuration starts its action row with
+`SaveActions`: Save is the primary button and marks unsaved changes; Discard
+returns the draft to the saved version. Pages never draw their own save or
+discard buttons.
 
 All interactive controls retain keyboard focus, selected and disabled states.
 Select controls draw their focus outline inside the control border. Grouped

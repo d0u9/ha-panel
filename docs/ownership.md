@@ -49,6 +49,7 @@ something without a row adds the row and its owner in the same change.
 | Select shared history chart ranges                                     | `src/core/history.ts` and `src/pages/environment/history/HistoryRangeControl.tsx`        | per-view range presets and durations                                |
 | Prepare chart intervals and compatible series                          | `src/widgets/chart/series.ts`                                                            | reclassifying history in page components                            |
 | Validate a runtime object envelope                                     | `src/data/record.ts`                                                                     | repeated record-shape checks in collections                         |
+| Save or discard a page draft                                           | `src/theme/SaveActions.tsx`                                                              | per-page save or discard buttons                                    |
 | Choose visual tokens and shared interaction styles                     | `src/theme/tokens.css` and [design system](design-system.md)                             | per-page palettes, font sizes, radii or elevation                   |
 | Choose floor-plan label display density                                | `src/pages/environment/markers/display.ts` and `src/theme/tokens.css`                    | per-marker font overrides or stored layout sizes                    |
 | Observe the panel theme for imperative rendering                       | `src/theme/mode.ts`                                                                      | reading HA or watching DOM classes in widgets                       |
@@ -71,6 +72,8 @@ Guarded now:
   It also prevents widgets and bindings from using the `hass` object or store
   hooks, disallows `document.body`, and checks that HA CSS variables and
   raw colors do not appear outside `src/theme/`.
+- `tests/guards.test.ts` lets only `src/theme/SaveActions.tsx` use the save and
+  discard icons, so editing pages share one Save and Discard pair.
 - `tests/guards.test.ts` enforces the design-system palette and typography,
   radius and elevation utilities. `tests/theme.test.ts` checks text contrast
   between theme color roles and complete matching light/dark palettes, including chart-series contrast.

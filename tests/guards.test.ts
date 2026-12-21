@@ -262,3 +262,12 @@ it("keeps the HomeDash wire format behind the Environment adapter", () => {
     [],
   );
 });
+
+it("draws save and discard buttons only through SaveActions", () => {
+  const own = sources.filter(
+    ({ file, code }) =>
+      file !== "theme/SaveActions.tsx" &&
+      /import\s*\{[^}]*\b(?:Save|RotateCcw)\b[^}]*\}\s*from\s*["']lucide-react["']/.test(code),
+  );
+  expect(own.map(({ file }) => file)).toEqual([]);
+});

@@ -23,8 +23,6 @@
   "id": "Entity ID",
   "icon": "Icon",
   "details": "Live attributes",
-  "save": "Save",
-  "discard": "Discard draft",
   "none": "None",
   "unregistered": "Unregistered",
   "missing": "No live state",

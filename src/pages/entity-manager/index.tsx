@@ -16,6 +16,7 @@ import type { RegistryKind, RegistryModel } from "../../data/registry-model";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
 import { useRegistries } from "../../data/use-registries";
+import { SaveActions } from "../../theme/SaveActions";
 import text from "./en.json";
 import {
   type EntityRow,
@@ -421,22 +422,12 @@ function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow
         className="grid gap-2 min-w-0"
       >
         <div className="flex gap-2 flex-wrap items-center">
-          <button
-            type="button"
-            className="panel-control"
-            disabled={!editor.dirty || !editor.canSave}
-            onClick={() => void editor.save()}
-          >
-            {text.save}
-          </button>
-          <button
-            type="button"
-            className="panel-control"
-            disabled={!editor.dirty}
-            onClick={editor.discard}
-          >
-            {text.discard}
-          </button>
+          <SaveActions
+            dirty={editor.dirty}
+            saveDisabled={!editor.dirty || !editor.canSave}
+            onSave={() => void editor.save()}
+            onDiscard={editor.discard}
+          />
           <span>
             {text.selected}: {selection.length}
           </span>

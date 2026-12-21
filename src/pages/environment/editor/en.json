@@ -1,5 +1,4 @@
 {
-  "save": "Save",
   "saved": "Saved.",
   "savedEarlier": "Saved. Newer edits are still unsaved.",
   "saveFailed": "Save failed.",
@@ -7,7 +6,6 @@
   "loadLatest": "Load latest",
   "confirmLoadLatest": "Load the latest layout? Your unsaved draft will be discarded.",
   "loadFailed": "Could not load latest layout.",
-  "unsaved": "Unsaved changes",
   "export": "Export",
   "exportHint": "Download the saved layout and floor plan as a zip.",
   "saveBeforeExport": "Save before exporting.",

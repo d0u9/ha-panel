@@ -1,5 +1,6 @@
-import { Download, Pencil, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
+import { Download, Pencil, Redo2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { SaveActions } from "../../../theme/SaveActions";
 import { type Layout, sameLayout } from "../layout/model";
 import labels from "./en.json";
 import type { Editor, LayoutVersion } from "./useLayoutEditor";
@@ -61,20 +62,12 @@ function PersistenceActions({
   }
   return (
     <>
-      <button
-        type="button"
-        className="panel-control"
-        data-primary
-        disabled={busy || (editor.dirty && !editor.version)}
-        onClick={() => void commit()}
-      >
-        <Save size={15} /> {labels.save}
-        {editor.dirty && (
-          <span role="img" aria-label={labels.unsaved}>
-            •
-          </span>
-        )}
-      </button>
+      <SaveActions
+        dirty={editor.dirty}
+        saveDisabled={busy || (editor.dirty && !editor.version)}
+        onSave={() => void commit()}
+        onDiscard={editor.reset}
+      />
       {(editor.conflict || failed) && (
         <button
           type="button"
@@ -164,15 +157,6 @@ export function EditActions({
             <Redo2 size={15} />
           </button>
           <ExportAction editor={editor} exportSection={exportSection} />
-          <button
-            type="button"
-            className="panel-control"
-            disabled={!editor.dirty && !editor.canRedo && !editor.canUndo}
-            onClick={editor.reset}
-          >
-            <RotateCcw size={15} />
-            Reset
-          </button>
         </>
       )}
     </div>
