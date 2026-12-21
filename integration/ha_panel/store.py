@@ -149,7 +149,7 @@ APPLIED_FILE = ".applied-desired.json"
 def package_revision(files):
     digest = sha256()
     for name, content in files.items():
-        digest.update(name.encode() + b"\0" + revision(content).encode() + b"\0")
+        digest.update(name.encode() + b"\0" + sha256(content).digest())
     return digest.hexdigest()
 
 
@@ -190,11 +190,7 @@ class PanelStore:
             path = self.path(section, filename)
             if self.current_revision(section, filename) != expected:
                 raise Conflict()
-            asset = definition.validate(content)
-            if asset is not None:
-                _, _, mime = self.read(section, asset)
-                if not mime or not definition.asset_mime or not mime.startswith(definition.asset_mime):
-                    raise InvalidData("Document must reference an allowed asset.")
+            self.check_document(section, content)
             self.ensure_directory(path.parent)
             self.atomic_write(path, content)
             return revision(content)
@@ -203,7 +199,8 @@ class PanelStore:
         """Apply each changed section of a deployed package; return a report per section."""
         report = {}
         try:
-            applied = self.applied()
+            path = self.root / APPLIED_FILE
+            applied = json.loads(path.read_bytes()) if path.is_file() else {}
         except (OSError, ValueError) as error:
             applied = {}
             report[APPLIED_FILE] = f"failed: {error!r}"
@@ -243,18 +240,24 @@ class PanelStore:
                     archive.writestr(f"{section}/{path.name}", content)
         return buffer.getvalue()
 
-    def applied(self):
-        path = self.root / APPLIED_FILE
-        return json.loads(path.read_bytes()) if path.is_file() else {}
+    def check_document(self, section, content, pending=()):
+        """Validate a document and require its asset to be an allowed, stored or pending file."""
+        definition = SECTIONS[section]
+        asset = definition.validate(content)
+        if asset is None:
+            return
+        try:
+            allowed = asset != definition.document and (asset in pending or self.path(section, asset).is_file())
+        except FileNotFoundError:
+            allowed = False
+        if not allowed:
+            raise InvalidData("Document must reference an allowed asset.")
 
     def apply_section(self, section, files):
-        definition = SECTIONS[section]
-        document = definition.document
+        document = SECTIONS[section].document
         assets = {self.path(section, name): content for name, content in files.items() if name != document}
         if document in files:
-            asset = definition.validate(files[document])
-            if asset is not None and asset not in files and self.current_revision(section, asset) is None:
-                raise InvalidData("Document must reference an allowed asset.")
+            self.check_document(section, files[document], files)
         for path, content in assets.items():
             self.ensure_directory(path.parent)
             self.atomic_write(path, content)

@@ -12,7 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from .api import async_register_api
 from .entity_policy import EntityPolicy
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
-from .store import PanelStore
+from .store import APPLIED_FILE, PanelStore
 
 DOMAIN = "ha_panel"
 LOGGER = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ async def async_setup(hass, config):
             report = await hass.async_add_executor_job(store.apply_desired, desired)
         except OSError as error:
             # The panel still starts with the stored configuration; the next startup retries.
-            report = {"applied-record": f"failed: {error!r}"}
+            report = {APPLIED_FILE: f"failed: {error!r}"}
         for section, status in report.items():
             level = logging.WARNING if status.startswith("failed") else logging.INFO
             LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
