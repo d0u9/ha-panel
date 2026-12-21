@@ -362,8 +362,8 @@ Publication remains declared pending source and publication migration.
 - [ ] Assign each authored fact one owner across ha-panel, HA and the configuration repository.
 - [x] Implement complete configuration export from Settings and validate the
       exported package without including runtime inventory, states or credentials.
-- [ ] Track unresolved references and expose explicit reassignment or removal.
-- [ ] Verify an export and restore round trip.
+- [x] Track unresolved references and expose explicit reassignment or removal.
+- [x] Verify an export and restore round trip (backend test; Dev check runs with the final integration test).
 
 ### Phase 4 — Deployment and continuous reconciliation
 
