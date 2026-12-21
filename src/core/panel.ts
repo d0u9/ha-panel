@@ -1,4 +1,4 @@
-import type { Connection, HassEntityStates } from "home-assistant-js-websocket";
+import type { Connection, HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
 
 export interface PanelConfig {
   ha_panel?: {
@@ -38,6 +38,8 @@ export interface HassSnapshot {
   panels?: PanelRegistry;
   user: PanelUser;
   themes?: { darkMode?: boolean };
+  /** HA's own display of a state: translated, with the user's number, date and time settings. */
+  formatEntityState?: (state: HassEntityState) => string;
 }
 
 /** HA and the development host mount the same custom element with these properties. */

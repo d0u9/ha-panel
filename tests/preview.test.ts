@@ -8,7 +8,7 @@ import { entity } from "./entity-fixtures";
 
 it("keeps the panel's accepted host properties and HA data contract explicit", () => {
   expectTypeOf<keyof HassSnapshot>().toEqualTypeOf<
-    "states" | "connection" | "fetchWithAuth" | "panels" | "user" | "themes"
+    "states" | "connection" | "fetchWithAuth" | "panels" | "user" | "themes" | "formatEntityState"
   >();
   expectTypeOf<Exclude<keyof PanelHost, keyof HTMLElement>>().toEqualTypeOf<
     "hass" | "panel" | "route" | "narrow"

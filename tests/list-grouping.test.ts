@@ -32,6 +32,7 @@ const readings = [
   id: state.entity_id,
   name: state.entity_id === id ? "Example temperature" : "Future entity",
   stateText: state.state,
+  display: state.state,
   binding: bindState(state),
   metadata: entityMetadata(state),
 }));
@@ -73,7 +74,7 @@ it("groups by live registry names, placing entities without metadata under an ex
     ["Unassigned", [second]],
   ]);
   const device = groupReadings(readings, groupings.device, context, "");
-  expect(device.map(({ name }) => name)).toEqual(["Example device", "Unassigned"]);
+  expect(device.map(({ name }) => name)).toEqual(["Example device", "No device"]);
 });
 
 it("keeps unknown classes and unavailable readings in type groups", () => {

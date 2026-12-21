@@ -2,18 +2,13 @@ import { Fragment, useMemo, useState } from "react";
 import type { Subpage } from "../../core/subpage";
 import {
   createEntityPolicy,
-  type EntityReference,
   type EntityRule,
   type EntitySettings,
-  entityPolicyFile,
-  entityPolicySource,
   referenceKey,
-  updateRules,
 } from "../../data/entity-policy";
 import { useAllStates } from "../../data/hass-hooks";
-import { usePanelFileAccess } from "../../data/panel-data";
 import type { RegistryKind, RegistryModel } from "../../data/registry-model";
-import { useEntityPolicy } from "../../data/use-entity-policy";
+import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
 import { useRegistries } from "../../data/use-registries";
 import { SaveActions } from "../../theme/SaveActions";
@@ -314,52 +309,8 @@ function Controls({
   );
 }
 
-function useEditor() {
-  const source = useEntityPolicy();
-  const access = usePanelFileAccess();
-  const [draft, setDraft] = useState<{ rules: EntityRule[]; version?: string }>();
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const data = source.data.status === "ready" ? source.data : undefined;
-  const rules = draft?.rules ?? data?.value ?? [];
-  const version = draft?.version ?? data?.versions?.[entityPolicyFile];
-  function change(refs: readonly EntityReference[], update: (rule: EntityRule) => EntityRule) {
-    if (data) setDraft({ rules: updateRules(rules, refs, update), version });
-  }
-  async function save() {
-    if (!draft?.version || !data || saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      entityPolicySource.validate({ [entityPolicyFile]: draft.rules });
-      await access.save(data.folder, entityPolicyFile, JSON.stringify(draft.rules), draft.version);
-      await source.reload();
-      setDraft(undefined);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : text.error);
-    } finally {
-      setSaving(false);
-    }
-  }
-  return {
-    source,
-    rules,
-    change,
-    save,
-    error,
-    saving,
-    dirty: !!draft,
-    editable: !!data,
-    canSave: !!version,
-    discard: () => {
-      setDraft(undefined);
-      setError("");
-    },
-  };
-}
-
 function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow[] }) {
-  const editor = useEditor();
+  const editor = useEntityPolicyEditor(text.error);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState<Column>>({ key: "name", direction: "ascending" });
   const [group, setGroup] = useState<Field | "">("");
@@ -444,7 +395,7 @@ function EntityTable({
   indexed: ReturnType<typeof createEntityPolicy>;
   selected: string[];
   setSelected: React.Dispatch<React.SetStateAction<string[]>>;
-  editor: ReturnType<typeof useEditor>;
+  editor: EntityPolicyEditor;
   group: Field | "";
 }) {
   const status = useEntityPolicyStatus();
@@ -597,7 +548,7 @@ function BulkLabels({
 }: {
   registry: RegistryModel;
   selection: EntityRow[];
-  editor: ReturnType<typeof useEditor>;
+  editor: EntityPolicyEditor;
 }) {
   const [label, setLabel] = useState("");
   const registered = selection.filter((row) => row.entry);
@@ -651,7 +602,7 @@ function Unresolved({
   selection,
 }: {
   rows: EntityRow[];
-  editor: ReturnType<typeof useEditor>;
+  editor: EntityPolicyEditor;
   selection: EntityRow[];
 }) {
   const unresolved = unresolvedRules(editor.rules, rows);

@@ -51,6 +51,56 @@ export function mergeHistory(
   return first === -1 ? sorted.slice(-1) : sorted.slice(Math.max(0, first - 1));
 }
 
+/** Statistics rows become samples at each period's midpoint; undefined when a row is unusable. */
+export function decodeStatistics(message: unknown, id: string): HistorySample[] | undefined {
+  if (!isRecord(message)) return undefined;
+  const rows = Object.hasOwn(message, id) ? message[id] : [];
+  if (!Array.isArray(rows)) return undefined;
+  const samples: HistorySample[] = [];
+  for (const row of rows) {
+    if (!isRecord(row) || typeof row.start !== "number" || typeof row.end !== "number")
+      return undefined;
+    if (typeof row.mean !== "number" || !Number.isFinite(row.mean)) continue;
+    samples.push({ time: (row.start + row.end) / 2, state: row.mean });
+  }
+  return samples;
+}
+
+// Statistics are written every five minutes, so a statistics range refetches on that cadence.
+const statisticsRefresh = 5 * 60 * 1000;
+
+async function fetchStatistics(conn: Connection, id: string, range: HistoryRange) {
+  const { duration } = historyRanges[range];
+  const period = "statistics" in historyRanges[range] ? historyRanges[range].statistics : undefined;
+  if (!period) return undefined;
+  const message = await conn.sendMessagePromise<unknown>({
+    type: "recorder/statistics_during_period",
+    start_time: new Date(Date.now() - duration).toISOString(),
+    statistic_ids: [id],
+    period,
+    types: ["mean"],
+  });
+  return decodeStatistics(message, id);
+}
+
+/** Draws long ranges from HA's statistics means; returns undefined to use recorded states. */
+async function subscribeStatistics(
+  conn: Connection,
+  store: { setState(state: HistoryResult, overwrite: boolean): void },
+  id: string,
+  range: HistoryRange,
+) {
+  const first = await fetchStatistics(conn, id, range).catch(() => undefined);
+  if (!first?.length) return undefined;
+  store.setState({ status: "ready", samples: first, end: Date.now() }, true);
+  const timer = setInterval(async () => {
+    const samples = await fetchStatistics(conn, id, range).catch(() => undefined);
+    // A failed refresh keeps the drawn means; the next refresh retries.
+    if (samples?.length) store.setState({ status: "ready", samples, end: Date.now() }, true);
+  }, statisticsRefresh);
+  return () => clearInterval(timer);
+}
+
 export function historyCollection(connection: Connection, id: string, range: HistoryRange) {
   const duration = historyRanges[range].duration;
   return getCollection<HistoryResult>(
@@ -58,6 +108,11 @@ export function historyCollection(connection: Connection, id: string, range: His
     `_haPanel/history/${id}/${range}`,
     undefined,
     async (conn, store) => {
+      const statistics =
+        "statistics" in historyRanges[range]
+          ? await subscribeStatistics(conn, store, id, range)
+          : undefined;
+      if (statistics) return statistics;
       const start = Date.now() - duration;
       const publish = (message: unknown) => {
         const decoded = decodeHistoryMessage(message, id);

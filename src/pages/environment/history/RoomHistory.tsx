@@ -80,9 +80,15 @@ function HistoryCard({ card, range }: { card: RoomHistoryCard; range: HistoryRan
   );
 }
 
-export function RoomHistory({ layout }: { layout: Layout }) {
+export function RoomHistory({
+  layout,
+  visible,
+}: {
+  layout: Layout;
+  visible: (id: string) => boolean;
+}) {
   const [range, setRange] = useState<HistoryRange>("24h");
-  const readings = useRoomEntities();
+  const readings = useRoomEntities(visible);
   const registry = useRegistries(groupings.room.registries);
   const rooms = roomHistoryGroups(readings, readingGroupContext(layout, registry.model, readings));
   return (

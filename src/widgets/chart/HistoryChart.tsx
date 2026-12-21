@@ -3,7 +3,7 @@ import { formatValue } from "../../binding/state";
 import { useThemeMode } from "../../theme/mode";
 import { ChartCursor } from "./ChartCursor";
 import labels from "./en.json";
-import { drawLine } from "./line";
+import { drawLine, valueLabels } from "./line";
 import {
   type ChartFrame,
   type HistorySeries,
@@ -171,6 +171,24 @@ function ChartLegend({ series }: { series: readonly PlotSeries[] }) {
   );
 }
 
+function chartLeft({
+  sparkline,
+  bounds,
+  aligned,
+  compact,
+  unit,
+}: {
+  sparkline: boolean;
+  bounds: ReturnType<typeof seriesBounds>;
+  aligned: boolean;
+  compact: boolean;
+  unit?: string;
+}) {
+  if (sparkline) return 2;
+  const labels = valueLabels(bounds, compact ? undefined : unit);
+  return plotLeft(Boolean(bounds) || aligned, compact, labels);
+}
+
 function ChartPlot({
   series,
   bounds,
@@ -186,7 +204,7 @@ function ChartPlot({
 }: ChartOptions & { series: readonly PlotSeries[]; bounds: ReturnType<typeof seriesBounds> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const themeMode = useThemeMode();
-  const left = sparkline ? 2 : plotLeft(Boolean(bounds) || aligned, compact);
+  const left = chartLeft({ sparkline, bounds, aligned, compact, unit });
 
   useLayoutEffect(() => {
     const element = canvas.current;

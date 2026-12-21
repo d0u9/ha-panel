@@ -133,6 +133,17 @@ export function formatValue(
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
+/** The text a reading shows: HA's formatting when the host offers it, else the binding's. */
+export function displayState(
+  state: HassEntityState | undefined,
+  format?: (state: HassEntityState) => string,
+): string {
+  if (state && format) return format(state);
+  const binding = bindState(state);
+  if (binding.ok) return formatValue(binding.value, binding.metadata.unit);
+  return stateText(state?.state) ?? (state ? "Invalid" : "Missing");
+}
+
 export function entityDetails(state?: HassEntityState) {
   return {
     value: stateText(state?.state),

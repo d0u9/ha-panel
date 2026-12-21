@@ -41,24 +41,28 @@ const sensorIcons: Readonly<Record<string, SensorIcon>> = {
   battery: BatteryFullIcon,
 };
 
-export const markerRenderers: Readonly<Record<string, MarkerRenderer>> = {
-  sensor: ({ metadata, value }) => {
-    const device = metadata.deviceClass ?? "";
-    const Icon = Object.hasOwn(sensorIcons, device) ? sensorIcons[device] : undefined;
-    return (
-      <>
-        {Icon && <Icon className="text-accent" aria-hidden="true" weight="duotone" size={16} />}
-        {formatValue(value, metadata.unit)}
-      </>
-    );
-  },
-  binary_sensor: (binding) => {
-    if (binding.kind !== "binary") return fallback(binding);
-    const device = binding.metadata.deviceClass ?? "";
+// The one choice of icon for a reading, shared by floor plan markers and Room cards.
+// Returns undefined when the reading's kind has no specific icon.
+export function readingIcon(binding: Bound, size: number): ReactNode {
+  const device = binding.metadata.deviceClass ?? "";
+  if (binding.metadata.domain === "binary_sensor" && binding.kind === "binary") {
     const icons = Object.hasOwn(binaryIcons, device) ? binaryIcons[device] : defaultIcons;
     const Icon = icons[binding.value ? 1 : 0];
-    return <Icon className="text-accent" size={17} aria-hidden="true" />;
-  },
+    return <Icon className="text-accent" size={size + 1} aria-hidden="true" />;
+  }
+  if (binding.metadata.domain !== "sensor" || !Object.hasOwn(sensorIcons, device)) return;
+  const Icon = sensorIcons[device];
+  return <Icon className="text-accent" aria-hidden="true" weight="duotone" size={size} />;
+}
+
+export const markerRenderers: Readonly<Record<string, MarkerRenderer>> = {
+  sensor: (binding) => (
+    <>
+      {readingIcon(binding, 16)}
+      {formatValue(binding.value, binding.metadata.unit)}
+    </>
+  ),
+  binary_sensor: (binding) => readingIcon(binding, 16) ?? fallback(binding),
 };
 
 const fallback: MarkerRenderer = ({ value, metadata }) => formatValue(value, metadata.unit);

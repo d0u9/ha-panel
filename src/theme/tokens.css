@@ -108,6 +108,15 @@
     @apply flex shrink-0 items-center border-b-2 border-transparent px-2.5 text-control font-medium text-muted;
   }
 
+  /* No box around a main tab; keyboard focus shows as an accent underline. */
+  .panel-tab:focus {
+    outline: none;
+  }
+
+  .panel-tab:focus-visible {
+    border-color: var(--panel-accent);
+  }
+
   .panel-tab[aria-current="page"] {
     border-color: var(--panel-accent);
     color: var(--panel-accent);
@@ -455,6 +464,92 @@
   }
 
   .reading-list__row[data-issue] .reading-list__value {
+    @apply font-normal text-muted;
+  }
+
+  /* Card presentation: each group is a block of cards, so a state reads at a glance. */
+  /* Rooms flow in columns; inside a room, each device's cards stay together in one block. */
+  .reading-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    gap: 1.5rem 2rem;
+    align-items: start;
+  }
+
+  .reading-cards__heading {
+    @apply mb-2 truncate px-1 text-sm font-semibold;
+  }
+
+  .reading-cards__devices {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .reading-cards__device-name {
+    @apply mb-1.5 truncate px-1 text-xs font-medium text-muted;
+  }
+
+  /* A hidden entity shown on request stays in its device group, dimmed. */
+  li[data-hidden] > :first-child {
+    @apply opacity-45;
+  }
+
+  li[data-hidden] > .reading-hide {
+    @apply opacity-100;
+  }
+
+  /* An administrator's hide control sits over the card or row and appears on hover or focus. */
+  .reading-cards__grid li,
+  .reading-list__rows li {
+    position: relative;
+  }
+
+  .reading-hide {
+    @apply absolute right-1.5 top-1.5 rounded p-1 text-muted opacity-0;
+  }
+
+  .reading-list__rows .reading-hide {
+    @apply right-9 top-1/2 -translate-y-1/2;
+  }
+
+  li:hover > .reading-hide,
+  .reading-hide:focus-visible {
+    @apply opacity-100;
+  }
+
+  .reading-hide:hover {
+    color: var(--panel-accent);
+  }
+
+  .reading-cards__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+    gap: 0.5rem;
+  }
+
+  .reading-card {
+    @apply grid w-full items-center gap-x-3 gap-y-0.5 rounded-lg border border-divider bg-surface px-3 py-2 text-left;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .reading-card__icon {
+    @apply row-span-2 flex size-6 items-center justify-center;
+  }
+
+  .reading-card:hover {
+    border-color: var(--panel-accent);
+  }
+
+  /* Name and value stay on one line each, so every card has the same height. */
+  .reading-card__name {
+    @apply w-full truncate text-xs text-muted;
+  }
+
+  .reading-card__value {
+    @apply w-full truncate text-sm font-semibold tabular-nums;
+  }
+
+  .reading-card[data-issue] .reading-card__value {
     @apply font-normal text-muted;
   }
 

@@ -1,7 +1,13 @@
 import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
 import { useMemo } from "react";
-import { bindState, entityMetadata, entityName, stateText } from "../../binding/state";
-import { useAllStates, useEntities } from "../../data/hass-hooks";
+import {
+  bindState,
+  displayState,
+  entityMetadata,
+  entityName,
+  stateText,
+} from "../../binding/state";
+import { useAllStates, useEntities, useStateFormatter } from "../../data/hass-hooks";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { floorPins, type Layout, markerDisplayName, placedPoints } from "./layout/model";
 
@@ -11,16 +17,20 @@ export function usePlacedEntities(layout: Layout, editing = false) {
   const states = useEntities(ids);
 
   const { policy } = useEntityPolicy();
+  const format = useStateFormatter();
   return ids
-    .map((id, index) => entityReading(id, states[index]))
+    .map((id, index) => entityReading(id, states[index], format))
     .filter((reading) => editing || policy.visible(reading.id));
 }
 
-function entityReading(id: string, state?: HassEntityState) {
+type StateFormatter = (state: HassEntityState) => string;
+
+function entityReading(id: string, state?: HassEntityState, format?: StateFormatter) {
   const binding = bindState(state);
   return {
     id,
     name: entityName(id, state),
+    display: displayState(state, format),
     stateText: stateText(state?.state) ?? (state ? "Invalid" : "Missing"),
     metadata: binding.ok ? binding.metadata : entityMetadata(state),
     binding,
@@ -29,16 +39,20 @@ function entityReading(id: string, state?: HassEntityState) {
 
 export type EntityReading = ReturnType<typeof entityReading>;
 
-export function allEntityReadings(states: HassEntityStates): EntityReading[] {
-  return Object.entries(states).map(([id, state]) => entityReading(id, state));
+export function allEntityReadings(
+  states: HassEntityStates,
+  format?: StateFormatter,
+): EntityReading[] {
+  return Object.entries(states).map(([id, state]) => entityReading(id, state, format));
 }
 
-export function useRoomEntities() {
+/** Every live entity the entity policy shows; `visible` may include an unsaved draft. */
+export function useRoomEntities(visible: (id: string) => boolean) {
   const states = useAllStates();
-  const { policy } = useEntityPolicy();
+  const format = useStateFormatter();
   return useMemo(
-    () => allEntityReadings(states).filter((reading) => policy.visible(reading.id)),
-    [states, policy],
+    () => allEntityReadings(states, format).filter((reading) => visible(reading.id)),
+    [states, format, visible],
   );
 }
 

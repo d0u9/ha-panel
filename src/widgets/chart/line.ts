@@ -1,11 +1,21 @@
 import { formatValue } from "../../binding/state";
 import { type ChartFrame, plotInsets, position, valueFraction } from "./series";
 
+function labelShares({ min, max }: { min: number; max: number }) {
+  return min === max ? [0.5] : [0, 0.5, 1];
+}
+
+/** The value axis labels, top to bottom; the inset width and the drawing both read them. */
+export function valueLabels(bounds: ChartFrame["bounds"], unit: string | undefined) {
+  if (!bounds) return [];
+  const { min, max } = bounds;
+  return labelShares(bounds).map((share) => formatValue(max - (max - min) * share, unit));
+}
+
 export function drawLine(frame: ChartFrame) {
   const { context, colors, height, width, compact, unit, sparkline } = frame;
   const { bounds } = frame;
   if (!bounds) return;
-  const { min, max } = bounds;
   const bottom = height - (sparkline ? 3 : plotInsets.bottom);
   const top = sparkline ? 3 : plotInsets.top;
   const plotHeight = bottom - top;
@@ -14,7 +24,8 @@ export function drawLine(frame: ChartFrame) {
   context.font = compact ? frame.fonts.micro : frame.fonts.caption;
   context.textBaseline = "middle";
   context.textAlign = "right";
-  for (const share of sparkline ? [] : min === max ? [0.5] : [0, 0.5, 1]) {
+  const labels = valueLabels(bounds, compact ? undefined : unit);
+  for (const [index, share] of (sparkline ? [] : labelShares(bounds)).entries()) {
     const y = top + plotHeight * share;
     context.strokeStyle = colors.divider;
     context.lineWidth = 1;
@@ -23,11 +34,7 @@ export function drawLine(frame: ChartFrame) {
     context.lineTo(width - plotInsets.right, y);
     context.stroke();
     context.fillStyle = colors.muted;
-    context.fillText(
-      formatValue(max - (max - min) * share, compact ? undefined : unit),
-      left - 6,
-      y,
-    );
+    context.fillText(labels[index], left - 6, y);
   }
 
   frame.series.forEach(({ intervals }, index) => {
@@ -35,16 +42,17 @@ export function drawLine(frame: ChartFrame) {
     context.setLineDash(index >= colors.series.length ? [4, 3] : []);
     context.lineWidth = compact ? 1.5 : 2;
     context.beginPath();
-    let lastEnd: number | undefined;
-    for (const interval of intervals) {
-      if (interval.reading.kind !== "numeric") continue;
+    // Numeric readings are measurements: consecutive samples join with straight lines, and
+    // the last sample of a continuous run holds its value to the run's end.
+    intervals.forEach((interval, i) => {
+      if (interval.reading.kind !== "numeric") return;
       const y = top + valueFraction(interval.reading.value, bounds) * plotHeight;
       const x = position(interval.start, frame, left);
-      if (lastEnd === interval.start) context.lineTo(x, y);
+      if (intervals[i - 1]?.end === interval.start) context.lineTo(x, y);
       else context.moveTo(x, y);
-      context.lineTo(position(interval.end, frame, left), y);
-      lastEnd = interval.end;
-    }
+      if (intervals[i + 1]?.start !== interval.end)
+        context.lineTo(position(interval.end, frame, left), y);
+    });
     context.stroke();
   });
   context.setLineDash([]);

@@ -26,7 +26,7 @@ export function readingGroupContext(
   return { layout, registries, entityName: (id) => names.get(id) ?? id };
 }
 
-interface ReadingGroup extends NamedReference {
+export interface ReadingGroup extends NamedReference {
   readings: EntityReading[];
 }
 

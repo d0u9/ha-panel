@@ -11,12 +11,20 @@
   "empty": "No markers on the floor plan.",
   "noEntities": "No Home Assistant entities available.",
   "noMatches": "No matching readings.",
-  "loading": "Loading Home Assistant groups…",
+  "loading": "Loading Home Assistant groups\u2026",
   "error": "Some Home Assistant group information is unavailable.",
   "room": "Room",
   "type": "Type",
   "device": "Device",
   "tag": "Tag",
   "marker": "Marker",
-  "none": "None"
+  "none": "None",
+  "cards": "Cards",
+  "table": "Table",
+  "presentation": "Presentation",
+  "hideEntity": "Hide",
+  "showEntity": "Show",
+  "saveHiddenFailed": "Could not save entity visibility.",
+  "noDevice": "No device",
+  "showHidden": "Show hidden"
 }

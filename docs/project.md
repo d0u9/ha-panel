@@ -172,7 +172,11 @@ A floor plan with live entity markers.
   (a value with unit, an on/off icon, home or away). Floor plan and List
   show a 24-hour history preview on hover. Clicking opens a panel dialog
   with 1-hour, 24-hour, 3-day, 7-day and 30-day ranges. Home Assistant's recorder
-  supplies the data through its history stream. The detail chart cursor
+  supplies the data through its history stream. For ranges of 24 hours and longer,
+  entities with long-term statistics draw HA's statistics means (5-minute for 24
+  hours, hourly beyond), refreshed every five minutes; other entities and the
+  1-hour range draw recorded states. Numeric readings join with straight lines.
+  The detail chart cursor
   shows the time and recorded state. Time without recorded data stays blank.
 - Entity discovery includes every runtime domain. The binding layer reads
   available HA metadata and interprets numeric, categorical and binary
@@ -197,7 +201,14 @@ A floor plan with live entity markers.
 - The Room view shows every live entity available from HA, including entities
   outside the authored floor plan, grouped by the same effective area rule
   as List. Unassigned entities remain visible. Search and history use the
-  same reading presentation as List.
+  same readings as List. Room switches between cards (each room's readings
+  grouped by device) and the List table. Values use HA's own state formatting
+  (`hass.formatEntityState`) when the host offers it.
+- Administrators hide or show an entity from the Room views; this edits the
+  same panel visibility rule as Entity Manager, saved with Save. "Show hidden"
+  shows hidden entities dimmed in their own device group.
+- A visited subpage stays mounted while another is open, so it keeps its view
+  state within the panel element.
 - Room History follows Room and precedes List. It reads all current HA
   entities and groups them by the same effective room and type rules, creating
   separate charts for distinct units. Compatible numeric histories share a

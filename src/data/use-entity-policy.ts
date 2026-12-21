@@ -1,6 +1,13 @@
-import { useMemo } from "react";
-import { createEntityPolicy, entityPolicySource } from "./entity-policy";
-import { usePanelData } from "./panel-data";
+import { useMemo, useState } from "react";
+import {
+  createEntityPolicy,
+  type EntityReference,
+  type EntityRule,
+  entityPolicyFile,
+  entityPolicySource,
+  updateRules,
+} from "./entity-policy";
+import { usePanelData, usePanelFileAccess } from "./panel-data";
 import type { RegistryKind } from "./registry-model";
 import { useRegistries } from "./use-registries";
 
@@ -19,7 +26,62 @@ export function useEntityPolicy() {
   return {
     ...source,
     policy,
+    registry: registry.model,
+    ready,
     loading: registry.loading || source.data.status === "loading",
     error: registry.error || source.data.status === "error" || !!source.refreshError,
   };
 }
+
+/** The saved entity policy with an administrator's unsaved draft over it. */
+export function useEntityPolicyEditor(saveFailed: string) {
+  const source = useEntityPolicy();
+  const access = usePanelFileAccess();
+  const [draft, setDraft] = useState<{ rules: EntityRule[]; version?: string }>();
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const data = source.data.status === "ready" ? source.data : undefined;
+  const rules = draft?.rules ?? data?.value ?? [];
+  const version = draft?.version ?? data?.versions?.[entityPolicyFile];
+  const { registry, ready } = source;
+  const visible = useMemo(() => {
+    const policy = createEntityPolicy(rules, registry);
+    return (id: string) => ready && policy.visible(id);
+  }, [rules, registry, ready]);
+  function change(refs: readonly EntityReference[], update: (rule: EntityRule) => EntityRule) {
+    if (data) setDraft({ rules: updateRules(rules, refs, update), version });
+  }
+  async function save() {
+    if (!draft?.version || !data || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      entityPolicySource.validate({ [entityPolicyFile]: draft.rules });
+      await access.save(data.folder, entityPolicyFile, JSON.stringify(draft.rules), draft.version);
+      await source.reload();
+      setDraft(undefined);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : saveFailed);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return {
+    source,
+    rules,
+    visible,
+    change,
+    save,
+    error,
+    saving,
+    dirty: !!draft,
+    editable: !!data,
+    canSave: !!version,
+    discard: () => {
+      setDraft(undefined);
+      setError("");
+    },
+  };
+}
+
+export type EntityPolicyEditor = ReturnType<typeof useEntityPolicyEditor>;

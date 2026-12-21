@@ -49,3 +49,8 @@ export function usePanels() {
   const store = useHassStore();
   return useSyncExternalStore(store.subscribe, () => store.get()?.panels ?? emptyPanels);
 }
+
+export function useStateFormatter() {
+  const store = useHassStore();
+  return useSyncExternalStore(store.subscribe, () => store.get()?.formatEntityState);
+}

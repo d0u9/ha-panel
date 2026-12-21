@@ -2,6 +2,8 @@ import { useId, useState } from "react";
 import type { PageProps } from "../../core/subpage";
 import { useUser } from "../../data/hass-hooks";
 import { usePanelFileAccess, usePanelImage } from "../../data/panel-data";
+import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
+import { SaveActions } from "../../theme/SaveActions";
 import { EmptyPlan } from "./EmptyPlan";
 import { EntityPanel } from "./EntityPanel";
 import {
@@ -20,6 +22,7 @@ import { HistoryInteractions } from "./history/HistoryInteractions";
 import { RoomHistory } from "./history/RoomHistory";
 import type { Layout } from "./layout/model";
 import { addMember, type PlaceMember } from "./layout/operations";
+import listLabels from "./list/en.json";
 import { defaultLabelSize, type LabelSize } from "./markers/display";
 import { LabelSizeControl } from "./markers/LabelSizeControl";
 import { downloadSection, layoutVersion, persistLayout } from "./transfer";
@@ -162,6 +165,15 @@ function EnvironmentEditActions({
   );
 }
 
+function useFloorImage(editor: Editor, folder: URL, loaded: Layout) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const imagePath = new URL(encodeURIComponent(editor.layout.image.file), folder);
+  const image = usePanelImage(imagePath, loaded);
+  const imageUrl = image?.url ?? imagePath;
+  const imageFailed = !!image && (!image.url || failedUrl === imageUrl.href);
+  return { image, imageUrl, imageFailed, onImageError: () => setFailedUrl(imageUrl.href) };
+}
+
 function EnvironmentWorkspace({
   loaded,
   version,
@@ -179,12 +191,9 @@ function EnvironmentWorkspace({
 }) {
   const admin = useUser()?.is_admin === true;
   const editor = useLayoutEditor({ layout: loaded, version }, admin);
+  const policy = useEntityPolicyEditor(listLabels.saveHiddenFailed);
   const navigation = usePlanNavigation();
-  const [failedUrl, setFailedUrl] = useState<string>();
-  const imagePath = new URL(encodeURIComponent(editor.layout.image.file), folder);
-  const image = usePanelImage(imagePath, loaded);
-  const imageUrl = image?.url ?? imagePath;
-  const imageFailed = !!image && (!image.url || failedUrl === imageUrl.href);
+  const { image, imageUrl, imageFailed, onImageError } = useFloorImage(editor, folder, loaded);
   const [view, setView] = useState<EnvironmentView>("floor");
   const [labelSize, setLabelSize] = useState<LabelSize>(defaultLabelSize);
   const prefix = useId();
@@ -206,6 +215,7 @@ function EnvironmentWorkspace({
               {admin && <EnvironmentEditActions editor={editor} folder={folder} reload={reload} />}
             </div>
           )}
+          {admin && view.startsWith("room") && <PolicyActions policy={policy} />}
         </header>
         <div
           id={`${prefix}-floor-view`}
@@ -223,7 +233,7 @@ function EnvironmentWorkspace({
               navigation={navigation}
               imageUrl={imageUrl}
               imageFailed={imageFailed}
-              onImageError={() => setFailedUrl(imageUrl.href)}
+              onImageError={onImageError}
               placeEntity={placeEntity}
             />
           ) : (
@@ -237,7 +247,9 @@ function EnvironmentWorkspace({
           hidden={view !== "room-history"}
           className="min-h-0 flex-1 overflow-auto"
         >
-          {view === "room-history" && <RoomHistory layout={editor.layout} />}
+          {view === "room-history" && (
+            <RoomHistory layout={editor.layout} visible={policy.visible} />
+          )}
         </div>
         <div
           id={`${prefix}-list-view`}
@@ -255,10 +267,30 @@ function EnvironmentWorkspace({
           hidden={view !== "room"}
           className="min-h-0 flex-1 overflow-auto"
         >
-          {view === "room" && <EnvironmentRoom layout={editor.layout} admin={admin} />}
+          {view === "room" && (
+            <EnvironmentRoom layout={editor.layout} admin={admin} policy={policy} />
+          )}
         </div>
       </section>
     </HistoryInteractions>
+  );
+}
+
+function PolicyActions({ policy }: { policy: EntityPolicyEditor }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {policy.error && (
+        <p role="alert" className="text-sm">
+          {policy.error}
+        </p>
+      )}
+      <SaveActions
+        dirty={policy.dirty}
+        saveDisabled={!policy.dirty || !policy.canSave || policy.saving}
+        onSave={() => void policy.save()}
+        onDiscard={policy.discard}
+      />
+    </div>
   );
 }
 

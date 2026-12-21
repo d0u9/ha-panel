@@ -4,6 +4,7 @@ import { bindHistory, type EntityMetadata, entityMetadata } from "../src/binding
 import { type HistoryResult, historyRanges } from "../src/core/history";
 import {
   decodeHistoryMessage,
+  decodeStatistics,
   historyCollection,
   mergeHistory,
 } from "../src/data/collections/history";
@@ -76,8 +77,9 @@ it.each([id, "future_device.example"])(
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
       } as unknown as Connection;
-      const collection = historyCollection(connection, id, "24h");
-      expect(historyCollection(connection, id, "24h")).toBe(collection);
+      // 1h draws recorded states; longer ranges try statistics first.
+      const collection = historyCollection(connection, id, "1h");
+      expect(historyCollection(connection, id, "1h")).toBe(collection);
       expect(historyCollection(connection, id, "7d")).not.toBe(collection);
 
       const hear = vi.fn<(value: HistoryResult) => void>();
@@ -230,4 +232,39 @@ it("overlays compatible numeric series while retaining separate categorical and 
   ]);
   expect(groups[0].bounds).toEqual({ min: 20, max: 22 });
   expect(groups[1].bounds).toBeUndefined();
+});
+
+it("draws statistics means at each period's midpoint and skips rows without a mean", () => {
+  const id = "sensor.example_pressure";
+  expect(
+    decodeStatistics(
+      {
+        [id]: [
+          { start: 0, end: 300_000, mean: 1000.5 },
+          { start: 300_000, end: 600_000, mean: null },
+        ],
+      },
+      id,
+    ),
+  ).toEqual([{ time: 150_000, state: 1000.5 }]);
+  expect(decodeStatistics({}, id)).toEqual([]);
+  expect(decodeStatistics({ [id]: [{ start: "x", end: 1, mean: 1 }] }, id)).toBeUndefined();
+});
+
+it("falls back to recorded states when an entity has no statistics", async () => {
+  const id = "binary_sensor.example_door";
+  const sendMessagePromise = vi.fn(async () => ({}));
+  const subscribeMessage = vi.fn(async () => () => {});
+  const connection = {
+    sendMessagePromise,
+    subscribeMessage,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  } as unknown as Connection;
+  const stop = historyCollection(connection, id, "7d").subscribe(vi.fn());
+  await vi.waitFor(() => expect(subscribeMessage).toHaveBeenCalledOnce());
+  expect(sendMessagePromise).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "recorder/statistics_during_period", period: "hour" }),
+  );
+  stop();
 });

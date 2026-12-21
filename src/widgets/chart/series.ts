@@ -115,7 +115,14 @@ export function valueFraction(value: number, bounds: { min: number; max: number 
 
 export const plotInsets = { top: 12, right: 8, bottom: 24 } as const;
 
-export function plotLeft(numeric: boolean, compact: boolean) {
+// ponytail: label width is estimated from character count, not measured; measure with the
+// canvas font if labels still clip.
+const labelCharWidth = { compact: 5.5, full: 7 } as const;
+
+/** Left inset wide enough for the longest value label, never narrower than the default. */
+export function plotLeft(numeric: boolean, compact: boolean, labels: readonly string[] = []) {
   if (!numeric) return plotInsets.right;
-  return compact ? 28 : 56;
+  const longest = Math.max(0, ...labels.map((label) => label.length));
+  const width = longest * labelCharWidth[compact ? "compact" : "full"] + 10;
+  return Math.ceil(Math.max(compact ? 28 : 56, width));
 }
