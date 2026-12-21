@@ -1,6 +1,7 @@
 import { House } from "lucide-react";
+import { useState } from "react";
 import type { Panel, Route } from "../core/panel";
-import type { DataSubpage } from "../core/subpage";
+import type { DataSubpage, Subpage } from "../core/subpage";
 import { usePanels, useUser } from "../data/hass-hooks";
 import { usePanelData } from "../data/panel-data";
 import labels from "./en.json";
@@ -23,11 +24,37 @@ function LoadedPage({ page, narrow }: { page: DataSubpage<unknown>; narrow: bool
   );
 }
 
+// A visited page stays mounted while hidden, so it keeps its view state
+// (selected view, search, sort) when the user returns to it.
+function KeptPages({
+  pages,
+  selected,
+  narrow,
+}: {
+  pages: readonly Subpage<unknown>[];
+  selected: Subpage<unknown>;
+  narrow: boolean;
+}) {
+  return pages.map((page) => (
+    <div key={page.id} style={{ display: page === selected ? "contents" : "none" }}>
+      {page.dataFiles ? (
+        <LoadedPage page={page} narrow={narrow} />
+      ) : (
+        <page.Component narrow={narrow} />
+      )}
+    </div>
+  ));
+}
+
 export function Shell({ panel, route, narrow }: ShellProps) {
   const user = useUser();
   const panels = usePanels();
   const title = panel?.config?.ha_panel?.title;
   const { selected, links } = panelNavigation(subpages, panel, route, panels, user);
+  const [visited, setVisited] = useState<readonly string[]>([]);
+  if (selected && !visited.includes(selected.id)) setVisited([...visited, selected.id]);
+  const allowed = new Set(links.map(({ id }) => id));
+  const visitedPages = subpages.filter(({ id }) => visited.includes(id) && allowed.has(id));
 
   return (
     <div className="panel-shell">
@@ -48,10 +75,8 @@ export function Shell({ panel, route, narrow }: ShellProps) {
       </nav>
       {!user ? (
         <p role="status">Waiting for Home Assistant…</p>
-      ) : selected?.dataFiles ? (
-        <LoadedPage key={selected.id} page={selected} narrow={narrow} />
       ) : selected ? (
-        <selected.Component narrow={narrow} />
+        <KeptPages pages={visitedPages} selected={selected} narrow={narrow} />
       ) : links.length === 0 ? (
         <p role="alert">{labels.noAccess}</p>
       ) : (
