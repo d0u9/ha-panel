@@ -100,7 +100,11 @@ class AccountPolicy:
             return "No password in the credentials file."
         group = GROUPS[account["group"]]
         if user is None:
-            await provider.async_add_auth(username, password)
+            try:
+                await provider.async_add_auth(username, password)
+            except auth_ha.InvalidUser:
+                # A restart between these steps leaves the login without a user; finish it.
+                await provider.async_change_password(username, password)
             user = await self.hass.auth.async_create_user(account["name"], group_ids=[group])
             await self.hass.auth.async_link_user(user, await provider.async_get_or_create_credentials({"username": username}))
             self.logger.info("Account created", extra={"account": username})

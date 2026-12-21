@@ -22,6 +22,10 @@ class InvalidAuth(RuntimeError):
     pass
 
 
+class InvalidUser(RuntimeError):
+    pass
+
+
 class Provider:
     def __init__(self, passwords):
         self.passwords, self.changed = dict(passwords), []
@@ -30,6 +34,8 @@ class Provider:
         return user.username
 
     async def async_add_auth(self, username, password):
+        if username in self.passwords:
+            raise InvalidUser
         self.passwords[username] = password
 
     async def async_get_or_create_credentials(self, data):
@@ -75,7 +81,7 @@ def load(issues, provider, onboarded):
         "homeassistant.auth": module("homeassistant.auth"),
         "homeassistant.auth.const": module("a", GROUP_ID_ADMIN="system-admin", GROUP_ID_READ_ONLY="system-read-only", GROUP_ID_USER="system-users"),
         "homeassistant.auth.providers": module("homeassistant.auth.providers"),
-        "homeassistant.auth.providers.homeassistant": module("p", async_get_provider=lambda _hass: provider, InvalidAuth=InvalidAuth),
+        "homeassistant.auth.providers.homeassistant": module("p", async_get_provider=lambda _hass: provider, InvalidAuth=InvalidAuth, InvalidUser=InvalidUser),
         "homeassistant.components": module("homeassistant.components", onboarding=onboarding),
         "homeassistant.components.onboarding": onboarding,
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
@@ -132,6 +138,11 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         await self.run_policy([], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, onboarded=False)
         self.assertEqual(self.auth.created, [])
         self.onboarding.async_add_listener.assert_called_once()
+
+    async def test_login_left_without_a_user_is_finished(self):
+        await self.run_policy([], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, {"bob": "stale"})
+        self.assertEqual(self.auth.created, [("Bob", ["system-users"])])
+        self.assertEqual(self.provider.passwords["bob"], "b-pass")
 
     def test_account_contract(self):
         accounts, _ = load(Mock(), Provider({}), True)
