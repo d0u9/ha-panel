@@ -3,5 +3,7 @@
 # release and the local quick release both use it, so both are one format.
 set -eu
 cd "$(dirname "$0")/.."
-tar -czf dist/ha-panel.tar.gz -C dist code ha_panel.yaml
+# The archive root is the integration directory, ready to mount as
+# custom_components/ha_panel.
+tar -czf dist/ha-panel.tar.gz -C dist/code .
 (cd dist && shasum -a 256 ha-panel.tar.gz > ha-panel.tar.gz.sha256)

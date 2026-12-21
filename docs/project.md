@@ -442,8 +442,10 @@ Acceptance:
 - The build produces `dist/code/`, containing the HA integration and
   `ha-panel.js`, whose element is `hapanel-root`. Main and standalone URLs are
   `/ha-panel`, `/ha-panel-settings` and `/ha-panel-entity-manager`. The panel uses the single YAML title.
-- Releases publish the code package and configuration example with a SHA-256
-  checksum. `npm run release:local` builds the same archive from the working
+- Releases publish the code package with a SHA-256 checksum. The archive
+  root is the integration directory, mounted read-only as
+  `custom_components/ha_panel`; the data directory is HA's
+  `ha_panel/data/`, independent of where the code sits. `npm run release:local` builds the same archive from the working
   tree for testing, versioned `0.0.0-dev+<commit>` (`.dirty` with uncommitted
   changes); only tagged releases are committed to the configuration
   repository. Installation replaces code only and preserves the data directory.

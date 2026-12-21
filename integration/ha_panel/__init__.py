@@ -39,7 +39,7 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths(
         [StaticPathConfig("/ha_panel/ha-panel.js", str(module), False)]
     )
-    store = PanelStore(code.parent / "data")
+    store = PanelStore(Path(hass.config.path(DOMAIN, "data")))
     desired = config[DOMAIN].get("desired")
     if desired:
         try:
