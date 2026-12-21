@@ -2,7 +2,7 @@
 
 from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER
 
-from .flows import drive
+from .flows import by_step, discovered, drive, find_entry
 
 DOMAIN = "esphome"
 FIELDS = {"mac", "host", "port", "allow_actions"}
@@ -22,7 +22,7 @@ def valid(device):
     )
 
 
-async def apply(hass, logger, device, key):
+async def apply(hass, logger, _domain, device, key):
     """HA discovers devices and asks for a new key itself; this answers its flows.
 
     Return "" once applied, None while HA has neither an entry nor a way to add one, else the problem.
@@ -31,19 +31,20 @@ async def apply(hass, logger, device, key):
     answers = {"discovery_confirm": {}, "user": {"host": device.get("host"), "port": device.get("port", 6053)}}
     if key is not None:
         answers |= {"encryption_key": {KEY: key}, "reauth_confirm": {KEY: key}}
-    entry = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, device["mac"])
+    answer = by_step(answers)
+    entry = find_entry(hass, DOMAIN, device["mac"])
     if entry is not None:
         for flow in flows.async_progress_by_handler(DOMAIN, match_context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}):
-            problem = await drive(hass, flow, answers, own=False, done=DONE)
+            problem = await drive(hass, flow, answer, own=False, done=DONE)
             if problem:
                 return problem
         return await set_actions(hass, logger, entry, device.get("allow_actions", False))
-    discovered = flows.async_progress_by_handler(DOMAIN, match_context={"unique_id": device["mac"]})
-    if discovered:
-        return await drive(hass, discovered[0], answers, own=False, done=DONE)
+    found = discovered(hass, DOMAIN, device["mac"])
+    if found:
+        return await drive(hass, found[0], answer, own=False, done=DONE)
     if not device.get("host"):
         return None
-    return await drive(hass, await flows.async_init(DOMAIN, context={"source": SOURCE_USER}), answers, own=True, done=DONE)
+    return await drive(hass, await flows.async_init(DOMAIN, context={"source": SOURCE_USER}), answer, own=True, done=DONE)
 
 
 async def set_actions(hass, logger, entry, wanted):

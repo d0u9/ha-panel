@@ -1,16 +1,33 @@
-"""Answer the forms of an HA config flow for a device ha_panel declares."""
+"""Find and answer HA config flows and entries for a device ha_panel declares by its MAC."""
 
 
-async def drive(hass, result, answers, own, done):
-    """Answer each form step once; a flow this started and could not finish is dropped, HA's own is left.
+def find_entry(hass, domain, mac):
+    """The domain's entry for the device; unique IDs differ in case by integration, so it is ignored."""
+    return next((entry for entry in hass.config_entries.async_entries(domain) if (entry.unique_id or "").lower() == mac), None)
 
-    Return "" once the flow finished or aborted with a reason in done, else the problem.
+
+def discovered(hass, domain, mac):
+    """HA's flows in progress for the device, matched like find_entry."""
+    flows = hass.config_entries.flow.async_progress_by_handler(domain)
+    return [flow for flow in flows if (flow["context"].get("unique_id") or "").lower() == mac]
+
+
+def by_step(answers):
+    """Answer each form by its step ID from answers."""
+    return lambda result: answers.get(result["step_id"])
+
+
+async def drive(hass, result, answer, own, done):
+    """Answer each form step once with answer(result), None when there is none.
+
+    A flow this started and could not finish is dropped, HA's own is left. Return "" once the flow
+    finished or aborted with a reason in done, else the problem.
     """
     flows = hass.config_entries.flow
     answered = set()
-    while result["type"] == "form" and result["step_id"] in answers and result["step_id"] not in answered:
+    while result["type"] == "form" and result["step_id"] not in answered and (reply := answer(result)) is not None:
         answered.add(result["step_id"])
-        result = await flows.async_configure(result["flow_id"], answers[result["step_id"]])
+        result = await flows.async_configure(result["flow_id"], reply)
     if result["type"] == "form":
         if own:
             flows.async_abort(result["flow_id"])

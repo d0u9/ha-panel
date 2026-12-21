@@ -4,36 +4,44 @@ import asyncio
 import json
 import re
 
-from homeassistant.config_entries import EVENT_FLOW_DISCOVERED, SIGNAL_CONFIG_ENTRY_CHANGED
+from homeassistant.config_entries import EVENT_FLOW_DISCOVERED, SIGNAL_CONFIG_ENTRY_CHANGED, SOURCE_IGNORE
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.loader import IntegrationNotFound, async_get_integration
 
-from . import esphome_adapter, miio_adapter
+from . import esphome_adapter, generic_adapter, miio_adapter
 from .credentials import read_credentials
+from .flows import find_entry
 from .issues import report_unapplied
 from .store import InvalidData, Section
 
 SECTION = "devices"
 FILE = "devices.json"
-# Each adapter has DOMAIN, valid(device) and async apply(hass, logger, device, secret).
+# Each adapter has valid(device) and async apply(hass, logger, domain, device, secret); an
+# integration without one of its own gets the generic adapter.
 ADAPTERS = {adapter.DOMAIN: adapter for adapter in (esphome_adapter, miio_adapter)}
 MAC = r"([0-9a-f]{2}:){5}[0-9a-f]{2}"
+INTEGRATION = r"[a-z0-9_]+"
+
+
+def adapter_for(domain):
+    return ADAPTERS.get(domain, generic_adapter)
 
 
 def decode_devices(content):
-    """Return {integration: devices}; each device is keyed by its WiFi MAC, HA's entry unique ID."""
+    """Return {integration: devices}; each device is keyed by its MAC, written in either case, returned lower case."""
     try:
         document = json.loads(content)
-        if set(document) <= set(ADAPTERS) and all(valid_devices(ADAPTERS[name], devices) for name, devices in document.items()):
-            return document
+        if all(re.fullmatch(INTEGRATION, name) and valid_devices(adapter_for(name), devices) for name, devices in document.items()):
+            return {name: [device | {"mac": device["mac"].lower()} for device in devices] for name, devices in document.items()}
     except (ValueError, TypeError, AttributeError) as error:
         raise InvalidData("Invalid device configuration.") from error
     raise InvalidData("Invalid device configuration.")
 
 
 def valid_devices(adapter, devices):
-    macs = [device["mac"] for device in devices if isinstance(device, dict) and isinstance(device.get("mac"), str)]
+    macs = [device["mac"].lower() for device in devices if isinstance(device, dict) and isinstance(device.get("mac"), str)]
     return (
         isinstance(devices, list)
         and len(macs) == len(devices) == len(set(macs))
@@ -79,15 +87,30 @@ class DevicePolicy:
             except ValueError as error:
                 declared, failures = {}, [{"error": str(error)}]
             for integration, devices in declared.items():
+                known = await self.known(integration)
                 for device in devices:
                     where = {"integration": integration, "mac": device["mac"]}
-                    secret = secrets.get(integration, {}).get(device["mac"])
-                    try:
-                        problem = await ADAPTERS[integration].apply(self.hass, self.logger, device, secret)
-                    except HomeAssistantError as error:
-                        problem = str(error)
+                    problem = await self.apply(integration, device, secrets) if known else "No such integration."
                     if problem is None:
                         missing.append(where)
                     elif problem:
                         failures.append(where | {"error": problem})
             report_unapplied(self.hass, SECTION, {"failures": failures, "missing": missing})
+
+    async def known(self, integration):
+        try:
+            await async_get_integration(self.hass, integration)
+        except IntegrationNotFound:
+            return False
+        return True
+
+    async def apply(self, integration, device, secrets):
+        """Return "" once applied, None while the device is missing, else the problem."""
+        entry = find_entry(self.hass, integration, device["mac"])
+        if entry is not None and entry.source == SOURCE_IGNORE:
+            return "Ignored in HA."
+        secret = {mac.lower(): value for mac, value in secrets.get(integration, {}).items()}.get(device["mac"])
+        try:
+            return await adapter_for(integration).apply(self.hass, self.logger, integration, device, secret)
+        except HomeAssistantError as error:
+            return str(error)

@@ -19,18 +19,24 @@ def module(name, **fields):
     return result
 
 
+async def known_integration(_hass, domain):
+    if domain == "unknown":
+        raise LookupError(domain)
+
+
 def load(issues):
     modules = {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
         "homeassistant.config_entries": module(
-            "ce", EVENT_FLOW_DISCOVERED="discovered", SIGNAL_CONFIG_ENTRY_CHANGED="changed", SOURCE_REAUTH="reauth", SOURCE_USER="user",
+            "ce", EVENT_FLOW_DISCOVERED="discovered", SIGNAL_CONFIG_ENTRY_CHANGED="changed", SOURCE_REAUTH="reauth", SOURCE_USER="user", SOURCE_IGNORE="ignore",
             SOURCE_RECONFIGURE="reconfigure"
         ),
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         "homeassistant.helpers.dispatcher": module("d", async_dispatcher_connect=Mock()),
+        "homeassistant.loader": module("l", IntegrationNotFound=LookupError, async_get_integration=known_integration),
     }
     with patch.dict(sys.modules, modules):
         return importlib.import_module("test_ha_panel.devices")
@@ -42,8 +48,8 @@ class Flows:
     def __init__(self, progress=(), steps=("user", "encryption_key")):
         self.progress, self.steps, self.answers, self.aborted = list(progress), list(steps), [], []
 
-    def async_progress_by_handler(self, _handler, match_context):
-        return [flow for flow in self.progress if match_context.items() <= flow["context"].items()]
+    def async_progress_by_handler(self, _handler, match_context=None):
+        return [flow for flow in self.progress if (match_context or {}).items() <= flow["context"].items()]
 
     async def async_init(self, _handler, context):
         return {"type": "form", "flow_id": "own", "step_id": self.steps[0], "context": context}
@@ -90,7 +96,7 @@ class Hass:
     def __init__(self, flows, entry=None, options=None, domain="esphome"):
         self.bus = SimpleNamespace(async_listen=Mock())
         self.config_entries = SimpleNamespace(
-            flow=flows, options=options or Options(False), async_entry_for_domain_unique_id=lambda name, mac: entry if (name, mac) == (domain, MAC) else None
+            flow=flows, options=options or Options(False), async_entries=lambda name: [entry] if entry and name == domain else []
         )
 
     async def async_add_executor_job(self, job, *args):
@@ -129,7 +135,7 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.problems()["failures"][0]["mac"], MAC)
 
     async def test_reauth_gets_the_declared_key_and_actions_follow_the_declaration(self):
-        entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC)
+        entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC, source="user")
         reauth = {"type": "form", "flow_id": "reauth", "step_id": "reauth_confirm", "context": {"source": "reauth", "entry_id": "entry-1"}}
         flows, options = Flows([reauth], steps=("reauth_confirm",)), Options(False)
         await self.policy(Hass(flows, entry, options), [{"mac": MAC, "allow_actions": True}], {MAC: "new"}).reconcile()
@@ -149,24 +155,48 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         for data, answers in (({"host": "192.0.2.20", "token": "token"}, []), ({"host": "192.0.2.21", "token": "token"}, [device | {"token": "token"}])):
             with self.subTest(data=data):
                 flows = Flows(steps=("reconfigure",))
-                entry = SimpleNamespace(entry_id="entry-1", data=data)
+                entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC, source="user", data=data)
                 await self.policy(Hass(flows, entry, domain="xiaomi_miio"), [device], {MAC: "token"}, "xiaomi_miio").reconcile()
                 self.assertEqual(flows.answers, [{"host": a["host"], "token": a["token"]} for a in answers])
+
+    async def test_generic_device_confirms_discovery_in_any_case_and_reports_the_rest(self):
+        upper = MAC.upper()
+        empty = SimpleNamespace(schema={})
+        found = {"type": "form", "flow_id": "found", "step_id": "bluetooth_confirm", "data_schema": empty, "context": {"unique_id": upper}}
+        flows = Flows([found], steps=("bluetooth_confirm",))
+        await self.policy(Hass(flows), [{"mac": upper}], {}, "bthome").reconcile()
+        self.assertEqual(flows.answers, [{}])
+        self.issues.async_delete_issue.assert_called_once()
+        await self.policy(Hass(Flows()), [{"mac": MAC}], {}, "unknown").reconcile()
+        self.assertEqual(self.problems()["failures"][0]["error"], "No such integration.")
+        ignored = SimpleNamespace(entry_id="entry-1", unique_id=upper, source="ignore")
+        await self.policy(Hass(Flows(), ignored, domain="bthome"), [{"mac": MAC}], {}, "bthome").reconcile()
+        self.assertEqual(self.problems()["failures"][0]["error"], "Ignored in HA.")
+
+    async def test_generic_device_stops_at_a_form_that_needs_input(self):
+        asks = SimpleNamespace(schema={"bindkey": str})
+        found = {"type": "form", "flow_id": "found", "step_id": "get_encryption_key", "data_schema": asks, "context": {"unique_id": MAC}}
+        flows = Flows([found])
+        await self.policy(Hass(flows), [{"mac": MAC}], {}, "bthome").reconcile()
+        self.assertEqual((flows.answers, flows.aborted), ([], []))
+        self.assertIn("get_encryption_key", self.problems()["failures"][0]["error"])
 
     def test_device_contract_accepts_each_integration_and_rejects_the_rest(self):
         devices = load(Mock())
         esphome = {"mac": MAC, "host": "192.0.2.10", "port": 6053, "allow_actions": True}
         miio = {"mac": MAC, "host": "192.0.2.20"}
-        devices.decode_devices(json.dumps({"esphome": [esphome], "xiaomi_miio": [miio]}))
+        decoded = devices.decode_devices(json.dumps({"esphome": [esphome], "xiaomi_miio": [miio], "bthome": [{"mac": MAC.upper()}]}))
+        self.assertEqual(decoded["bthome"], [{"mac": MAC}])
         for document in (
-            {"esphome": [dict(esphome, mac="AA:BB:CC:DD:EE:01")]},
+            {"esphome": [esphome, dict(esphome, mac=MAC.upper())]},
+            {"bthome": [{"mac": MAC, "name": "thermometer"}]},
+            {"Bad-Name": [{"mac": MAC}]},
             {"esphome": [esphome, dict(esphome, host="192.0.2.11")]},
             {"esphome": [dict(esphome, port=70000)]},
             {"esphome": [dict(esphome, key="secret")]},
             {"esphome": [dict(esphome, allow_actions="yes")]},
             {"xiaomi_miio": [{"mac": MAC}]},
             {"xiaomi_miio": [dict(miio, token="secret")]},
-            {"unknown": []},
             {"esphome": {}},
         ):
             with self.subTest(document=document), self.assertRaises(ValueError):

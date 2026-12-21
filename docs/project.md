@@ -413,8 +413,9 @@ this panel and are deleted, never migrated.
    issue on the first clean run.
 6. Add an integrations section that runs config flows for declared devices,
    with secrets read from a separate read-only input that is never exported.
-   Done for ESPHome and miio: `devices/devices.json` lists devices per
-   integration, each by its WiFi MAC, as `{"esphome": [...], "xiaomi_miio":
+   Done for ESPHome, miio and discovered devices such as Bluetooth
+   thermometers: `devices/devices.json` lists devices per integration, each
+   by its MAC in either case, as `{"esphome": [...], "xiaomi_miio":
    [...]}`. Each integration has one adapter that validates its devices and
    connects them; adding an integration is one adapter and one registry
    entry. Secrets come from the read-only file the optional
@@ -424,11 +425,14 @@ this panel and are deleted, never migrated.
    added by host otherwise, HA's reauthentication flow gets the declared key
    and actions are set through the options form. miio: a required host; the
    device is added manually without the Xiaomi cloud, and reconfigured only
-   when HA's host or token differs. The reconciler runs at startup, on save,
+   when HA's host or token differs. An integration without an adapter of its
+   own gets the generic one: it confirms HA's discovery flow when that asks
+   for nothing and reports a form that needs input. An unknown integration
+   and a device ignored in HA are reported. The reconciler runs at startup, on save,
    on discovery and on entry changes of these integrations. Removing a device
    from the list never deletes its HA entry. Entity renames are dropped.
-   Still to move: disabled entities, the Bluetooth adapter's name and area,
-   Bluetooth devices and MQTT.
+   The ESPHome Bluetooth adapter's child device keeps HA's name and no area.
+   Still to move: disabled entities and MQTT.
 7. Replace account creation and onboarding, or reduce them to a minimal
    bootstrap; research HA's supported mechanism first.
 
