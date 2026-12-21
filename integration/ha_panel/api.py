@@ -56,9 +56,29 @@ class DataView(HomeAssistantView):
         return web.Response(status=204, headers={"ETag": version})
 
 
+class ExportView(HomeAssistantView):
+    url = "/api/ha_panel/export"
+    name = "api:ha_panel:export"
+    requires_auth = True
+
+    def __init__(self, hass, store):
+        self.hass = hass
+        self.store = store
+
+    async def get(self, request):
+        if not request["hass_user"].is_admin:
+            raise web.HTTPForbidden()
+        content = await self.hass.async_add_executor_job(self.store.export_package)
+        return web.Response(
+            body=content, content_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="ha-panel-config.zip"', "Cache-Control": "no-store"},
+        )
+
+
 def async_register_api(hass, store, policy):
     subscribers = set()
     hass.http.register_view(DataView(hass, store, subscribers, policy))
+    hass.http.register_view(ExportView(hass, store))
 
     @websocket_api.websocket_command({vol.Required("type"): "ha_panel/subscribe"})
     @callback

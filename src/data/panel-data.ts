@@ -86,6 +86,12 @@ export function usePanelFileAccess() {
         if (!next) throw new Error("Save response has no version.");
         return next;
       },
+      async exportPackage() {
+        const response = await store.get()?.fetchWithAuth?.("/api/ha_panel/export");
+        if (!response?.ok)
+          throw new Error(`Export failed (HTTP ${response?.status ?? "no response"}).`);
+        return response.blob();
+      },
       async read(url: URL) {
         const response = await store.get()?.fetchWithAuth?.(authPath(url), { cache: "no-cache" });
         if (!response?.ok) throw new Error("Could not load image.");

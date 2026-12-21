@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import zipfile
+from io import BytesIO
 from threading import Lock
 from typing import NamedTuple, Callable
 
@@ -220,6 +222,22 @@ class PanelStore:
         self.ensure_directory(self.root)
         self.atomic_write(self.root / APPLIED_FILE, json.dumps(applied, sort_keys=True).encode())
         return report
+
+    def export_package(self):
+        """Return the saved sections as a zip laid out like the desired directory."""
+        buffer = BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for section in SECTIONS:
+                folder = self.root / section
+                if not folder.is_dir():
+                    continue
+                for path in sorted(folder.iterdir()):
+                    try:
+                        content, _, _ = self.read(section, path.name)
+                    except FileNotFoundError:
+                        continue
+                    archive.writestr(f"{section}/{path.name}", content)
+        return buffer.getvalue()
 
     def applied(self):
         path = self.root / APPLIED_FILE

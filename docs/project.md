@@ -360,7 +360,7 @@ Publication remains declared pending source and publication migration.
       panel settings, entity overrides, layouts and assets. Distribution rules
       already belong to the configuration repository.
 - [ ] Assign each authored fact one owner across ha-panel, HA and the configuration repository.
-- [ ] Implement complete configuration export from Settings and validate the
+- [x] Implement complete configuration export from Settings and validate the
       exported package without including runtime inventory, states or credentials.
 - [ ] Track unresolved references and expose explicit reassignment or removal.
 - [ ] Verify an export and restore round trip.

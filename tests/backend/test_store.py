@@ -175,3 +175,17 @@ class DesiredPackageTest(unittest.TestCase):
         self.assertTrue(report["environment"].startswith("failed"))
         self.assertEqual(report["entity-manager"], "applied")
         self.assertTrue(self.store.apply_desired(self.desired.parent)["environment"].startswith("failed"))
+
+    def test_export_round_trips_through_desired(self):
+        import zipfile, io
+        self.store.apply_desired(self.desired.parent)
+        package = self.store.export_package()
+        with zipfile.ZipFile(io.BytesIO(package)) as archive:
+            names = archive.namelist()
+            self.assertNotIn(store_module.APPLIED_FILE, " ".join(names))
+            target = Path(self.directory.name).resolve() / "restored"
+            archive.extractall(target)
+        fresh = PanelStore(Path(self.directory.name).resolve() / "fresh")
+        self.assertEqual(fresh.apply_desired(target)["environment"], "applied")
+        self.assertEqual(fresh.read("environment", "layout.json")[0], self.layout)
+        self.assertEqual(fresh.read("environment", "floorplan.svg")[0], b"<svg/>")
