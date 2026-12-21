@@ -12,11 +12,12 @@ from homeassistant.helpers import config_validation as cv
 from .api import async_register_api
 from .compat import async_check_version
 from .entity_policy import EntityPolicy
+from .esphome_policy import EsphomePolicy
 from .http_policy import HttpPolicy
 from .issues import DOMAIN
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
 from .registry_policy import RegistryPolicy
-from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
+from .store import APPLIED_FILE, ESPHOME_SECTION, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
 from .users import async_resolve_users
 
 LOGGER = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ CONFIG_SCHEMA = vol.Schema(
         vol.Required("users"): {cv.string: [cv.string]},
         vol.Optional("data_hub"): DATA_HUB_SCHEMA,
         vol.Optional("desired"): cv.string,
+        vol.Optional("credentials"): cv.string,
     })},
     extra=vol.ALLOW_EXTRA,
 )
@@ -56,6 +58,7 @@ async def async_setup(hass, config):
         REGISTRY_SECTION: RegistryPolicy(hass, store, LOGGER),
         POLICY_SECTION: policy,
         HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
+        ESPHOME_SECTION: EsphomePolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
     }
     for reconciler in reconcilers.values():
         reconciler.register()

@@ -207,6 +207,38 @@ def validate_http(content):
     decode_http(content)
 
 
+ESPHOME_SECTION = "esphome"
+ESPHOME_FILE = "esphome.json"
+EMPTY_ESPHOME = b'{"devices": []}'
+ESPHOME_FIELDS = {"mac", "host", "port", "allow_actions"}
+
+
+def decode_esphome(content):
+    """Return the declared ESPHome devices, each keyed by its WiFi MAC as HA's entry unique ID."""
+    try:
+        document = json.loads(content)
+        if set(document) != {"devices"}:
+            raise ValueError()
+        macs = [device["mac"] for device in document["devices"]]
+        if len(set(macs)) != len(macs):
+            raise ValueError()
+        for device in document["devices"]:
+            port = device.get("port", 6053)
+            if set(device) - ESPHOME_FIELDS or not valid_string(device["mac"], r"([0-9a-f]{2}:){5}[0-9a-f]{2}"):
+                raise ValueError()
+            if not isinstance(device.get("host", ""), str) or not isinstance(device.get("allow_actions", False), bool):
+                raise ValueError()
+            if type(port) is not int or not 0 < port < 65536:
+                raise ValueError()
+        return document
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise InvalidData("Invalid ESPHome configuration.") from error
+
+
+def validate_esphome(content):
+    decode_esphome(content)
+
+
 class Section(NamedTuple):
     document: str
     validate: Callable
@@ -219,6 +251,7 @@ SECTIONS = {
     POLICY_SECTION: Section(POLICY_FILE, validate_policy, default=EMPTY_POLICY),
     REGISTRY_SECTION: Section(REGISTRY_FILE, validate_registry, default=EMPTY_REGISTRY),
     HTTP_SECTION: Section(HTTP_FILE, validate_http, default=EMPTY_HTTP),
+    ESPHOME_SECTION: Section(ESPHOME_FILE, validate_esphome, default=EMPTY_ESPHOME),
 }
 
 

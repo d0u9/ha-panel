@@ -107,6 +107,9 @@ Code and data are separate. Changing data never needs a new build.
   `data/.applied-desired.json`. An unchanged package keeps live edits; a changed
   one replaces them. A section that fails validation is logged and skipped
   without blocking the others, and is retried at the next startup.
+- Integration credentials: the optional `ha_panel.credentials` setting names a
+  read-only JSON file the configuration repository supplies. It is read on
+  each reconcile and never enters the store, the desired tree or an export.
 - Data and images are read by authenticated HA HTTP requests under
   `/api/ha_panel/`. Administrators save with `If-Match`; missing headers
   return 428, changed revisions return 412. Comparison and atomic replacement
@@ -410,6 +413,17 @@ this panel and are deleted, never migrated.
    issue on the first clean run.
 6. Add an integrations section that runs config flows for declared devices,
    with secrets read from a separate read-only input that is never exported.
+   ESPHome (done): `esphome/esphome.json` declares each device by its WiFi
+   MAC, with an optional host and port for devices mDNS cannot reach and
+   whether it may call HA actions. Keys come from the read-only file the
+   optional `ha_panel.credentials` setting names, as
+   `{"esphome": {"<mac>": "<key>"}}`. The reconciler confirms HA's discovery
+   flow for a declared device, adds one by host otherwise, answers HA's
+   reauthentication flow when the device rejects its key and sets actions
+   through the options form. It runs at startup, on save, on discovery and
+   on ESPHome entry changes. Entity renames are dropped. Still to move:
+   disabled entities, the Bluetooth adapter's name and area, miio, Bluetooth
+   devices and MQTT.
 7. Replace account creation and onboarding, or reduce them to a minimal
    bootstrap; research HA's supported mechanism first.
 
