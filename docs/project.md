@@ -432,9 +432,16 @@ this panel and are deleted, never migrated.
    on discovery and on entry changes of these integrations. Removing a device
    from the list never deletes its HA entry. Entity renames are dropped.
    The ESPHome Bluetooth adapter's child device keeps HA's name and no area.
-   Still to move: disabled entities and MQTT.
-7. Replace account creation and onboarding, or reduce them to a minimal
-   bootstrap; research HA's supported mechanism first.
+   Disabled entities moved to the entity-manager section. Still to move: MQTT.
+7. Done: HA has no configuration for accounts or skipping onboarding, so the
+   `accounts` section declares each login (name, group admin, read-only or
+   user) and passwords come from the credentials file under `accounts`. After
+   onboarding, at startup and on save, missing accounts are created, group,
+   name and active state are put back, a password that no longer validates
+   is reset, and undeclared accounts are deactivated, never deleted; the
+   owner keeps its group. The deployment's onboarding (first install only)
+   stays the one bootstrap step. The credentials file lives outside `/config`
+   so HA backups never hold it.
 
 Acceptance:
 

@@ -11,7 +11,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .api import async_register_api
 from .compat import async_check_version
-from . import devices
+from . import accounts, devices
 from .entity_policy import EntityPolicy
 from .http_policy import HttpPolicy
 from .issues import DOMAIN
@@ -42,7 +42,7 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths(
         [StaticPathConfig("/ha_panel/ha-panel.js", str(module), False)]
     )
-    store = PanelStore(Path(hass.config.path(DOMAIN, "data")), {devices.SECTION: devices.DEFINITION})
+    store = PanelStore(Path(hass.config.path(DOMAIN, "data")), {accounts.SECTION: accounts.DEFINITION, devices.SECTION: devices.DEFINITION})
     desired = config[DOMAIN].get("desired")
     if desired:
         try:
@@ -58,6 +58,7 @@ async def async_setup(hass, config):
         REGISTRY_SECTION: RegistryPolicy(hass, store, LOGGER),
         POLICY_SECTION: policy,
         HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
+        accounts.SECTION: accounts.AccountPolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
         devices.SECTION: devices.DevicePolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
     }
     for reconciler in reconcilers.values():

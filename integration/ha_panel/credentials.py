@@ -1,11 +1,11 @@
-"""Read administrator-supplied integration credentials; they never enter the panel store or its export."""
+"""Read administrator-supplied secrets (device keys, account passwords); they never enter the panel store or its export."""
 
 import json
 from pathlib import Path
 
 
 def read_credentials(path):
-    """Return {integration: {device: secret}}; no configured or existing file means no credentials."""
+    """Return {owner: {name: secret}}: an integration's device secrets, or "accounts" passwords; no configured or existing file means no credentials."""
     if not path:
         return {}
     try:
