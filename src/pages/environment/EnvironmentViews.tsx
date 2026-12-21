@@ -2,6 +2,8 @@ import { ChartNoAxesCombined, DoorOpen, List, Map as MapIcon, Search } from "luc
 import { type KeyboardEvent, useState } from "react";
 import { formatValue } from "../../binding/state";
 import { useRegistries } from "../../data/use-registries";
+import { ariaSort, SortButton } from "../../theme/SortButton";
+import { type SortState, sortBy } from "../../theme/sort";
 import historyLabels from "./history/en.json";
 import { useHistoryTrigger } from "./history/HistoryInteractions";
 import type { Layout } from "./layout/model";
@@ -81,6 +83,14 @@ export function EnvironmentTabs({
   );
 }
 
+type ReadingColumn = "name" | "id" | "value";
+
+function readingValue(reading: EntityReading, column: ReadingColumn) {
+  if (column !== "value") return reading[column];
+  const { binding } = reading;
+  return binding.ok && typeof binding.value === "number" ? binding.value : reading.stateText;
+}
+
 function ReadingRows({ readings }: { readings: readonly EntityReading[] }) {
   const history = useHistoryTrigger();
   return (
@@ -148,6 +158,10 @@ function ReadingList({
   emptyMessage: string;
 }) {
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortState<ReadingColumn>>({
+    key: "name",
+    direction: "ascending",
+  });
   const strategy = groupings[grouping];
   const registry = useRegistries(strategy.registries);
   const entities = readings.filter((entity) => canShowEntity(entity, admin));
@@ -204,10 +218,16 @@ function ReadingList({
         <p className="reading-list__empty">{entities.length ? labels.noMatches : emptyMessage}</p>
       ) : (
         <div className="reading-list__table">
-          <div className="reading-list__columns reading-list__header" aria-hidden="true">
-            <span>{labels.entity}</span>
-            <span className="reading-list__entity-id">{labels.entityId}</span>
-            <span className="reading-list__value">{labels.currentValue}</span>
+          <div className="reading-list__columns reading-list__header">
+            <span>
+              <SortButton label={labels.entity} column="name" sort={sort} onSort={setSort} />
+            </span>
+            <span className="reading-list__entity-id">
+              <SortButton label={labels.entityId} column="id" sort={sort} onSort={setSort} />
+            </span>
+            <span className="reading-list__value">
+              <SortButton label={labels.currentValue} column="value" sort={sort} onSort={setSort} />
+            </span>
           </div>
           {groups.map((group) => (
             <section
@@ -221,7 +241,7 @@ function ReadingList({
                   <span>{group.readings.length}</span>
                 </h2>
               )}
-              <ReadingRows readings={group.readings} />
+              <ReadingRows readings={sortBy(group.readings, sort, readingValue)} />
             </section>
           ))}
         </div>

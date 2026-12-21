@@ -17,7 +17,13 @@ import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
 import { useRegistries } from "../../data/use-registries";
 import { SaveActions } from "../../theme/SaveActions";
+import { ariaSort, SortButton } from "../../theme/SortButton";
+import { type SortState, sortBy } from "../../theme/sort";
 import text from "./en.json";
+
+const columns = [...fields, "state"] as const;
+type Column = (typeof columns)[number];
+
 import {
   type EntityRow,
   entityRows,
@@ -247,8 +253,6 @@ function Controls({
   setSearch,
   group,
   setGroup,
-  sort,
-  setSort,
   filter,
   setFilter,
 }: {
@@ -257,8 +261,6 @@ function Controls({
   setSearch: (v: string) => void;
   group: Field | "";
   setGroup: (v: Field | "") => void;
-  sort: Field;
-  setSort: (v: Field) => void;
   filter: string;
   setFilter: (v: string) => void;
 }) {
@@ -280,20 +282,6 @@ function Controls({
           onChange={(e) => setGroup(e.target.value as Field | "")}
         >
           <option value="">{text.none}</option>
-          {fields.map((field) => (
-            <option key={field} value={field}>
-              {text[field]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {text.sort}{" "}
-        <select
-          className="panel-control"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as Field)}
-        >
           {fields.map((field) => (
             <option key={field} value={field}>
               {text[field]}
@@ -373,29 +361,26 @@ function useEditor() {
 function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow[] }) {
   const editor = useEditor();
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<Field>("name");
+  const [sort, setSort] = useState<SortState<Column>>({ key: "name", direction: "ascending" });
   const [group, setGroup] = useState<Field | "">("");
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const matches = rows
-    .filter((row) => {
-      const query = search.toLowerCase();
-      return (
-        [row.id, ...fields.map((field) => row[field]), row.state].some((value) =>
-          value.toLowerCase().includes(query),
-        ) &&
-        (!filter ||
-          fields.some((field) =>
-            facetValues(row, field).some((value) => JSON.stringify([field, value]) === filter),
-          ))
-      );
-    })
-    .sort(
-      (a, b) =>
-        (group ? a[group].localeCompare(b[group]) : 0) ||
-        a[sort].localeCompare(b[sort]) ||
-        a.id.localeCompare(b.id),
-    );
+  const query = search.toLowerCase();
+  const found = rows.filter(
+    (row) =>
+      [row.id, ...fields.map((field) => row[field]), row.state].some((value) =>
+        value.toLowerCase().includes(query),
+      ) &&
+      (!filter ||
+        fields.some((field) =>
+          facetValues(row, field).some((value) => JSON.stringify([field, value]) === filter),
+        )),
+  );
+  // Grouped rows keep their groups together; the clicked column orders rows inside each group.
+  const sorted = sortBy(found, sort, (row, key) => row[key]);
+  const matches = group
+    ? sortBy(sorted, { key: group, direction: "ascending" }, (row, key) => row[key])
+    : sorted;
   const indexed = createEntityPolicy(editor.rules, registry);
   const selection = rows.filter((row) => selected.includes(referenceKey(row.ref)));
   const bulk = (hidden: boolean) =>
@@ -410,9 +395,7 @@ function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow
     );
   return (
     <div className="grid gap-3">
-      <Controls
-        {...{ rows, search, setSearch, group, setGroup, sort, setSort, filter, setFilter }}
-      />
+      <Controls {...{ rows, search, setSearch, group, setGroup, filter, setFilter }} />
       {editor.source.loading && <p role="status">{text.loading}</p>}
       {editor.source.error && <p role="alert">{text.error}</p>}
       {editor.error && <p role="alert">{editor.error}</p>}
@@ -434,7 +417,9 @@ function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow
           <BulkControls {...{ bulk, patch, registry }} disabled={!selection.length} />
           <BulkLabels {...{ registry, selection, editor }} />
         </div>
-        <EntityTable {...{ matches, registry, indexed, selected, setSelected, editor, group }} />
+        <EntityTable
+          {...{ matches, registry, indexed, selected, setSelected, editor, group, sort, setSort }}
+        />
         <Unresolved {...{ rows, editor, selection }} />
       </fieldset>
     </div>
@@ -449,7 +434,11 @@ function EntityTable({
   setSelected,
   editor,
   group,
+  sort,
+  setSort,
 }: {
+  sort: SortState<Column>;
+  setSort: (next: SortState<Column>) => void;
   matches: EntityRow[];
   registry: RegistryModel;
   indexed: ReturnType<typeof createEntityPolicy>;
@@ -463,7 +452,7 @@ function EntityTable({
     <div className="overflow-auto rounded-surface border border-divider bg-surface">
       {status.error && <p role="alert">{status.error}</p>}
       <table className="w-full text-control text-left">
-        <EntityTableHeader {...{ matches, selected, setSelected }} />
+        <EntityTableHeader {...{ matches, selected, setSelected, sort, setSort }} />
         <tbody>
           {matches.map((row, index) => (
             <Fragment key={referenceKey(row.ref)}>
@@ -502,7 +491,11 @@ function EntityTableHeader({
   matches,
   selected,
   setSelected,
+  sort,
+  setSort,
 }: {
+  sort: SortState<Column>;
+  setSort: (next: SortState<Column>) => void;
   matches: EntityRow[];
   selected: string[];
   setSelected: React.Dispatch<React.SetStateAction<string[]>>;
@@ -522,14 +515,17 @@ function EntityTableHeader({
             }
           />
         </th>
-        {[
-          text.entity,
-          ...fields.slice(1).map((field) => text[field]),
-          text.state,
-          text.panel,
-          text.ha,
-          text.enabled,
-        ].map((label) => (
+        {columns.map((column) => (
+          <th className="p-2" key={column} aria-sort={ariaSort(sort, column)}>
+            <SortButton
+              label={column === "name" ? text.entity : text[column]}
+              column={column}
+              sort={sort}
+              onSort={setSort}
+            />
+          </th>
+        ))}
+        {[text.panel, text.ha, text.enabled].map((label) => (
           <th className="p-2" key={label}>
             {label}
           </th>

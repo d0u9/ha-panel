@@ -39,7 +39,6 @@
   "noResults": "No matching entities",
   "selected": "Selected entities",
   "group": "Group by",
-  "sort": "Sort by",
   "filter": "Filter by",
   "selectAll": "Select matching entities",
   "default": "Use HA default",

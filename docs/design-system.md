@@ -80,6 +80,7 @@ surface borders and dividers fine and consistent.
 | ------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | Shell and main tabs | `.panel-shell`, `.panel-navigation`, `.panel-tab`                                 | Consistent page width, spacing and selected navigation |
 | Controls            | `.panel-control`                                                                  | Buttons, select controls and their interaction states  |
+| Column sorting      | `SortButton` (`src/theme/SortButton.tsx`), `sortBy` (`src/theme/sort.ts`)         | Every table header; click sorts, click again reverses  |
 | Save and discard    | `SaveActions` (`src/theme/SaveActions.tsx`)                                       | The first controls of every editing page's action row  |
 | Local tabs          | `.environment-tabs`                                                               | Related view and range controls                        |
 | Search              | `.entity-search` or `.reading-list__search`                                       | Consistent labeling, input border and focus            |
@@ -88,6 +89,12 @@ surface borders and dividers fine and consistent.
 | Data table          | `.reading-list__columns`, `.reading-list__header`, `.reading-list__group-heading` | Compact grouped records and consistent columns         |
 | Floor plan          | `.floor-plan-canvas`, `.marker`, `.marker-group`                                  | Legible map overlays with stable coordinate placement  |
 | Floating detail     | `.history-preview`, `.history-dialog`                                             | Shared panel borders, radius and elevation             |
+
+Every table sorts by any data column from its header: `SortButton` shows the
+column's label and direction, and `sortBy` orders rows with one comparison
+(numbers numerically, text naturally, empty values last). Grouped tables keep
+groups together and sort inside each group. Columns that hold controls, such
+as checkboxes, are not sortable.
 
 Every page that edits saved configuration starts its action row with
 `SaveActions`: Save is the primary button and marks unsaved changes; Discard
