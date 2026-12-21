@@ -90,7 +90,9 @@ class RegistryPolicy:
         if status == self.status:
             return
         self.status = status
-        if status["failures"] or status["missing"]:
+        if status["failures"]:
             self.logger.warning("Registry configuration not fully applied", extra=status)
+        elif status["missing"]:
+            self.logger.info("Registry configuration waits for objects HA does not have yet", extra=status)
         else:
             self.logger.info("Registry configuration applied")

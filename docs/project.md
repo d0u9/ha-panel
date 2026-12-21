@@ -101,15 +101,20 @@ Code and data are separate. Changing data never needs a new build.
 - Deployed intent: the optional `ha_panel.desired` setting names a read-only
   directory that the configuration repository supplies, such as
   `/config/ha_panel/desired/`. It has one folder per store section with the
-  same file names as `data/`. At startup the integration validates each section
+  section document and asset names. At startup the integration validates each section
   and writes it through the store only when that section's package revision
   differs from the one last applied, recorded in
-  `data/.applied-desired.json`. An unchanged package keeps live edits; a changed
-  one replaces them. A section that fails validation is logged and skipped
-  without blocking the others, and is retried at the next startup.
+  `data/.applied-desired.json` alongside the applied content revision. An unchanged package
+  keeps live edits; a changed one replaces them. When both sides changed, the displaced
+  section is preserved as a zip in `data/.conflicts/`, a Repairs issue is raised, and
+  Settings shows the conflict until an administrator explicitly resolves each preserved
+  version. Exporting does not resolve it. A section that fails validation is reported
+  independently and retried at the next startup.
 - Integration credentials: the optional `ha_panel.credentials` setting names a
   read-only JSON file the configuration repository supplies. It is read on
-  each reconcile and never enters the store, the desired tree or an export.
+  each reconcile and never enters the store, the desired tree or an export. The export
+  includes `secrets-required`, listing credential references only. A full export reports
+  unreadable sections in `export-errors.json` and includes all readable sections.
 - Data and images are read by authenticated HA HTTP requests under
   `/api/ha_panel/`. Administrators save with `If-Match`; missing headers
   return 428, changed revisions return 412. Comparison and atomic replacement
@@ -146,8 +151,12 @@ A floor plan with live entity markers.
   shown whole at the declared size's aspect. `refs` are entity IDs; each
   entity belongs to one marker. Replacing the image or the JSON and
   redeploying changes the page; nothing is rebuilt. When the loaded image
-  has another size, the page says so, and an administrator's Save or Export includes
+  has another size, the page says so, and an administrator's Save includes
   the new size.
+- No layout yet is a normal state, as on a fresh installation: the page shows
+  an empty canvas. An administrator uploads a floor plan image there; the
+  image and a first layout with no markers, sized from the image, are saved
+  together. Saving a layout removes the section's images it no longer names.
 - A marker with several refs is one map location: it displays the first
   as the primary value above up to two more readings in order. A +N badge
   counts any remaining readings. Its preview shows every reading with its
@@ -211,13 +220,14 @@ A floor plan with live entity markers.
     the destination. Moving a marker moves the entire group. Removing
     the last reading removes its marker;
   - a draft kept only in that browser, invisible to other users. Undo and
-    Redo treat each marker drag as one change. A dot on Save marks
-    changes without a confirmed copy. Download requests cannot confirm that
-    the browser saved the file, so the warning remains until Copy succeeds
-    or the draft matches the deployed layout. Reset restores that layout;
+    Redo treat each marker drag as one change. A dot on Save marks unsaved
+    changes, and leaving the page warns until they are saved or reset. Reset
+    restores the saved layout;
   - Save persists the complete layout and exits edit mode on success. Failed
-    and conflicting saves preserve the draft and leave edit mode active. Load latest asks before discarding the draft. Export and Copy use
-    the same validated document.
+    and conflicting saves preserve the draft and leave edit mode active. Load latest asks before discarding the draft.
+    Export downloads the saved section, `layout.json` with its floor plan, as
+    a zip laid out like the desired directory; it is unavailable while the
+    draft has unsaved changes.
 - Markers whose entity no longer exists are hidden for viewers and flagged in
   edit mode.
 
@@ -403,13 +413,24 @@ this panel and are deleted, never migrated.
    HTTP configuration and restarts HA, which tries it; the next startup
    promotes it. A failed trial is reported, not retried, until the section
    is saved again.
+   Automations, scripts and scenes use HA-native `automations.yaml`, `scripts.yaml`
+   and `scenes.yaml` in the HA configuration directory. The deployment must include these
+   files through HA configuration. The corresponding package sections read and write the
+   native files through the store and reload the HA domains after application. The store
+   checks the latest native file revision and preserves an intervening edit before atomic
+   replacement. Reload completion only acknowledges the pending
+   revision; it never changes the applied content fingerprint. Missing reload services
+   wait and retry when registered; failed reloads and broker connections schedule a retry
+   while a configuration operation remains pending.
    Automations stay plain YAML in the deployment: HA 2026.12 entity-target
    triggers (such as `battery.level_crossed_threshold`) accept a `label_id`
    target that HA resolves at run time, and the entity-manager section puts
    the label members in. They fire once per threshold crossing.
-   Each reconciler reports missing and failed objects as one Repairs issue
-   per section, retries on its registry events and on save, and clears the
-   issue on the first clean run.
+   Each reconciler reports failed objects as one Repairs issue per section,
+   retries on its registry events and on save, and clears the issue on the
+   first run without failures. An object HA does not have yet is waiting, not
+   failed: it raises no issue, is logged at info level, and its settings apply
+   when HA discovers it.
 6. Add an integrations section that runs config flows for declared devices,
    with secrets read from a separate read-only input that is never exported.
    Done for ESPHome, miio and discovered devices such as Bluetooth
@@ -431,7 +452,12 @@ this panel and are deleted, never migrated.
    on discovery and on entry changes of these integrations. Removing a device
    from the list never deletes its HA entry. Entity renames are dropped.
    The ESPHome Bluetooth adapter's child device keeps HA's name and no area.
-   Disabled entities moved to the entity-manager section. Still to move: MQTT.
+   Disabled entities moved to the entity-manager section. The integrations section
+   declares MQTT broker and options form answers with a `secrets` list of credential
+   names and reads their values from `credentials.json`. It exports the current public
+   broker and options configuration from the HA config entry after successful application;
+   pending configuration exports its authored intent. ESPHome exports include `encrypted: true`
+   when an encryption key is required.
 7. Done: HA has no configuration for accounts or skipping onboarding, so the
    `accounts` section declares each login (name, group admin, read-only or
    user) and passwords come from the credentials file under `accounts`. After
@@ -466,22 +492,25 @@ Acceptance:
 
 ## Fact ownership
 
-| Fact                                            | Owner                     |
-| ----------------------------------------------- | ------------------------- |
-| Panel code, subpages, shared components         | this repository           |
-| Released panel version (pinned, never `latest`) | configuration repository  |
-| Panel registration                              | ha_panel integration      |
-| User-to-subpage table, keyed by account name    | configuration repository  |
-| Floor plan image and layout                     | panel data store in HA    |
-| Entity visibility and requested overrides       | panel data store in HA    |
-| Deployed panel package (`ha_panel.desired`)     | configuration repository  |
-| Last applied package revision per section       | panel data store in HA    |
-| n8n connection settings                         | configuration repository  |
-| Entity names, areas, labels, hidden, disabled   | Home Assistant registry   |
-| Authored distribution rules                     | configuration repository  |
-| Collected entity records and publication status | n8n                       |
-| The `homedash.layout` format                    | homedash-glance           |
-| User IDs, states, history, registries           | Home Assistant at runtime |
+| Fact                                            | Owner                       |
+| ----------------------------------------------- | --------------------------- |
+| Panel code, subpages, shared components         | this repository             |
+| Released panel version (pinned, never `latest`) | configuration repository    |
+| Panel registration                              | ha_panel integration        |
+| User-to-subpage table, keyed by account name    | configuration repository    |
+| Floor plan image and layout                     | panel data store in HA      |
+| Entity visibility and requested overrides       | panel data store in HA      |
+| Deployed panel package (`ha_panel.desired`)     | configuration repository    |
+| Last applied package and content revisions      | panel data store in HA      |
+| Preserved conflict versions                     | panel data store in HA      |
+| Editable automation, script and scene YAML      | Home Assistant native YAML  |
+| Active MQTT broker configuration                | Home Assistant config entry |
+| n8n connection settings                         | configuration repository    |
+| Entity names, areas, labels, hidden, disabled   | Home Assistant registry     |
+| Authored distribution rules                     | configuration repository    |
+| Collected entity records and publication status | n8n                         |
+| The `homedash.layout` format                    | homedash-glance             |
+| User IDs, states, history, registries           | Home Assistant at runtime   |
 
 ## Delivery
 

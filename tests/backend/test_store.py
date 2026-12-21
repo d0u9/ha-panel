@@ -2,10 +2,13 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("panel_store", ROOT / "integration/ha_panel/store.py")
@@ -63,6 +66,38 @@ class StoreTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.store.save("environment", "floorplan.svg", b"<svg/>", version)
         self.assertEqual(self.layout.read_bytes(), self.initial)
+
+    def test_first_layout_saves_with_its_image(self):
+        empty = PanelStore(self.section.parent / "fresh")
+        with self.assertRaises(FileNotFoundError):
+            empty.read("environment", "layout.json")
+        layout = json.dumps({"floorplan": {"file": "plan.png", "width": 4, "height": 3}, "items": []}).encode()
+        version = empty.save_section("environment", {"plan.png": b"png", "layout.json": layout}, None)
+        self.assertEqual(empty.read("environment", "layout.json")[:2], (layout, version))
+        self.assertEqual(empty.read("environment", "plan.png")[0], b"png")
+        with self.assertRaises(Conflict):
+            empty.save_section("environment", {"layout.json": layout}, None)
+
+    def test_new_image_replaces_the_unreferenced_one(self):
+        _, version, _ = self.store.read("environment", "layout.json")
+        value = json.loads(self.initial)
+        value["floorplan"]["file"] = "plan.png"
+        self.store.save_section("environment", {"plan.png": b"png", "layout.json": json.dumps(value).encode()}, version)
+        self.assertEqual(sorted(path.name for path in self.section.iterdir()), ["layout.json", "plan.png"])
+
+    def test_section_save_rejects_unreferenced_layout_image(self):
+        _, version, _ = self.store.read("environment", "layout.json")
+        value = json.loads(self.initial)
+        value["floorplan"]["file"] = "missing.png"
+        with self.assertRaises(InvalidData):
+            self.store.save_section("environment", {"layout.json": json.dumps(value).encode()}, version)
+        self.assertEqual(self.layout.read_bytes(), self.initial)
+
+    def test_section_export_holds_only_that_section(self):
+        names = zipfile.ZipFile(io.BytesIO(self.store.export_package("environment"))).namelist()
+        self.assertEqual(sorted(names), ["environment/floorplan.svg", "environment/layout.json", "secrets-required"])
+        with self.assertRaises(FileNotFoundError):
+            self.store.export_package("unknown")
 
     def test_path_traversal_and_symlinks_are_rejected(self):
         outside = self.section.parent / "outside.svg"
@@ -196,6 +231,93 @@ class DesiredPackageTest(unittest.TestCase):
         (self.desired / "layout.json").write_bytes(json.dumps(changed).encode())
         self.assertEqual(self.store.apply_desired(self.desired.parent)["environment"], "applied")
         self.assertEqual(json.loads(self.store.read("environment", "layout.json")[0])["items"][0]["x"], 0.25)
+
+    def test_conflict_survives_export_and_restart_until_resolved(self):
+        self.store.apply_desired(self.desired.parent)
+        edited = json.loads(self.layout)
+        edited["items"][0]["x"] = 0.5
+        self.store.save("environment", "layout.json", json.dumps(edited).encode(),
+                        self.store.current_revision("environment", "layout.json"))
+        self.assertEqual(self.store.statuses()["environment"]["status"], "modified")
+        (self.desired / "layout.json").write_bytes(self.layout + b"\n")
+        self.store.apply_desired(self.desired.parent)
+        restarted = PanelStore(self.store.root)
+        status = restarted.statuses()["environment"]
+        self.assertEqual(status["status"], "conflict")
+        version, = status["conflicts"]
+        with zipfile.ZipFile(io.BytesIO(restarted.export_conflict("environment", version))) as archive:
+            self.assertEqual(json.loads(archive.read("environment/layout.json")), edited)
+        restarted.export_package()
+        self.assertEqual(restarted.statuses()["environment"]["status"], "conflict")
+        restarted.resolve_conflict("environment", version)
+        self.assertEqual(restarted.statuses()["environment"]["status"], "consistent")
+
+    def test_external_section_uses_native_file_only(self):
+        base = self.store.root.parent
+        native = base / "example.yaml"
+        native.write_bytes(b"old")
+        definition = store_module.Section("example.yaml", lambda _: None, external_path=native)
+        store = PanelStore(self.store.root, {"example": definition})
+        source = self.desired.parent / "example"
+        source.mkdir()
+        (source / "example.yaml").write_bytes(b"new")
+        store.apply_desired(self.desired.parent)
+        self.assertEqual(native.read_bytes(), b"new")
+        self.assertFalse((store.root / "example").exists())
+        native.write_bytes(b"edited")
+        with zipfile.ZipFile(io.BytesIO(store.export_package("example"))) as archive:
+            self.assertEqual(archive.read("example/example.yaml"), b"edited")
+
+    def test_native_reload_and_concurrent_editor_preserve_local_changes(self):
+        native = self.store.root.parent / "example.yaml"
+        definition = store_module.Section("example.yaml", lambda _: None, external_path=native)
+        store = PanelStore(self.store.root, {"example": definition})
+        source = self.desired.parent / "example"
+        source.mkdir()
+        document = source / "example.yaml"
+        document.write_bytes(b"first")
+        store.apply_desired(self.desired.parent)
+        native.write_bytes(b"edited while reload runs")
+        store.complete("example", store.pending("example"))
+        self.assertEqual(store.statuses()["example"]["status"], "modified")
+        document.write_bytes(b"second")
+        store.apply_desired(self.desired.parent)
+        write_native = store.write_native
+        def concurrent_edit(section, content, expected):
+            native.write_bytes(b"edited before replacement")
+            write_native(section, content, expected)
+        document.write_bytes(b"third")
+        with patch.object(store, "write_native", side_effect=concurrent_edit):
+            store.apply_desired(self.desired.parent)
+        preserved = []
+        for version in store.conflict_versions("example"):
+            with zipfile.ZipFile(io.BytesIO(store.export_conflict("example", version))) as archive:
+                preserved.append(archive.read("example/example.yaml"))
+        self.assertCountEqual(preserved, [b"edited while reload runs", b"edited before replacement"])
+        self.assertEqual(native.read_bytes(), b"third")
+
+    def test_pending_projection_exports_authored_intent_and_isolates_status_errors(self):
+        live = b"old"
+        definition = store_module.Section("example.json", lambda _: None, default=b"{}",
+                                          project_actual=lambda _: live)
+        invalid = store_module.Section("example.json", lambda _: None, default=b"{}",
+                                      project_actual=lambda _: (_ for _ in ()).throw(InvalidData("unreadable")))
+        store = PanelStore(self.store.root, {"example": definition, "invalid": invalid})
+        source = self.desired.parent / "example"
+        source.mkdir()
+        (source / "example.json").write_bytes(b"new")
+        store.apply_desired(self.desired.parent)
+        with zipfile.ZipFile(io.BytesIO(store.export_package("example"))) as archive:
+            self.assertEqual(archive.read("example/example.json"), b"new")
+        self.assertIn("error", store.statuses()["invalid"])
+        with zipfile.ZipFile(io.BytesIO(store.export_package())) as archive:
+            self.assertEqual(archive.read("example/example.json"), b"new")
+            self.assertEqual(json.loads(archive.read("export-errors.json")), {"invalid": "unreadable"})
+        live = b"new"
+        store.complete("example", store.pending("example"))
+        live = b"native edit"
+        with zipfile.ZipFile(io.BytesIO(store.export_package("example"))) as archive:
+            self.assertEqual(archive.read("example/example.json"), b"native edit")
 
     def test_invalid_section_fails_alone_and_retries(self):
         (self.desired / "layout.json").write_bytes(b"{}")

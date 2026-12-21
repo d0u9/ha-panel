@@ -1,33 +1,8 @@
-import { Copy, Download, Pencil, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
-import { useContext, useRef, useState } from "react";
-import { PortalContainer } from "../../../core/portal";
+import { Download, Pencil, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { type Layout, sameLayout } from "../layout/model";
-import { copyLayout, downloadLayout, prepareExport } from "../transfer";
 import labels from "./en.json";
 import type { Editor, LayoutVersion } from "./useLayoutEditor";
-
-export async function saveLayout(
-  editor: Pick<Editor, "sized" | "setNotice" | "markCopied">,
-  copy: boolean,
-  portal: HTMLElement | null,
-) {
-  const output = prepareExport(editor.sized);
-  if (output.text === undefined) return editor.setNotice(output.error);
-  try {
-    if (!copy) {
-      downloadLayout(output.text);
-      editor.setNotice("Download requested. Check the file before leaving.");
-      return;
-    }
-    await copyLayout(output.text, portal);
-    editor.markCopied();
-    editor.setNotice("Copied.");
-  } catch {
-    editor.setNotice(
-      copy ? "Could not copy. Use Export to download the layout." : "Could not download. Use Copy.",
-    );
-  }
-}
 
 export async function reloadLayout(
   editor: Pick<Editor, "loadLatest">,
@@ -94,8 +69,8 @@ function PersistenceActions({
         onClick={() => void commit()}
       >
         <Save size={15} /> {labels.save}
-        {editor.pending && (
-          <span role="img" aria-label="Changes without a confirmed copy">
+        {editor.dirty && (
+          <span role="img" aria-label={labels.unsaved}>
             •
           </span>
         )}
@@ -114,16 +89,50 @@ function PersistenceActions({
   );
 }
 
+function ExportAction({
+  editor,
+  exportSection,
+}: {
+  editor: Editor;
+  exportSection: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      await exportSection();
+      editor.setNotice(labels.exported);
+    } catch (error) {
+      editor.setNotice(error instanceof Error ? error.message : labels.exportFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      className="panel-control"
+      title={editor.dirty ? labels.saveBeforeExport : labels.exportHint}
+      disabled={busy || editor.dirty}
+      onClick={() => void run()}
+    >
+      <Download size={15} />
+      {labels.export}
+    </button>
+  );
+}
+
 export function EditActions({
   editor,
   save,
   reload,
+  exportSection,
 }: {
   editor: Editor;
   save: (layout: Layout, version: string) => Promise<string>;
   reload: () => Promise<LayoutVersion>;
+  exportSection: () => Promise<void>;
 }) {
-  const portal = useContext(PortalContainer);
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!editor.editing && (
@@ -154,22 +163,7 @@ export function EditActions({
           >
             <Redo2 size={15} />
           </button>
-          <button
-            type="button"
-            className="panel-control"
-            onClick={() => void saveLayout(editor, false, portal)}
-          >
-            <Download size={15} />
-            Export
-          </button>
-          <button
-            type="button"
-            className="panel-control"
-            onClick={() => void saveLayout(editor, true, portal)}
-          >
-            <Copy size={15} />
-            Copy
-          </button>
+          <ExportAction editor={editor} exportSection={exportSection} />
           <button
             type="button"
             className="panel-control"

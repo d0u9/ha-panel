@@ -6,7 +6,19 @@
     },
     "unapplied": {
       "title": "HA Panel {section} configuration is not fully applied",
-      "description": "Some declared objects are missing from Home Assistant or could not be updated. HA Panel keeps the configuration and retries when the registries change or the configuration is saved. Details: {details}"
+      "description": "Some declared objects could not be updated in Home Assistant. HA Panel keeps the configuration and retries when the registries change or the configuration is saved. Objects Home Assistant has not discovered yet are not listed: their settings apply when they appear. Details: {details}"
+    },
+    "desired": {
+      "title": "HA Panel {section} deployment package could not be applied",
+      "description": "The deployment package could not be applied. Review the configuration and retry. Details: {details}"
+    },
+    "read": {
+      "title": "HA Panel {section} configuration could not be read",
+      "description": "This section could not be read or exported. Review its configuration. Details: {details}"
+    },
+    "conflict": {
+      "title": "HA Panel {section} configuration conflict",
+      "description": "A previous configuration was preserved. In HA Panel Settings, export the preserved version, merge any needed changes, then explicitly resolve the conflict. Details: {details}"
     }
   }
 }

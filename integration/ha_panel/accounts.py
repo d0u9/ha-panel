@@ -45,7 +45,11 @@ def validate(content):
     decode_accounts(content)
 
 
-DEFINITION = Section(FILE, validate, default=b"{}")
+def required_secrets(content):
+    return [f"accounts/{name}" for name in decode_accounts(content)]
+
+
+DEFINITION = Section(FILE, validate, default=b"{}", required_secrets=required_secrets)
 
 
 class AccountPolicy:

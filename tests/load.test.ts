@@ -29,13 +29,24 @@ it("loads JSON and text from the configured folder", async () => {
   ]);
 });
 
-it("names the missing file on HTTP 404", async () => {
+it("passes an absent file to validate as undefined", async () => {
   const fetchFn = vi.fn<typeof fetch>();
   fetchFn.mockResolvedValueOnce(Response.json({}));
   fetchFn.mockResolvedValueOnce(new Response(null, { status: 404 }));
   await expect(loadPageData(subpage, folder, fetchFn)).resolves.toEqual({
+    status: "ready",
+    value: { "layout.json": {}, "image.svg": undefined },
+    folder: new URL("https://example.test/layout/"),
+  });
+});
+
+it("names the file on another HTTP failure", async () => {
+  const fetchFn = vi.fn<typeof fetch>();
+  fetchFn.mockResolvedValueOnce(new Response(null, { status: 500 }));
+  fetchFn.mockResolvedValueOnce(Response.json({}));
+  await expect(loadPageData(subpage, folder, fetchFn)).resolves.toEqual({
     status: "error",
-    message: "image.svg: HTTP 404",
+    message: "layout.json: HTTP 500",
   });
 });
 

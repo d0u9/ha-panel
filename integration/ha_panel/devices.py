@@ -54,7 +54,23 @@ def validate(content):
     decode_devices(content)
 
 
-DEFINITION = Section(FILE, validate, default=b"{}")
+def required_secrets(content, hass=None):
+    return [f"{domain}/{device['mac']}" for domain, devices in decode_devices(content).items()
+            for device in devices if adapter_for(domain).requires_secret(
+                device, find_entry(hass, domain, device["mac"]) if hass else None)]
+
+
+DEFINITION = Section(FILE, validate, default=b"{}", required_secrets=required_secrets)
+
+
+def export_document(hass, content):
+    declared = decode_devices(content)
+    return json.dumps({domain: [adapter_for(domain).export_device(device, find_entry(hass, domain, device["mac"]))
+                               for device in devices] for domain, devices in declared.items()}, sort_keys=True).encode()
+
+
+def definition(hass):
+    return DEFINITION._replace(required_secrets=lambda content: required_secrets(content, hass), export_document=lambda content: export_document(hass, content))
 
 
 class DevicePolicy:

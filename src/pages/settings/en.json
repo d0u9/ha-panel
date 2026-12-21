@@ -3,5 +3,14 @@
   "version": "Version",
   "configuration": "Configuration",
   "export": "Export",
-  "exporting": "Exporting…"
+  "exporting": "Exporting\u2026",
+  "sections": "Configuration sections",
+  "consistent": "Consistent",
+  "modified": "Unexported changes",
+  "conflict": "Conflict",
+  "resolve": "Resolve",
+  "confirmResolve": "Permanently remove this preserved conflict version?",
+  "statusError": "Could not load configuration status.",
+  "conflictError": "Could not access conflict version.",
+  "pendingConflicts": "Pending conflict versions: {count}"
 }

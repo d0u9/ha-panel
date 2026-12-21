@@ -11,10 +11,10 @@ from homeassistant.helpers import config_validation as cv
 
 from .api import async_register_api
 from .compat import async_check_version
-from . import accounts, devices
+from . import accounts, devices, integrations, native_yaml
 from .entity_policy import EntityPolicy
 from .http_policy import HttpPolicy
-from .issues import DOMAIN
+from .issues import DOMAIN, report_conflicts, report_issue
 from .distribution import N8N_SCHEMA, async_register_distribution_api
 from .registry_policy import RegistryPolicy
 from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
@@ -42,7 +42,11 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths(
         [StaticPathConfig("/ha_panel/ha-panel.js", str(module), False)]
     )
-    store = PanelStore(Path(hass.config.path(DOMAIN, "data")), {accounts.SECTION: accounts.DEFINITION, devices.SECTION: devices.DEFINITION})
+    native = native_yaml.sections(hass)
+    sections = {accounts.SECTION: accounts.DEFINITION, devices.SECTION: devices.definition(hass),
+                integrations.SECTION: integrations.definition(hass)} | native
+    store = PanelStore(Path(hass.config.path(DOMAIN, "data")), sections)
+    report = {}
     desired = config[DOMAIN].get("desired")
     if desired:
         try:
@@ -53,6 +57,8 @@ async def async_setup(hass, config):
         for section, status in report.items():
             level = logging.WARNING if status.startswith("failed") else logging.INFO
             LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
+            report_issue(hass, "desired", section, [{"error": "Desired package could not be applied."}] if status.startswith("failed") else [])
+    report_conflicts(hass, await hass.async_add_executor_job(store.statuses))
     policy = EntityPolicy(hass, store)
     reconcilers = {
         REGISTRY_SECTION: RegistryPolicy(hass, store, LOGGER),
@@ -61,6 +67,8 @@ async def async_setup(hass, config):
         accounts.SECTION: accounts.AccountPolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
         devices.SECTION: devices.DevicePolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
     }
+    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(hass, store, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
+    reconcilers.update({name: native_yaml.NativeYamlPolicy(hass, store, name, report.get(name) == "applied") for name in native})
     for reconciler in reconcilers.values():
         reconciler.register()
     async_register_api(hass, store, policy, reconcilers)

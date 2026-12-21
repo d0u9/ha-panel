@@ -1,42 +1,17 @@
-import { downloadText } from "../../core/download";
+import { downloadBlob } from "../../core/download";
 import type { PageData } from "../../core/subpage";
 import { exportLayout, layoutFile } from "./adapters/homedash";
 import type { Layout } from "./layout/model";
 
-export function downloadLayout(text: string): void {
-  downloadText(text, layoutFile, "application/json");
+/** Download the saved section, with its floor plan, as the zip the configuration repository deploys. */
+export async function downloadSection(
+  exportPackage: (section: string) => Promise<Blob>,
+  section: string,
+) {
+  downloadBlob(await exportPackage(section), `ha-panel-${section}.zip`);
 }
 
-export async function copyLayout(text: string, container: HTMLElement | null): Promise<void> {
-  if (navigator.clipboard) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-
-  // A local HA instance can be served over HTTP, where Clipboard API is absent.
-  if (!container) throw new Error("Clipboard unavailable");
-  const field = document.createElement("textarea");
-  field.value = text;
-  field.style.position = "fixed";
-  field.style.opacity = "0";
-  container.append(field);
-  field.select();
-  try {
-    if (!document.execCommand("copy")) throw new Error("Clipboard unavailable");
-  } finally {
-    field.remove();
-  }
-}
-
-export function prepareExport(layout: Layout) {
-  try {
-    return { text: exportLayout(layout) };
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Cannot export layout." };
-  }
-}
-
-export function layoutVersion(data: PageData<Layout>) {
+export function layoutVersion(data: PageData<unknown>) {
   return data.status === "ready" ? data.versions?.[layoutFile] : undefined;
 }
 
@@ -46,4 +21,25 @@ export async function persistLayout(
   version: string,
 ) {
   return save(layoutFile, exportLayout(layout), version);
+}
+
+const extension = /\.([A-Za-z0-9]+)$/;
+
+/** Name, size and first layout for an uploaded floor plan image. */
+export async function firstLayout(image: File): Promise<Layout> {
+  const suffix = extension.exec(image.name)?.[1]?.toLowerCase();
+  if (!image.type.startsWith("image/") || !suffix) throw new Error("Choose an image file.");
+  const bitmap = await createImageBitmap(image);
+  const { width, height } = bitmap;
+  bitmap.close();
+  return { image: { file: `plan.${suffix}`, width, height }, markers: [] };
+}
+
+export async function createLayout(
+  saveSection: (files: Readonly<Record<string, Blob>>) => Promise<string>,
+  image: File,
+) {
+  const layout = await firstLayout(image);
+  const text = new Blob([exportLayout(layout)], { type: "application/json" });
+  return saveSection({ [layout.image.file]: image, [layoutFile]: text });
 }

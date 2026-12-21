@@ -21,3 +21,11 @@ async def apply(hass, _logger, domain, device, _secret):
     if not flows:
         return None
     return await drive(hass, flows[0], confirm, own=False, done=("already_configured",))
+
+
+def requires_secret(device, entry=None):
+    return False
+
+
+def export_device(device, entry):
+    return device

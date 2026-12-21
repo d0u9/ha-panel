@@ -11,10 +11,9 @@ import {
   undo,
 } from "../src/pages/environment/editor/history";
 import { useNameInput } from "../src/pages/environment/editor/MarkerInspector";
-import { reloadLayout, saveLayout } from "../src/pages/environment/editor/Toolbar";
+import { reloadLayout } from "../src/pages/environment/editor/Toolbar";
 import {
   type LayoutVersion,
-  needsCopy,
   updateDraft,
   warnBeforeUnload,
 } from "../src/pages/environment/editor/useLayoutEditor";
@@ -77,58 +76,19 @@ it("Escape cancels only the current input and restores redo", () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function exportSession() {
+it("warns before leaving only while the draft is unsaved", () => {
   const target = new EventTarget();
   vi.stubGlobal("window", target);
-  let saved: Layout | undefined;
-  const editor = {
-    sized: draft,
-    setNotice: vi.fn(),
-    markCopied: () => {
-      saved = draft;
-    },
-  };
-  function warned(layout = draft) {
+  function warned(layout: Layout) {
     const event = new Event("beforeunload", { cancelable: true });
-    const remove = warnBeforeUnload(needsCopy(layout, !sameLayout(layout, loaded), saved));
+    const remove = warnBeforeUnload(!sameLayout(layout, loaded));
     target.dispatchEvent(event);
     remove?.();
     expect(target.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
     return event.defaultPrevented;
   }
-  return { editor, warned };
-}
-
-it("keeps the leave warning when a browser accepts a download request without saving", async () => {
-  const { editor, warned } = exportSession();
-  const click = vi.fn();
-  vi.stubGlobal("document", { createElement: () => ({ click }) });
-  await saveLayout(editor, false, null);
-  expect(click).toHaveBeenCalledOnce();
-  expect(warned()).toBe(true);
+  expect(warned(draft)).toBe(true);
   expect(warned(loaded)).toBe(false);
-});
-
-it("keeps the warning until the clipboard confirms exactly the copied draft", async () => {
-  const { editor, warned } = exportSession();
-  const writeText = vi.fn(() => Promise.resolve());
-  vi.stubGlobal("navigator", { clipboard: { writeText } });
-  const pending = saveLayout(editor, true, null);
-  expect(warned()).toBe(true);
-  expect(writeText).toHaveBeenCalledWith(exportLayout(draft));
-  await pending;
-  expect(warned()).toBe(false);
-  expect(warned(renameMarker(draft, marker.id, "Other"))).toBe(true);
-});
-
-it("keeps the warning after a rejected copy", async () => {
-  const { editor, warned } = exportSession();
-  vi.stubGlobal("navigator", {
-    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("Denied")) },
-  });
-  await saveLayout(editor, true, null);
-  expect(warned()).toBe(true);
-  expect(editor.setNotice).toHaveBeenCalledWith(expect.stringContaining("Could not copy"));
 });
 
 it("retains a dirty draft and its original revision after another viewer saves", () => {

@@ -9,6 +9,8 @@ export function dataUrl(folder: string, file = ""): URL {
 async function readFile(folder: URL, file: string, fetchFn: typeof fetch) {
   try {
     const response = await fetchFn(new URL(file, folder), { cache: "no-cache" });
+    // An absent file is not an error: the subpage's validate decides what no data means.
+    if (response.status === 404) return { file, value: undefined, version: null };
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const value: unknown = await (file.endsWith(".json") ? response.json() : response.text());
     return { file, value, version: response.headers.get("ETag") };

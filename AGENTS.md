@@ -486,7 +486,12 @@ The production panel keeps all data it saves in one panel data store (see
 and caches remain project-local; exported layouts go to the user-selected
 destination. HA owns its runtime state. Test HA data is rebuildable and may live on the operating-system disk without backups. This exception does not apply to production.
 
-The integration owns `/config/ha_panel/data/` and its authenticated interface. The shell loads declared page files through `src/data/load.ts`. The Environment
+The integration owns `/config/ha_panel/data/` and its authenticated interface, including
+`.applied-desired.json` and `.conflicts/` (preserved versions until administrator resolution).
+HA owns `/config/automations.yaml`, `/config/scripts.yaml` and `/config/scenes.yaml`.
+The integration applies declared replacements through `store.py` and reloads HA; edits in HA
+use those same files and export reads them directly. They remain on HA configuration storage.
+The shell loads declared page files through `src/data/load.ts`. The Environment
 adapter and transfer module own layout serialization and export. The preview
 host reads its own fixture and configuration files. `dev/deploy.sh` owns the
 Dev deployment file transfers and container lifecycle. No panel page writes
@@ -498,7 +503,8 @@ HA configuration or state files directly.
   every subpage, goes into one panel data store in Home Assistant, so it can
   be found, backed up, upgraded and removed as a whole. No subpage has a
   store of its own, and nothing is kept in browser storage, in per-user HA
-  data or in a second file or key.
+  data or in a second file or key. HA-owned native YAML documents are the declared exception;
+  no copy is stored in panel data.
 - **One module writes the store.** One backend module, `integration/ha_panel/store.py`, owns its location, validation, reads and atomic conditional writes. The frontend data layer owns API access. Subpages declare their
   section and never write it themselves. Only administrators save, and Home
   Assistant enforces that, not the interface. A failed save is shown and the

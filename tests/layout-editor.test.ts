@@ -16,7 +16,6 @@ import {
   reorderMembers,
   replaceMember,
 } from "../src/pages/environment/layout/operations";
-import { prepareExport } from "../src/pages/environment/transfer";
 import { entity } from "./entity-fixtures";
 
 const original = validate(home);
@@ -82,13 +81,10 @@ it("keeps unknown attributes with their owners through reordering and editing", 
   });
 });
 
-it("accepts 255-character refs and reports oversized ones before download or copy", () => {
+it("accepts 255-character refs and rejects oversized ones before saving", () => {
   const limit = "sensor.".padEnd(255, "a");
-  const valid = addMember(original, group, limit);
-  expect(prepareExport(valid).text).toBe(exportLayout(valid));
-  const rejected = prepareExport(addMember(original, group, `${limit}b`));
-  expect(rejected.text).toBeUndefined();
-  expect(rejected.error).toContain("Invalid entity ID");
+  expect(() => exportLayout(addMember(original, group, limit))).not.toThrow();
+  expect(() => exportLayout(addMember(original, group, `${limit}b`))).toThrow("Invalid entity ID");
 });
 
 it("undoes one gesture at a time and discards redo only on a new edit", () => {

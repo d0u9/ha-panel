@@ -17,21 +17,28 @@ def by_step(answers):
     return lambda result: answers.get(result["step_id"])
 
 
-async def drive(hass, result, answer, own, done):
+async def drive(hass, result, answer, own, done, manager=None):
     """Answer each form step once with answer(result), None when there is none.
+
+    result may be a partial one from HA's progress list; configuring without input shows its current step, as HA's
+    frontend does.
 
     A flow this started and could not finish is dropped, HA's own is left. Return "" once the flow
     finished or aborted with a reason in done, else the problem.
     """
-    flows = hass.config_entries.flow
+    flows = manager if manager is not None else hass.config_entries.flow
+    if "type" not in result:
+        result = await flows.async_configure(result["flow_id"])
     answered = set()
-    while result["type"] == "form" and result["step_id"] not in answered and (reply := answer(result)) is not None:
+    while result["type"] in ("form", "menu") and result["step_id"] not in answered and (reply := answer(result)) is not None:
         answered.add(result["step_id"])
         result = await flows.async_configure(result["flow_id"], reply)
-    if result["type"] == "form":
+    if result["type"] in ("form", "menu"):
         if own:
             flows.async_abort(result["flow_id"])
         return f"Stopped at {result['step_id']}: {result.get('errors') or 'no answer'}"
     if result["type"] == "abort" and result["reason"] not in done:
         return f"Aborted: {result['reason']}"
+    if result["type"] not in ("create_entry", "abort"):
+        return "Configuration flow did not complete."
     return ""

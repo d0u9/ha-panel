@@ -101,7 +101,7 @@ class ReconciliationTest(unittest.IsolatedAsyncioTestCase):
         await policy.reconcile()
         self.assertEqual(registry.updates, [])
         self.assertEqual(policy.status["missing"], [ref])
-        self.assertEqual(ISSUES.async_create_issue.call_args.args[2], "unapplied_entity-manager")
+        ISSUES.async_delete_issue.assert_called_with(hass, "ha_panel", "unapplied_entity-manager")
         registry.entry = SimpleNamespace(
             entity_id="sensor.example_original", area_id=None, name=None, disabled_by="user"
         )

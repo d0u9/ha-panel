@@ -7,6 +7,7 @@ from homeassistant.core import callback
 import voluptuous as vol
 
 from .store import Conflict, InvalidData
+from .issues import report_conflicts
 
 
 class DataView(HomeAssistantView):
@@ -21,6 +22,8 @@ class DataView(HomeAssistantView):
         self.reconcilers = reconcilers
 
     async def get(self, request, section, filename):
+        if self.store.sections.get(section) and (self.store.sections[section].external_path or self.store.sections[section].project_actual) and not request["hass_user"].is_admin:
+            raise web.HTTPForbidden()
         try:
             content, version, mime = await self.hass.async_add_executor_job(
                 self.store.read, section, filename
@@ -33,27 +36,62 @@ class DataView(HomeAssistantView):
         )
 
     async def put(self, request, section, filename):
-        if not request["hass_user"].is_admin:
-            raise web.HTTPForbidden()
-        expected = request.headers.get("If-Match")
-        if expected is None:
-            raise web.HTTPPreconditionRequired()
-        try:
-            version = await self.hass.async_add_executor_job(
-                self.store.save, section, filename, await request.read(), expected
-            )
-        except Conflict as error:
-            raise web.HTTPPreconditionFailed() from error
-        except InvalidData as error:
-            raise web.HTTPBadRequest(text=str(error)) from error
-        except FileNotFoundError as error:
-            raise web.HTTPNotFound() from error
+        content = await request.read()
+        return await save(self, request, section, lambda expected: self.store.save(section, filename, content, expected))
 
-        if section in self.reconcilers:
-            await self.reconcilers[section].reconcile()
-        for connection, message_id in tuple(self.subscribers):
-            connection.send_message(websocket_api.event_message(message_id, {"section": section}))
-        return web.Response(status=204, headers={"ETag": version})
+
+class SectionView(HomeAssistantView):
+    """Save a section's document with its assets in one request, as multipart form data."""
+
+    url = "/api/ha_panel/{section}"
+    name = "api:ha_panel:section"
+    requires_auth = True
+
+    def __init__(self, hass, store, subscribers, reconcilers):
+        self.hass = hass
+        self.store = store
+        self.subscribers = subscribers
+        self.reconcilers = reconcilers
+
+    async def put(self, request, section):
+        files = {}
+        async for part in await request.multipart():
+            if part.filename is None or part.filename in files:
+                raise web.HTTPBadRequest(text="Each part must be one distinct file.")
+            files[part.filename] = await part.read()
+        if not files:
+            raise web.HTTPBadRequest(text="No files.")
+        return await save(self, request, section, lambda expected: self.store.save_section(section, files, expected))
+
+
+def expected_revision(request):
+    """The document revision a save expects: If-Match, or none when If-None-Match is *."""
+    if request.headers.get("If-None-Match") == "*":
+        return None
+    expected = request.headers.get("If-Match")
+    if expected is None:
+        raise web.HTTPPreconditionRequired()
+    return expected
+
+
+async def save(view, request, section, write):
+    """Run write(expected) in the executor, then reconcile the section and notify subscribers."""
+    if not request["hass_user"].is_admin:
+        raise web.HTTPForbidden()
+    expected = expected_revision(request)
+    try:
+        version = await view.hass.async_add_executor_job(write, expected)
+    except Conflict as error:
+        raise web.HTTPPreconditionFailed() from error
+    except InvalidData as error:
+        raise web.HTTPBadRequest(text=str(error)) from error
+    except FileNotFoundError as error:
+        raise web.HTTPNotFound() from error
+    if section in view.reconcilers:
+        await view.reconcilers[section].reconcile()
+    for connection, message_id in tuple(view.subscribers):
+        connection.send_message(websocket_api.event_message(message_id, {"section": section}))
+    return web.Response(status=204, headers={"ETag": version} if version else {})
 
 
 class ExportView(HomeAssistantView):
@@ -68,17 +106,72 @@ class ExportView(HomeAssistantView):
     async def get(self, request):
         if not request["hass_user"].is_admin:
             raise web.HTTPForbidden()
-        content = await self.hass.async_add_executor_job(self.store.export_package)
+        section = request.query.get("section")
+        try:
+            content = await self.hass.async_add_executor_job(self.store.export_package, section)
+        except FileNotFoundError as error:
+            raise web.HTTPNotFound() from error
+        except InvalidData as error:
+            raise web.HTTPBadRequest(text=str(error)) from error
+        name = f"ha-panel-{section}.zip" if section else "ha-panel-config.zip"
         return web.Response(
             body=content, content_type="application/zip",
-            headers={"Content-Disposition": 'attachment; filename="ha-panel-config.zip"', "Cache-Control": "no-store"},
+            headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
         )
+
+
+class ConfigurationStatusView(HomeAssistantView):
+    url = "/api/ha_panel/configuration-status"
+    name = "api:ha_panel:configuration_status"
+    requires_auth = True
+
+    def __init__(self, hass, store):
+        self.hass = hass
+        self.store = store
+
+    async def get(self, request):
+        if not request["hass_user"].is_admin:
+            raise web.HTTPForbidden()
+        statuses = await self.hass.async_add_executor_job(self.store.statuses)
+        return web.json_response(statuses)
+
+
+class ConflictView(HomeAssistantView):
+    url = "/api/ha_panel/conflicts/{section}/{version}"
+    name = "api:ha_panel:conflicts"
+    requires_auth = True
+
+    def __init__(self, hass, store):
+        self.hass = hass
+        self.store = store
+
+    async def get(self, request, section, version):
+        if not request["hass_user"].is_admin:
+            raise web.HTTPForbidden()
+        try:
+            content = await self.hass.async_add_executor_job(self.store.export_conflict, section, version)
+        except FileNotFoundError as error:
+            raise web.HTTPNotFound() from error
+        return web.Response(body=content, content_type="application/zip", headers={"Cache-Control": "no-store"})
+
+    async def delete(self, request, section, version):
+        if not request["hass_user"].is_admin:
+            raise web.HTTPForbidden()
+        try:
+            await self.hass.async_add_executor_job(self.store.resolve_conflict, section, version)
+        except FileNotFoundError as error:
+            raise web.HTTPNotFound() from error
+        report_conflicts(self.hass, await self.hass.async_add_executor_job(self.store.statuses))
+        return web.Response(status=204)
 
 
 def async_register_api(hass, store, policy, reconcilers):
     subscribers = set()
-    hass.http.register_view(DataView(hass, store, subscribers, reconcilers))
     hass.http.register_view(ExportView(hass, store))
+    hass.http.register_view(ConfigurationStatusView(hass, store))
+    hass.http.register_view(ConflictView(hass, store))
+    hass.http.register_view(DataView(hass, store, subscribers, reconcilers))
+    hass.http.register_view(SectionView(hass, store, subscribers, reconcilers))
 
     @websocket_api.websocket_command({vol.Required("type"): "ha_panel/subscribe"})
     @callback

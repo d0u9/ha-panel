@@ -28,3 +28,11 @@ async def apply(hass, _logger, _domain, device, token):
         return ""
     result = await entries.flow.async_init(DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id})
     return await drive(hass, result, by_step({"reconfigure": answer}), own=True, done=("reconfigure_successful",))
+
+
+def requires_secret(device, entry=None):
+    return True
+
+
+def export_device(device, entry):
+    return device

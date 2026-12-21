@@ -98,8 +98,8 @@ class RegistryPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((areas.get("area_a").name, areas.get("area_a").icon), ("Area A", "mdi:sofa"))
         self.assertEqual(labels.get("label_a").name, "Label A")
         self.assertEqual(policy.status["missing"], [DOCUMENT["devices"][0]["ref"]])
-        logger.warning.assert_called_once()
-        self.assertEqual(ISSUES.async_create_issue.call_args.args[2], "unapplied_registry")
+        logger.warning.assert_not_called()
+        ISSUES.async_delete_issue.assert_called_with(policy.hass, "ha_panel", "unapplied_registry")
 
         devices.entries[("mac", "00:00:00:00:00:01")] = SimpleNamespace(id="device-1", name_by_user=None, area_id=None)
         await policy.reconcile()

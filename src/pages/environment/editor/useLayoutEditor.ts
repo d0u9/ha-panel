@@ -79,7 +79,7 @@ export function useLayoutEditor(loaded: LayoutVersion, admin: boolean) {
   const selection = useSelection(layout);
   const { sized, sizeNotice, imageSize } = useImage(layout, admin);
   const dirty = admin && !sameLayout(sized, state.layout);
-  const copyStatus = useCopyStatus(sized, dirty, state.layout, admin);
+  useEffect(() => warnBeforeUnload(dirty), [dirty]);
 
   function clear() {
     selection.clear();
@@ -103,7 +103,6 @@ export function useLayoutEditor(loaded: LayoutVersion, admin: boolean) {
     layout,
     editing,
     dirty,
-    ...copyStatus,
     sized,
     imageSize,
     version: state.version,
@@ -172,20 +171,6 @@ function useSelection(layout: Layout) {
       split(member);
     },
   };
-}
-
-export function needsCopy(layout: Layout, dirty: boolean, saved?: Layout) {
-  return dirty && (!saved || !sameLayout(saved, layout));
-}
-
-function useCopyStatus(layout: Layout, dirty: boolean, loaded: Layout, admin: boolean) {
-  const [saved, setSaved] = useState<Layout>();
-  useEffect(() => {
-    setSaved(undefined);
-  }, [loaded, admin]);
-  const pending = needsCopy(layout, dirty, saved);
-  useEffect(() => warnBeforeUnload(pending), [pending]);
-  return { pending, markCopied: () => setSaved(layout) };
 }
 
 // Resolve existence at the time of the action. A selected row can disappear

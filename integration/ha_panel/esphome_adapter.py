@@ -5,7 +5,7 @@ from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER
 from .flows import by_step, discovered, drive, find_entry
 
 DOMAIN = "esphome"
-FIELDS = {"mac", "host", "port", "allow_actions"}
+FIELDS = {"mac", "host", "port", "allow_actions", "encrypted"}
 KEY = "noise_psk"
 ALLOW = "allow_service_calls"
 DONE = ("already_configured", "reauth_successful")
@@ -17,6 +17,7 @@ def valid(device):
         set(device) <= FIELDS
         and isinstance(device.get("host", ""), str)
         and isinstance(device.get("allow_actions", False), bool)
+        and isinstance(device.get("encrypted", False), bool)
         and type(port) is int
         and 0 < port < 65536
     )
@@ -33,6 +34,8 @@ async def apply(hass, logger, _domain, device, key):
         answers |= {"encryption_key": {KEY: key}, "reauth_confirm": {KEY: key}}
     answer = by_step(answers)
     entry = find_entry(hass, DOMAIN, device["mac"])
+    if requires_secret(device, entry) and key is None:
+        return "No encryption key in the credentials file."
     if entry is not None:
         for flow in flows.async_progress_by_handler(DOMAIN, match_context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}):
             problem = await drive(hass, flow, answer, own=False, done=DONE)
@@ -63,3 +66,11 @@ async def set_actions(hass, logger, entry, wanted):
         return f"Options not saved: {result.get('reason')}"
     logger.info("ESPHome device actions set", extra={"mac": entry.unique_id, "allow": wanted})
     return ""
+
+
+def requires_secret(device, entry=None):
+    return device.get("encrypted", False) or bool(entry and entry.data.get(KEY))
+
+
+def export_device(device, entry):
+    return device | {"encrypted": True} if requires_secret(device, entry) else device

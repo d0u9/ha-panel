@@ -25,7 +25,7 @@ something without a row adds the row and its owner in the same change.
 | Resolve registry membership and display names                          | `src/data/registry-model.ts`                                                             | duplicate joins or inference from entity names                      |
 | Represent a named reference by stable ID and name                      | `src/core/reference.ts`                                                                  | separate group and registry name records                            |
 | Discover devices registered by an integration and their entity IDs     | `src/data/registry-model.ts`                                                             | device-name conventions or registry scans in pages                  |
-| Download text in a browser-selected file                               | `src/core/download.ts`                                                                   | duplicate object URL lifecycle in editors                           |
+| Download text or a blob in a browser-selected file                     | `src/core/download.ts`                                                                   | duplicate object URL lifecycle in editors                           |
 | Read n8n contracts, revisions and publication status                   | `integration/ha_panel/distribution.py`, `src/data/collections/distribution.ts`           | browser-held n8n credentials or local rule validation               |
 | Resolve backend entity references                                      | `integration/ha_panel/entity_reference.py`                                               | duplicate registry matching in publication handlers                 |
 | Resolve authored entity references and panel visibility                | `src/data/entity-policy.ts`, `src/data/use-entity-policy.ts`                             | per-page hidden lists or entity-name matching                       |
@@ -35,6 +35,10 @@ something without a row adds the row and its owner in the same change.
 | Keep HA login accounts as declared                                     | `integration/ha_panel/accounts.py`                                                       | onboarding-time scripts or HTTP logins that create or reset users   |
 | Connect administrator-declared devices through HA's flows              | `integration/ha_panel/devices.py` (registry), one `*_adapter.py` per integration         | config entry writes, IP-only setup or one-shot setup scripts        |
 | Find a declared device's HA entry and flows; answer its forms          | `integration/ha_panel/flows.py`                                                          | per-adapter flow loops                                              |
+| Calculate section status and preserve conflicting versions             | `integration/ha_panel/store.py`                                                          | per-feature fingerprints or conflict copies                         |
+| Read and apply editable HA YAML                                        | `integration/ha_panel/native_yaml.py` via `PanelStore`                                   | duplicate YAML in panel data                                        |
+| Reconcile and export integration-level configuration                   | `integration/ha_panel/integrations.py` and integration adapters                          | direct config entry mutation                                        |
+| Schedule a retry for a pending configuration operation                 | `integration/ha_panel/retry.py` (`PendingRetry`)                                         | per-reconciler timers or periodic polling                           |
 | Add a store section a feature owns                                     | `PanelStore(root, sections)` in `integration/ha_panel/store.py`                          | feature checks inside `store.py`                                    |
 | Read administrator-supplied secrets (device keys, passwords)           | `integration/ha_panel/credentials.py`                                                    | secrets in the panel store, desired tree or export                  |
 | Report desired configuration that is not fully applied                 | `integration/ha_panel/issues.py`                                                         | per-reconciler Repairs calls or log-only reports                    |
@@ -95,7 +99,8 @@ Guarded now:
   runtime room history grouping by type and unit.
 - `tests/entity-manager.test.ts` covers dynamic inventory, stable references across renames,
   independent rules, policy validation, failure decoding and admin navigation.
-  `tests/backend/test_store.py` verifies conditional saves and path checks for entity policy.
+  `tests/backend/test_store.py` verifies conditional saves and path checks for entity policy,
+  first layout saves with their image, pruning of unreferenced images and section export.
 - `tests/app-devices.test.ts` covers navigation order, runtime readings,
   missing data and update timestamps. `tests/registries.test.ts` checks
   integration-based discovery including registrations without enabled entities.

@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 from io import BytesIO
 import ipaddress
-from threading import Lock
+from threading import RLock
 from typing import NamedTuple, Callable
 
 
@@ -212,6 +212,11 @@ class Section(NamedTuple):
     validate: Callable
     default: bytes | None = None
     asset_mime: str | None = None
+    external_path: Path | None = None
+    required_secrets: Callable | None = None
+    project_actual: Callable | None = None
+    normalize: Callable | None = None
+    export_document: Callable | None = None
 
 
 SECTIONS = {
@@ -227,7 +232,7 @@ APPLIED_FILE = ".applied-desired.json"
 
 def package_revision(files):
     digest = sha256()
-    for name, content in files.items():
+    for name, content in sorted(files.items()):
         digest.update(name.encode() + b"\0" + sha256(content).digest())
     return digest.hexdigest()
 
@@ -237,7 +242,7 @@ class PanelStore:
         """Sections a feature contributes (sections) join the store's own."""
         self.root = Path(root).absolute()
         self.sections = SECTIONS | (sections or {})
-        self.lock = Lock()
+        self.lock = RLock()
 
     def path(self, section, filename):
         definition = self.sections.get(section)
@@ -246,7 +251,7 @@ class PanelStore:
         mime = mimetypes.guess_type(filename)[0]
         if filename != definition.document and not (definition.asset_mime and mime and mime.startswith(definition.asset_mime)):
             raise FileNotFoundError(filename)
-        path = self.root / section / filename
+        path = definition.external_path if definition.external_path is not None else self.root / section / filename
         if path.resolve() != path:
             raise FileNotFoundError(filename)
         return path
@@ -267,83 +272,316 @@ class PanelStore:
         definition = self.sections.get(section)
         if definition is None or filename != definition.document:
             raise FileNotFoundError(filename)
+        return self.save_section(section, {filename: content}, expected)
+
+    def save_section(self, section, files, expected, schedule=True):
+        """Write a section's assets, then its document if given, when the document is still at expected.
+
+        expected is None when the document must not exist yet. Saving the document removes the assets it no
+        longer references. Return the document's new revision, or None when only assets were written.
+        """
+        definition = self.sections.get(section)
+        if definition is None:
+            raise FileNotFoundError(section)
+        paths = {name: self.path(section, name) for name in files}
+        document = files.get(definition.document)
         with self.lock:
-            path = self.path(section, filename)
-            if self.current_revision(section, filename) != expected:
-                raise Conflict()
-            self.check_document(section, content)
-            self.ensure_directory(path.parent)
-            self.atomic_write(path, content)
-            return revision(content)
+            if document is not None:
+                if not definition.external_path and self.current_revision(section, definition.document) != expected:
+                    raise Conflict()
+                referenced = self.check_document(section, document, files)
+            for name, content in files.items():
+                if name != definition.document:
+                    self.ensure_directory(paths[name].parent)
+                    self.atomic_write(paths[name], content)
+            if document is None:
+                return None
+            self.ensure_directory(paths[definition.document].parent)
+            if definition.external_path:
+                if schedule:
+                    raise InvalidData("Use the Home Assistant editor for this document.")
+                self.write_native(section, document, expected)
+            else:
+                self.atomic_write(paths[definition.document], document)
+            if definition.asset_mime:
+                self.prune_assets(section, referenced)
+            if schedule and definition.project_actual:
+                self.schedule(section, files)
+            return revision(document)
 
-    def apply_desired(self, desired):
-        """Apply each changed section of a deployed package; return a report per section."""
-        report = {}
-        try:
-            path = self.root / APPLIED_FILE
-            applied = json.loads(path.read_bytes()) if path.is_file() else {}
-        except (OSError, ValueError) as error:
-            applied = {}
-            report[APPLIED_FILE] = f"failed: {error!r}"
-        for section in self.sections:
-            source = Path(desired) / section
-            try:
-                if not source.is_dir():
-                    continue
-                files = {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
-                digest = package_revision(files)
-                if applied.get(section) == digest:
-                    report[section] = "unchanged"
-                    continue
-                self.apply_section(section, files)
-            except (OSError, ValueError, Conflict) as error:
-                report[section] = f"failed: {error!r}"
-                continue
-            applied[section] = digest
-            report[section] = "applied"
-        self.ensure_directory(self.root)
-        self.atomic_write(self.root / APPLIED_FILE, json.dumps(applied, sort_keys=True).encode())
-        return report
+    def prune_assets(self, section, referenced):
+        """Remove the section's files other than its document and the asset it references."""
+        folder = self.root / section
+        keep = {self.sections[section].document, referenced}
+        removed = [path for path in folder.iterdir() if path.is_file() and path.name not in keep]
+        for path in removed:
+            path.unlink()
+        if removed:
+            self.sync_directory(folder)
 
-    def export_package(self):
-        """Return the saved sections as a zip laid out like the desired directory."""
-        buffer = BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for section in self.sections:
-                folder = self.root / section
-                if not folder.is_dir():
-                    continue
-                for path in sorted(folder.iterdir()):
+    def section_files(self, section, projected=True):
+        """Read the actual document and its referenced asset, if present."""
+        definition = self.sections[section]
+        path = self.path(section, definition.document)
+        if not path.is_file() and (not projected or definition.project_actual is None):
+            return {}
+        content = self.read(section, definition.document)[0]
+        if projected and definition.project_actual:
+            content = definition.project_actual(content)
+            if not path.is_file() and definition.normalize and content == definition.normalize(definition.default):
+                return {}
+        files = {definition.document: content}
+        if definition.asset_mime:
+            for asset in sorted(path.parent.iterdir()):
+                if asset.name != definition.document and asset.is_file():
                     try:
-                        content, _, _ = self.read(section, path.name)
+                        files[asset.name] = self.read(section, asset.name)[0]
                     except FileNotFoundError:
                         continue
-                    archive.writestr(f"{section}/{path.name}", content)
+        return files
+
+    def applied(self):
+        path = self.root / APPLIED_FILE
+        applied = json.loads(path.read_bytes()) if path.is_file() else {}
+        if not isinstance(applied, dict):
+            raise InvalidData("Invalid applied configuration record.")
+        return applied
+
+    def conflict_folder(self, section):
+        if section not in self.sections:
+            raise FileNotFoundError(section)
+        return self.root / ".conflicts" / section
+
+    def conflict_versions(self, section):
+        return sorted(path.stem for path in self.conflict_folder(section).glob("*.zip"))
+
+    def section_status(self, section, applied, files, desired=None, include_conflicts=True):
+        """Compute configuration status from the last applied and actual revisions."""
+        record = applied.get(section)
+        actual = package_revision(files)
+        baseline = record.get("actual") if isinstance(record, dict) else record
+        if include_conflicts and self.conflict_versions(section):
+            return "conflict"
+        if desired is not None and actual == desired:
+            return "consistent"
+        if baseline is None:
+            return "modified" if files else "consistent"
+        if baseline == actual:
+            return "consistent"
+        if desired is not None and desired != (record.get("desired") if isinstance(record, dict) else record):
+            return "conflict"
+        return "modified"
+
+    def effective_files(self, section, record):
+        definition = self.sections[section]
+        if definition.project_actual and isinstance(record, dict) and record.get("pending"):
+            return self.normalized(section, self.section_files(section, projected=False))
+        return self.section_files(section)
+
+    def statuses(self):
+        with self.lock:
+            try:
+                applied = self.applied()
+            except (OSError, ValueError):
+                applied = {}
+            return {section: self.status(section, applied) for section in self.sections}
+
+    def status(self, section, applied):
+        conflicts = self.conflict_versions(section)
+        try:
+            files = self.effective_files(section, applied.get(section))
+            return {"status": self.section_status(section, applied, files), "conflicts": conflicts}
+        except (OSError, ValueError) as error:
+            return {"status": "conflict" if conflicts else "modified", "conflicts": conflicts,
+                    "error": self.section_error(error)}
+
+    def preserve_conflict(self, section, files):
+        folder = self.conflict_folder(section)
+        self.ensure_directory(folder)
+        path = folder / f"{package_revision(files)}.zip"
+        if not path.exists():
+            self.atomic_write(path, self.package({section: self.export_section(section, files)}))
+
+    def export_conflict(self, section, version):
+        with self.lock:
+            return self.conflict_path(section, version).read_bytes()
+
+    def resolve_conflict(self, section, version):
+        with self.lock:
+            path = self.conflict_path(section, version)
+            path.unlink()
+            self.sync_directory(path.parent)
+
+    def conflict_path(self, section, version):
+        if not valid_string(version, r"[a-f0-9]{64}"):
+            raise FileNotFoundError(version)
+        path = self.conflict_folder(section) / f"{version}.zip"
+        if not path.is_file() or path.resolve() != path:
+            raise FileNotFoundError(version)
+        return path
+
+    def apply_desired(self, desired):
+        """Apply changed sections independently; preserve overwritten edits before writing."""
+        report = {}
+        with self.lock:
+            try:
+                applied = self.applied()
+            except (OSError, ValueError) as error:
+                applied = {}
+                report[APPLIED_FILE] = f"failed: {error!r}"
+            for section in self.sections:
+                try:
+                    result = self.apply_package_section(section, Path(desired) / section, applied)
+                    if result:
+                        report[section] = result
+                except (OSError, ValueError, Conflict) as error:
+                    report[section] = f"failed: {error!r}"
+        return report
+
+    def normalized(self, section, files):
+        definition = self.sections[section]
+        if definition.normalize and definition.document in files:
+            return {definition.document: definition.normalize(files[definition.document])}
+        return files
+
+    def write_applied(self, applied):
+        self.ensure_directory(self.root)
+        self.atomic_write(self.root / APPLIED_FILE, json.dumps(applied, sort_keys=True).encode())
+
+    def apply_package_section(self, section, source, applied):
+        definition = self.sections[section]
+        if not source.is_dir():
+            return None
+        files = {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
+        digest = package_revision(files)
+        record = applied.get(section)
+        previous = record.get("desired") if isinstance(record, dict) else record
+        if previous == digest:
+            return "unchanged"
+        document = definition.document
+        if document not in files:
+            raise InvalidData("Package has no document.")
+        referenced = self.check_document(section, files[document], files)
+        raw = self.section_files(section, projected=False)
+        if definition.project_actual and isinstance(record, dict) and record.get("pending"):
+            self.preserve_pending_edits(section, record)
+        actual = self.effective_files(section, record) if definition.project_actual else raw
+        target = self.normalized(section, {name: value for name, value in files.items() if name in (document, referenced)})
+        status = self.section_status(section, applied, actual, package_revision(target), include_conflicts=False)
+        if actual != target and status in ("modified", "conflict"):
+            self.preserve_conflict(section, actual)
+        previous_content = raw.get(document, definition.default)
+        expected = revision(previous_content) if previous_content is not None else None
+        observed = package_revision(self.section_files(section)) if definition.project_actual else None
+        self.save_section(section, files, expected, schedule=False)
+        applied[section] = {"desired": digest, "actual": package_revision(target),
+                            "pending": package_revision(target) if definition.project_actual or definition.external_path else None,
+                            "observed": observed}
+        self.write_applied(applied)
+        return "applied"
+
+    def schedule(self, section, files):
+        applied = self.applied()
+        previous = applied.get(section)
+        record = previous if isinstance(previous, dict) else {"desired": previous, "actual": previous}
+        record["pending"] = package_revision(self.normalized(section, files))
+        record["observed"] = package_revision(self.section_files(section))
+        applied[section] = record
+        self.write_applied(applied)
+
+    def pending(self, section):
+        with self.lock:
+            record = self.applied().get(section)
+            return record.get("pending") if isinstance(record, dict) else None
+
+    def preserve_pending_edits(self, section, record):
+        actual = self.section_files(section)
+        digest = package_revision(actual)
+        if record.get("observed") not in (None, digest) and record.get("pending") != digest:
+            self.preserve_conflict(section, actual)
+        record["observed"] = digest
+
+    def prepare_pending(self, section):
+        with self.lock:
+            applied = self.applied()
+            record = applied.get(section)
+            if isinstance(record, dict) and record.get("pending") and self.sections[section].project_actual:
+                self.preserve_pending_edits(section, record)
+                self.write_applied(applied)
+                return record["pending"]
+            return None
+
+    def complete(self, section, pending):
+        with self.lock:
+            applied = self.applied()
+            record = applied.get(section)
+            if pending and isinstance(record, dict) and record.get("pending") == pending:
+                record["pending"] = None
+                record.pop("observed", None)
+                self.write_applied(applied)
+
+    def export_package(self, section=None):
+        if section is not None and section not in self.sections:
+            raise FileNotFoundError(section)
+        with self.lock:
+            applied = self.applied()
+            sections, errors = {}, {}
+            for name in self.sections if section is None else (section,):
+                try:
+                    sections[name] = self.export_section(name, self.effective_files(name, applied.get(name)))
+                except (OSError, ValueError) as error:
+                    if section is not None:
+                        raise
+                    errors[name] = self.section_error(error)
+            return self.package(sections, errors)
+
+    @staticmethod
+    def section_error(error):
+        return str(error) if isinstance(error, InvalidData) else "Section could not be read."
+
+    def write_native(self, section, content, expected):
+        """Check the native editor's latest revision before replacing the file."""
+        definition = self.sections[section]
+        current = self.section_files(section, projected=False)
+        document = current.get(definition.document)
+        actual = revision(document) if document is not None else None
+        if actual != expected and document != content:
+            self.preserve_conflict(section, current)
+        self.atomic_write(definition.external_path, content)
+
+    def export_section(self, section, files):
+        definition = self.sections[section]
+        if definition.export_document and definition.document in files:
+            files = files | {definition.document: definition.export_document(files[definition.document])}
+        required = definition.required_secrets(files[definition.document]) if definition.required_secrets and definition.document in files else ()
+        return files, required
+
+    def package(self, sections, errors=None):
+        buffer = BytesIO()
+        required = set()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for section, (files, secrets) in sections.items():
+                for name, content in files.items():
+                    archive.writestr(f"{section}/{name}", content)
+                required.update(secrets)
+            archive.writestr("secrets-required", "\n".join(sorted(required)))
+            if errors:
+                archive.writestr("export-errors.json", json.dumps(errors, sort_keys=True))
         return buffer.getvalue()
 
     def check_document(self, section, content, pending=()):
-        """Validate a document and require its asset to be an allowed, stored or pending file."""
+        """Validate a document, require its asset to be an allowed, stored or pending file, and return it."""
         definition = self.sections[section]
         asset = definition.validate(content)
         if asset is None:
-            return
+            return None
         try:
             allowed = asset != definition.document and (asset in pending or self.path(section, asset).is_file())
         except FileNotFoundError:
             allowed = False
         if not allowed:
             raise InvalidData("Document must reference an allowed asset.")
-
-    def apply_section(self, section, files):
-        document = self.sections[section].document
-        assets = {self.path(section, name): content for name, content in files.items() if name != document}
-        if document in files:
-            self.check_document(section, files[document], files)
-        for path, content in assets.items():
-            self.ensure_directory(path.parent)
-            self.atomic_write(path, content)
-        if document in files:
-            self.save(section, document, files[document], self.current_revision(section, document))
+        return asset
 
     def current_revision(self, section, filename):
         """Return the stored revision, or None when the document does not exist yet."""

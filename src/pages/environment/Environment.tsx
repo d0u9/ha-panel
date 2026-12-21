@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { PageProps } from "../../core/subpage";
 import { useUser } from "../../data/hass-hooks";
 import { usePanelFileAccess, usePanelImage } from "../../data/panel-data";
+import { EmptyPlan } from "./EmptyPlan";
 import { EntityPanel } from "./EntityPanel";
 import {
   EnvironmentList,
@@ -21,7 +22,7 @@ import type { Layout } from "./layout/model";
 import { addMember, type PlaceMember } from "./layout/operations";
 import { defaultLabelSize, type LabelSize } from "./markers/display";
 import { LabelSizeControl } from "./markers/LabelSizeControl";
-import { layoutVersion, persistLayout } from "./transfer";
+import { downloadSection, layoutVersion, persistLayout } from "./transfer";
 import { usePlanNavigation } from "./usePlanNavigation";
 
 function Sidebar({ editor }: { editor: Editor }) {
@@ -138,7 +139,7 @@ function EnvironmentEditActions({
 }: {
   editor: Editor;
   folder: URL;
-  reload?: PageProps<Layout>["reload"];
+  reload?: PageProps<Layout | null>["reload"];
 }) {
   const access = usePanelFileAccess();
   return (
@@ -153,9 +154,10 @@ function EnvironmentEditActions({
       }
       reload={async () => {
         const latest = await reload?.();
-        if (latest?.status !== "ready") throw new Error(editorLabels.loadFailed);
+        if (latest?.status !== "ready" || !latest.value) throw new Error(editorLabels.loadFailed);
         return { layout: latest.value, version: layoutVersion(latest) };
       }}
+      exportSection={() => downloadSection(access.exportPackage, "environment")}
     />
   );
 }
@@ -170,7 +172,7 @@ function EnvironmentWorkspace({
 }: {
   loaded: Layout;
   version?: string;
-  reload?: PageProps<Layout>["reload"];
+  reload?: PageProps<Layout | null>["reload"];
   placeEntity: PlaceMember;
   folder: URL;
   narrow: boolean;
@@ -265,13 +267,15 @@ export function Environment({
   reload,
   narrow,
   placeEntity,
-}: PageProps<Layout> & { placeEntity: PlaceMember }) {
+}: PageProps<Layout | null> & { placeEntity: PlaceMember }) {
   switch (data.status) {
     case "loading":
       return <p role="status">Loading…</p>;
     case "error":
       return <p role="alert">{data.message}</p>;
     case "ready":
+      if (!data.value)
+        return <EmptyPlan key={data.folder.href} folder={data.folder} reload={reload} />;
       return (
         <EnvironmentWorkspace
           key={data.folder.href}

@@ -6,5 +6,17 @@
   "refreshFailed": "Saved. Could not refresh the current layout.",
   "loadLatest": "Load latest",
   "confirmLoadLatest": "Load the latest layout? Your unsaved draft will be discarded.",
-  "loadFailed": "Could not load latest layout."
+  "loadFailed": "Could not load latest layout.",
+  "unsaved": "Unsaved changes",
+  "export": "Export",
+  "exportHint": "Download the saved layout and floor plan as a zip.",
+  "saveBeforeExport": "Save before exporting.",
+  "exported": "Download requested.",
+  "exportFailed": "Export failed.",
+  "emptyTitle": "No floor plan yet",
+  "emptyAdmin": "Upload a floor plan image to start placing entities.",
+  "emptyViewer": "An administrator has not set up a floor plan yet.",
+  "upload": "Upload floor plan",
+  "uploading": "Uploading…",
+  "uploadFailed": "Upload failed."
 }

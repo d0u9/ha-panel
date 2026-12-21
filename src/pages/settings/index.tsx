@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { downloadBlob } from "../../core/download";
 import type { Subpage } from "../../core/subpage";
 import { panelVersion } from "../../core/version";
 import { usePanelFileAccess } from "../../data/panel-data";
@@ -12,13 +13,7 @@ function useExport() {
     setBusy(true);
     setError(undefined);
     try {
-      const url = URL.createObjectURL(await access.exportPackage());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "ha-panel-config.zip";
-      link.click();
-      // Revoke after the browser has started the download.
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      downloadBlob(await access.exportPackage(), "ha-panel-config.zip");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -26,6 +21,88 @@ function useExport() {
     }
   }
   return { busy, error, run };
+}
+
+function ConfigurationSections() {
+  const access = usePanelFileAccess();
+  const [sections, setSections] = useState<Awaited<ReturnType<typeof access.configurationStatus>>>(
+    {},
+  );
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const status = await access.configurationStatus();
+        if (active) {
+          setSections(status);
+          setError(undefined);
+        }
+      } catch {
+        if (active) setError(text.statusError);
+      }
+    }
+    void refresh();
+    const interval = setInterval(() => void refresh(), 5000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [access]);
+  async function handle(section: string, version: string, resolve: boolean) {
+    if (resolve && !window.confirm(text.confirmResolve)) return;
+    try {
+      const blob = await access.conflict(section, version, resolve);
+      if (!resolve) downloadBlob(blob, `${section}-${version}.zip`);
+      setSections(await access.configurationStatus());
+      setError(undefined);
+    } catch {
+      setError(text.conflictError);
+    }
+  }
+  return (
+    <section className="panel-card mt-4 max-w-lg">
+      <h2 className="mb-2 font-semibold">{text.sections}</h2>
+      {Object.entries(sections).map(([section, state]) => (
+        <div key={section} className="py-2">
+          <div className="flex justify-between gap-4">
+            <span>{section}</span>
+            <span className="text-sm text-muted">{text[state.status]}</span>
+          </div>
+          {state.error && (
+            <p role="alert" className="text-sm">
+              {state.error}
+            </p>
+          )}
+          {state.conflicts.length > 0 && (
+            <p className="text-sm text-muted">
+              {text.pendingConflicts.replace("{count}", String(state.conflicts.length))}
+            </p>
+          )}
+          {state.conflicts.map((version) => (
+            <div key={version} className="flex items-center justify-between gap-2 py-1">
+              <span className="text-sm text-muted">{version.slice(0, 12)}</span>
+              <button
+                type="button"
+                className="panel-control"
+                onClick={() => void handle(section, version, false)}
+              >
+                {text.export}
+              </button>
+              <button
+                type="button"
+                className="panel-control"
+                onClick={() => void handle(section, version, true)}
+              >
+                {text.resolve}
+              </button>
+            </div>
+          ))}
+        </div>
+      ))}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
 }
 
 function Settings() {
@@ -52,6 +129,7 @@ function Settings() {
           </dd>
         </div>
       </dl>
+      <ConfigurationSections />
       {exporter.error && (
         <p role="alert" className="mt-2 text-sm">
           {exporter.error}

@@ -24,7 +24,7 @@ async def known_integration(_hass, domain):
         raise LookupError(domain)
 
 
-def load(issues):
+def load(issues, target="devices"):
     modules = {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
@@ -32,29 +32,37 @@ def load(issues):
             "ce", EVENT_FLOW_DISCOVERED="discovered", SIGNAL_CONFIG_ENTRY_CHANGED="changed", SOURCE_REAUTH="reauth", SOURCE_USER="user", SOURCE_IGNORE="ignore",
             SOURCE_RECONFIGURE="reconfigure"
         ),
-        "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
+        "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started", EVENT_SERVICE_REGISTERED="service_registered"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         "homeassistant.helpers.dispatcher": module("d", async_dispatcher_connect=Mock()),
+        "homeassistant.helpers.event": module("event", async_call_later=Mock(return_value=Mock())),
+        "yaml": module("yaml", safe_load=json.loads, YAMLError=ValueError),
         "homeassistant.loader": module("l", IntegrationNotFound=LookupError, async_get_integration=known_integration),
     }
     with patch.dict(sys.modules, modules):
-        return importlib.import_module("test_ha_panel.devices")
+        return importlib.import_module(f"test_ha_panel.{target}")
 
 
 class Flows:
-    """Each flow walks its declared steps; a step answered with the wrong key shows an error."""
+    """Each flow walks its declared steps; a step answered with the wrong key shows an error.
+
+    Like HA, the progress list holds partial results; configuring a flow without input shows its current step.
+    """
 
     def __init__(self, progress=(), steps=("user", "encryption_key")):
         self.progress, self.steps, self.answers, self.aborted = list(progress), list(steps), [], []
 
     def async_progress_by_handler(self, _handler, match_context=None):
-        return [flow for flow in self.progress if (match_context or {}).items() <= flow["context"].items()]
+        partial = ("flow_id", "handler", "step_id", "context")
+        return [{key: flow[key] for key in partial if key in flow} for flow in self.progress if (match_context or {}).items() <= flow["context"].items()]
 
     async def async_init(self, _handler, context):
         return {"type": "form", "flow_id": "own", "step_id": self.steps[0], "context": context}
 
-    async def async_configure(self, flow_id, answer):
+    async def async_configure(self, flow_id, answer=None):
+        if answer is None:
+            return next(flow for flow in self.progress if flow["flow_id"] == flow_id)
         self.answers.append(answer)
         if answer.get("noise_psk") == "wrong":
             return {"type": "form", "flow_id": flow_id, "step_id": "encryption_key", "errors": {"base": "invalid_psk"}}
@@ -125,7 +133,9 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_undiscovered_device_without_host_waits_as_missing(self):
         await self.policy(Hass(Flows()), [{"mac": MAC}], {MAC: "key"}).reconcile()
-        self.assertEqual(self.problems(), {"missing": [{"integration": "esphome", "mac": MAC}]})
+        # Waiting for discovery is not a failure: no repair is raised, and a stale one is cleared.
+        self.issues.async_create_issue.assert_not_called()
+        self.issues.async_delete_issue.assert_called_once()
 
     async def test_own_flow_that_cannot_finish_is_dropped_and_reported(self):
         flows = Flows()
@@ -135,7 +145,7 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.problems()["failures"][0]["mac"], MAC)
 
     async def test_reauth_gets_the_declared_key_and_actions_follow_the_declaration(self):
-        entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC, source="user")
+        entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC, source="user", data={})
         reauth = {"type": "form", "flow_id": "reauth", "step_id": "reauth_confirm", "context": {"source": "reauth", "entry_id": "entry-1"}}
         flows, options = Flows([reauth], steps=("reauth_confirm",)), Options(False)
         await self.policy(Hass(flows, entry, options), [{"mac": MAC, "allow_actions": True}], {MAC: "new"}).reconcile()

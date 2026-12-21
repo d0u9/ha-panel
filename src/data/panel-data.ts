@@ -66,6 +66,18 @@ export function usePanelData<T>(page: DataSource<T>) {
   };
 }
 
+function savedVersion(response: Response | undefined) {
+  if (!response?.ok)
+    throw new Error(
+      response?.status === 412
+        ? "Configuration changed. Reload the latest version and retry."
+        : `Save failed (HTTP ${response?.status ?? "no response"}).`,
+    );
+  const next = response.headers.get("ETag");
+  if (!next) throw new Error("Save response has no version.");
+  return next;
+}
+
 export function usePanelFileAccess() {
   const store = useHassStore();
   return useMemo(
@@ -76,20 +88,42 @@ export function usePanelFileAccess() {
           headers: { "Content-Type": "application/json", "If-Match": version },
           body: text,
         });
-        if (!response?.ok)
-          throw new Error(
-            response?.status === 412
-              ? "Configuration changed. Reload the latest version and retry."
-              : `Save failed (HTTP ${response?.status ?? "no response"}).`,
-          );
-        const next = response.headers.get("ETag");
-        if (!next) throw new Error("Save response has no version.");
-        return next;
+        return savedVersion(response);
       },
-      async exportPackage() {
-        const response = await store.get()?.fetchWithAuth?.("/api/ha_panel/export");
+      /** Save a document with its assets; version undefined means the document does not exist yet. */
+      async saveSection(folder: URL, files: Readonly<Record<string, Blob>>, version?: string) {
+        const body = new FormData();
+        for (const [name, blob] of Object.entries(files)) body.append(name, blob, name);
+        const url = new URL(folder.href.replace(/\/$/, ""));
+        const response = await store.get()?.fetchWithAuth?.(authPath(url), {
+          method: "PUT",
+          headers: version === undefined ? { "If-None-Match": "*" } : { "If-Match": version },
+          body,
+        });
+        return savedVersion(response);
+      },
+      /** The saved configuration as a zip laid out like the desired directory; one section, or all. */
+      async exportPackage(section?: string) {
+        const query = section ? `?${new URLSearchParams({ section })}` : "";
+        const response = await store.get()?.fetchWithAuth?.(`/api/ha_panel/export${query}`);
         if (!response?.ok)
           throw new Error(`Export failed (HTTP ${response?.status ?? "no response"}).`);
+        return response.blob();
+      },
+      async configurationStatus() {
+        const response = await store.get()?.fetchWithAuth?.("/api/ha_panel/configuration-status");
+        if (!response?.ok) throw new Error("Could not load configuration status.");
+        return (await response.json()) as Record<
+          string,
+          { status: "consistent" | "modified" | "conflict"; conflicts: string[]; error?: string }
+        >;
+      },
+      async conflict(section: string, version: string, resolve = false) {
+        const path = `/api/ha_panel/conflicts/${encodeURIComponent(section)}/${encodeURIComponent(version)}`;
+        const response = await store
+          .get()
+          ?.fetchWithAuth?.(path, { method: resolve ? "DELETE" : "GET" });
+        if (!response?.ok) throw new Error("Could not access conflict version.");
         return response.blob();
       },
       async read(url: URL) {
