@@ -207,38 +207,6 @@ def validate_http(content):
     decode_http(content)
 
 
-ESPHOME_SECTION = "esphome"
-ESPHOME_FILE = "esphome.json"
-EMPTY_ESPHOME = b'{"devices": []}'
-ESPHOME_FIELDS = {"mac", "host", "port", "allow_actions"}
-
-
-def decode_esphome(content):
-    """Return the declared ESPHome devices, each keyed by its WiFi MAC as HA's entry unique ID."""
-    try:
-        document = json.loads(content)
-        if set(document) != {"devices"}:
-            raise ValueError()
-        macs = [device["mac"] for device in document["devices"]]
-        if len(set(macs)) != len(macs):
-            raise ValueError()
-        for device in document["devices"]:
-            port = device.get("port", 6053)
-            if set(device) - ESPHOME_FIELDS or not valid_string(device["mac"], r"([0-9a-f]{2}:){5}[0-9a-f]{2}"):
-                raise ValueError()
-            if not isinstance(device.get("host", ""), str) or not isinstance(device.get("allow_actions", False), bool):
-                raise ValueError()
-            if type(port) is not int or not 0 < port < 65536:
-                raise ValueError()
-        return document
-    except (ValueError, TypeError, KeyError, AttributeError) as error:
-        raise InvalidData("Invalid ESPHome configuration.") from error
-
-
-def validate_esphome(content):
-    decode_esphome(content)
-
-
 class Section(NamedTuple):
     document: str
     validate: Callable
@@ -251,7 +219,6 @@ SECTIONS = {
     POLICY_SECTION: Section(POLICY_FILE, validate_policy, default=EMPTY_POLICY),
     REGISTRY_SECTION: Section(REGISTRY_FILE, validate_registry, default=EMPTY_REGISTRY),
     HTTP_SECTION: Section(HTTP_FILE, validate_http, default=EMPTY_HTTP),
-    ESPHOME_SECTION: Section(ESPHOME_FILE, validate_esphome, default=EMPTY_ESPHOME),
 }
 
 
@@ -266,12 +233,14 @@ def package_revision(files):
 
 
 class PanelStore:
-    def __init__(self, root):
+    def __init__(self, root, sections=None):
+        """Sections a feature contributes (sections) join the store's own."""
         self.root = Path(root).absolute()
+        self.sections = SECTIONS | (sections or {})
         self.lock = Lock()
 
     def path(self, section, filename):
-        definition = SECTIONS.get(section)
+        definition = self.sections.get(section)
         if definition is None or not valid_string(filename, r"[A-Za-z0-9_-][A-Za-z0-9._-]*\.[A-Za-z0-9]+"):
             raise FileNotFoundError(filename)
         mime = mimetypes.guess_type(filename)[0]
@@ -284,7 +253,7 @@ class PanelStore:
 
     def read(self, section, filename):
         path = self.path(section, filename)
-        definition = SECTIONS[section]
+        definition = self.sections[section]
         if path.is_file():
             content = path.read_bytes()
         elif not path.exists() and filename == definition.document and definition.default is not None:
@@ -295,7 +264,7 @@ class PanelStore:
         return content, revision(content), mime
 
     def save(self, section, filename, content, expected):
-        definition = SECTIONS.get(section)
+        definition = self.sections.get(section)
         if definition is None or filename != definition.document:
             raise FileNotFoundError(filename)
         with self.lock:
@@ -316,7 +285,7 @@ class PanelStore:
         except (OSError, ValueError) as error:
             applied = {}
             report[APPLIED_FILE] = f"failed: {error!r}"
-        for section in SECTIONS:
+        for section in self.sections:
             source = Path(desired) / section
             try:
                 if not source.is_dir():
@@ -340,7 +309,7 @@ class PanelStore:
         """Return the saved sections as a zip laid out like the desired directory."""
         buffer = BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for section in SECTIONS:
+            for section in self.sections:
                 folder = self.root / section
                 if not folder.is_dir():
                     continue
@@ -354,7 +323,7 @@ class PanelStore:
 
     def check_document(self, section, content, pending=()):
         """Validate a document and require its asset to be an allowed, stored or pending file."""
-        definition = SECTIONS[section]
+        definition = self.sections[section]
         asset = definition.validate(content)
         if asset is None:
             return
@@ -366,7 +335,7 @@ class PanelStore:
             raise InvalidData("Document must reference an allowed asset.")
 
     def apply_section(self, section, files):
-        document = SECTIONS[section].document
+        document = self.sections[section].document
         assets = {self.path(section, name): content for name, content in files.items() if name != document}
         if document in files:
             self.check_document(section, files[document], files)

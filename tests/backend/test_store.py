@@ -141,22 +141,6 @@ class StoreTest(unittest.TestCase):
             with self.subTest(document=document), self.assertRaises(InvalidData):
                 self.store.save(section, filename, json.dumps(document).encode(), version)
 
-    def test_esphome_accepts_its_contract_and_rejects_the_rest(self):
-        section, filename = store_module.ESPHOME_SECTION, store_module.ESPHOME_FILE
-        _, version, _ = self.store.read(section, filename)
-        device = {"mac": "aa:bb:cc:dd:ee:01", "host": "192.0.2.10", "port": 6053, "allow_actions": True}
-        version = self.store.save(section, filename, json.dumps({"devices": [device]}).encode(), version)
-        for document in (
-            {"devices": [dict(device, mac="AA:BB:CC:DD:EE:01")]},
-            {"devices": [device, dict(device, host="192.0.2.11")]},
-            {"devices": [dict(device, port=70000)]},
-            {"devices": [dict(device, key="secret")]},
-            {"devices": [dict(device, allow_actions="yes")]},
-            {"devices": []} | {"extra": 1},
-        ):
-            with self.subTest(document=document), self.assertRaises(InvalidData):
-                self.store.save(section, filename, json.dumps(document).encode(), version)
-
     def test_legacy_mqtt_policy_requires_migration(self):
         section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
         _, version, _ = self.store.read(section, filename)

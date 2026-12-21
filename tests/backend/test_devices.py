@@ -1,4 +1,4 @@
-"""Exercise ESPHome reconciliation against invented HA config and options flows."""
+"""Exercise device reconciliation against invented HA config and options flows."""
 
 import importlib.util
 import json
@@ -24,18 +24,16 @@ def load(issues):
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
         "homeassistant.config_entries": module(
-            "ce", EVENT_FLOW_DISCOVERED="discovered", SIGNAL_CONFIG_ENTRY_CHANGED="changed", SOURCE_REAUTH="reauth", SOURCE_USER="user"
+            "ce", EVENT_FLOW_DISCOVERED="discovered", SIGNAL_CONFIG_ENTRY_CHANGED="changed", SOURCE_REAUTH="reauth", SOURCE_USER="user",
+            SOURCE_RECONFIGURE="reconfigure"
         ),
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         "homeassistant.helpers.dispatcher": module("d", async_dispatcher_connect=Mock()),
     }
-    spec = importlib.util.spec_from_file_location("test_ha_panel.esphome_policy", ROOT / "esphome_policy.py")
-    result = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
-        spec.loader.exec_module(result)
-    return result.EsphomePolicy
+        return importlib.import_module("test_ha_panel.devices")
 
 
 class Flows:
@@ -89,25 +87,25 @@ class Options:
 
 
 class Hass:
-    def __init__(self, flows, entry=None, options=None):
+    def __init__(self, flows, entry=None, options=None, domain="esphome"):
         self.bus = SimpleNamespace(async_listen=Mock())
         self.config_entries = SimpleNamespace(
-            flow=flows, options=options or Options(False), async_entry_for_domain_unique_id=lambda _domain, mac: entry if mac == MAC else None
+            flow=flows, options=options or Options(False), async_entry_for_domain_unique_id=lambda name, mac: entry if (name, mac) == (domain, MAC) else None
         )
 
     async def async_add_executor_job(self, job, *args):
         return job(*args)
 
 
-class EsphomePolicyTest(unittest.IsolatedAsyncioTestCase):
-    def policy(self, hass, devices, keys):
+class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
+    def policy(self, hass, devices, keys, integration="esphome"):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         credentials = Path(folder.name, "credentials.json")
-        credentials.write_text(json.dumps({"esphome": keys}))
-        store = SimpleNamespace(read=lambda *args: (json.dumps({"devices": devices}).encode(), "", ""))
+        credentials.write_text(json.dumps({integration: keys}))
+        store = SimpleNamespace(read=lambda *args: (json.dumps({integration: devices}).encode(), "", ""))
         self.issues = Mock()
-        return load(self.issues)(hass, store, Mock(), str(credentials))
+        return load(self.issues).DevicePolicy(hass, store, Mock(), str(credentials))
 
     def problems(self):
         return json.loads(self.issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
@@ -121,7 +119,7 @@ class EsphomePolicyTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_undiscovered_device_without_host_waits_as_missing(self):
         await self.policy(Hass(Flows()), [{"mac": MAC}], {MAC: "key"}).reconcile()
-        self.assertEqual(self.problems(), {"missing": [MAC]})
+        self.assertEqual(self.problems(), {"missing": [{"integration": "esphome", "mac": MAC}]})
 
     async def test_own_flow_that_cannot_finish_is_dropped_and_reported(self):
         flows = Flows()
@@ -138,6 +136,41 @@ class EsphomePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(flows.answers, [{"noise_psk": "new"}])
         self.assertEqual(options.saved, {"allow_service_calls": True, "subscribe_logs": False})
         self.issues.async_delete_issue.assert_called_once()
+
+    async def test_new_miio_device_is_added_manually_with_its_token(self):
+        flows = Flows(steps=("cloud", "manual"))
+        device = {"mac": MAC, "host": "192.0.2.20"}
+        await self.policy(Hass(flows), [device], {MAC: "token"}, "xiaomi_miio").reconcile()
+        self.assertEqual(flows.answers, [{"manual": True}, {"host": "192.0.2.20", "token": "token"}])
+        self.issues.async_delete_issue.assert_called_once()
+
+    async def test_miio_device_is_reconfigured_only_when_host_or_token_differs(self):
+        device = {"mac": MAC, "host": "192.0.2.20"}
+        for data, answers in (({"host": "192.0.2.20", "token": "token"}, []), ({"host": "192.0.2.21", "token": "token"}, [device | {"token": "token"}])):
+            with self.subTest(data=data):
+                flows = Flows(steps=("reconfigure",))
+                entry = SimpleNamespace(entry_id="entry-1", data=data)
+                await self.policy(Hass(flows, entry, domain="xiaomi_miio"), [device], {MAC: "token"}, "xiaomi_miio").reconcile()
+                self.assertEqual(flows.answers, [{"host": a["host"], "token": a["token"]} for a in answers])
+
+    def test_device_contract_accepts_each_integration_and_rejects_the_rest(self):
+        devices = load(Mock())
+        esphome = {"mac": MAC, "host": "192.0.2.10", "port": 6053, "allow_actions": True}
+        miio = {"mac": MAC, "host": "192.0.2.20"}
+        devices.decode_devices(json.dumps({"esphome": [esphome], "xiaomi_miio": [miio]}))
+        for document in (
+            {"esphome": [dict(esphome, mac="AA:BB:CC:DD:EE:01")]},
+            {"esphome": [esphome, dict(esphome, host="192.0.2.11")]},
+            {"esphome": [dict(esphome, port=70000)]},
+            {"esphome": [dict(esphome, key="secret")]},
+            {"esphome": [dict(esphome, allow_actions="yes")]},
+            {"xiaomi_miio": [{"mac": MAC}]},
+            {"xiaomi_miio": [dict(miio, token="secret")]},
+            {"unknown": []},
+            {"esphome": {}},
+        ):
+            with self.subTest(document=document), self.assertRaises(ValueError):
+                devices.decode_devices(json.dumps(document))
 
 
 if __name__ == "__main__":

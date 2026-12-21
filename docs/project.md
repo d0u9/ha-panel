@@ -413,17 +413,22 @@ this panel and are deleted, never migrated.
    issue on the first clean run.
 6. Add an integrations section that runs config flows for declared devices,
    with secrets read from a separate read-only input that is never exported.
-   ESPHome (done): `esphome/esphome.json` declares each device by its WiFi
-   MAC, with an optional host and port for devices mDNS cannot reach and
-   whether it may call HA actions. Keys come from the read-only file the
-   optional `ha_panel.credentials` setting names, as
-   `{"esphome": {"<mac>": "<key>"}}`. The reconciler confirms HA's discovery
-   flow for a declared device, adds one by host otherwise, answers HA's
-   reauthentication flow when the device rejects its key and sets actions
-   through the options form. It runs at startup, on save, on discovery and
-   on ESPHome entry changes. Entity renames are dropped. Still to move:
-   disabled entities, the Bluetooth adapter's name and area, miio, Bluetooth
-   devices and MQTT.
+   Done for ESPHome and miio: `devices/devices.json` lists devices per
+   integration, each by its WiFi MAC, as `{"esphome": [...], "xiaomi_miio":
+   [...]}`. Each integration has one adapter that validates its devices and
+   connects them; adding an integration is one adapter and one registry
+   entry. Secrets come from the read-only file the optional
+   `ha_panel.credentials` setting names, keyed the same way. ESPHome: an
+   optional host and port for devices mDNS cannot reach and whether the
+   device may call HA actions; HA's discovery flow is confirmed, a device is
+   added by host otherwise, HA's reauthentication flow gets the declared key
+   and actions are set through the options form. miio: a required host; the
+   device is added manually without the Xiaomi cloud, and reconfigured only
+   when HA's host or token differs. The reconciler runs at startup, on save,
+   on discovery and on entry changes of these integrations. Removing a device
+   from the list never deletes its HA entry. Entity renames are dropped.
+   Still to move: disabled entities, the Bluetooth adapter's name and area,
+   Bluetooth devices and MQTT.
 7. Replace account creation and onboarding, or reduce them to a minimal
    bootstrap; research HA's supported mechanism first.
 

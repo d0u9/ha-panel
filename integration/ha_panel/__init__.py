@@ -11,13 +11,13 @@ from homeassistant.helpers import config_validation as cv
 
 from .api import async_register_api
 from .compat import async_check_version
+from . import devices
 from .entity_policy import EntityPolicy
-from .esphome_policy import EsphomePolicy
 from .http_policy import HttpPolicy
 from .issues import DOMAIN
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
 from .registry_policy import RegistryPolicy
-from .store import APPLIED_FILE, ESPHOME_SECTION, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
+from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
 from .users import async_resolve_users
 
 LOGGER = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths(
         [StaticPathConfig("/ha_panel/ha-panel.js", str(module), False)]
     )
-    store = PanelStore(Path(hass.config.path(DOMAIN, "data")))
+    store = PanelStore(Path(hass.config.path(DOMAIN, "data")), {devices.SECTION: devices.DEFINITION})
     desired = config[DOMAIN].get("desired")
     if desired:
         try:
@@ -58,7 +58,7 @@ async def async_setup(hass, config):
         REGISTRY_SECTION: RegistryPolicy(hass, store, LOGGER),
         POLICY_SECTION: policy,
         HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
-        ESPHOME_SECTION: EsphomePolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
+        devices.SECTION: devices.DevicePolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
     }
     for reconciler in reconcilers.values():
         reconciler.register()
