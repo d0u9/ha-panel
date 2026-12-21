@@ -45,22 +45,24 @@ distribution configuration.
 - The maintainer writes the table in the configuration repository, keyed by
   that repository's account names, for example
   `alice: [overview, temperature]`.
-- At install, the configuration repository looks up each account's HA user
-  ID (`config/auth/list`, admin only) and renders the table keyed by ID into
-  `ha_panel.users` in the integration's YAML configuration. The integration
-  supplies the table in the main panel's `panel.config`. An account name with
-  no HA user fails the install. For example:
+- The configuration repository renders that table, keyed by account name,
+  into `ha_panel.users` in the integration's YAML configuration. At startup
+  the integration resolves each account name to its HA user ID through the
+  login credentials and supplies the table keyed by ID in the main panel's
+  `panel.config`. An account name with no HA user is logged as a warning and
+  never stops startup. For example:
 
   ```yaml
   ha_panel:
     title: Example home
     users:
-      example-alice-id: [environment, app-devices, entity-manager, settings]
-      example-bob-id: [environment]
+      alice: [environment, app-devices, entity-manager, settings]
+      bob: [environment]
   ```
 - The panel matches only `hass.user.id`. Display names can change and are
   never keys.
-- Changing the table or recreating a user takes a new install.
+- A new or renamed account takes an HA restart; HA fires no event when it
+  links login credentials to a user.
 - A role layer (user to role, role to subpages) is added only when several
   users share the same subpages.
 

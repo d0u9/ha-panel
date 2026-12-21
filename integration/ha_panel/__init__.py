@@ -14,6 +14,7 @@ from .compat import async_check_version
 from .entity_policy import EntityPolicy
 from .distribution import DATA_HUB_SCHEMA, async_register_distribution_api
 from .store import APPLIED_FILE, PanelStore
+from .users import async_resolve_users
 
 DOMAIN = "ha_panel"
 LOGGER = logging.getLogger(__name__)
@@ -53,7 +54,10 @@ async def async_setup(hass, config):
     async_register_api(hass, store, policy)
     async_register_distribution_api(hass, config[DOMAIN].get("data_hub"))
     title = config[DOMAIN]["title"]
-    users = config[DOMAIN]["users"]
+    users, unknown = await async_resolve_users(hass, config[DOMAIN]["users"])
+    if unknown:
+        # Unlisted accounts see the contact-admin page; a restart picks up accounts added later.
+        LOGGER.warning("Panel accounts have no HA user", extra={"accounts": unknown})
     for path, entry in (("ha-panel", None), ("ha-panel-settings", "settings"), ("ha-panel-entity-manager", "entity-manager"), ("ha-panel-distribution", "distribution")):
         panel_config = {"title": title, "entry": entry}
         if entry is None:
