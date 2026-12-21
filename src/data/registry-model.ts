@@ -12,6 +12,7 @@ export interface EntityRegistryEntry {
   disabledBy?: string;
   deviceId?: string;
   areaId?: string;
+  entityCategory?: string;
   labels: readonly string[];
 }
 
@@ -26,6 +27,7 @@ export interface DeviceRegistryEntry extends NamedReference {
 }
 
 export interface AreaRegistryEntry extends NamedReference {
+  floorId?: string;
   labels: readonly string[];
 }
 
@@ -33,6 +35,7 @@ export interface RegistryEntries {
   entities: readonly EntityRegistryEntry[];
   devices: readonly DeviceRegistryEntry[];
   areas: readonly AreaRegistryEntry[];
+  floors: readonly NamedReference[];
   labels: readonly NamedReference[];
 }
 
@@ -54,10 +57,15 @@ function deviceMembers(entities: readonly EntityRegistryEntry[]) {
   return entitiesByDevice;
 }
 
+function named(id: string, entries: ReadonlyMap<string, NamedReference>) {
+  return { id, name: entries.get(id)?.name ?? id };
+}
+
 export function createRegistryModel(entries: RegistryEntries) {
   const entities = index(entries.entities);
   const devices = index(entries.devices);
   const areas = index(entries.areas);
+  const floors = index(entries.floors);
   const labels = index(entries.labels);
   const entitiesByDevice = deviceMembers(entries.entities);
 
@@ -75,10 +83,6 @@ export function createRegistryModel(entries: RegistryEntries) {
   function areaId(entityId: string) {
     const entity = entities.get(entityId);
     return entity?.areaId ?? deviceArea(entity?.deviceId);
-  }
-
-  function named(id: string, entries: ReadonlyMap<string, NamedReference>) {
-    return { id, name: entries.get(id)?.name ?? id };
   }
 
   return {
@@ -104,6 +108,10 @@ export function createRegistryModel(entries: RegistryEntries) {
     area(entityId: string) {
       const id = areaId(entityId);
       return id ? named(id, areas) : undefined;
+    },
+    floor(entityId: string) {
+      const id = areas.get(areaId(entityId) ?? "")?.floorId;
+      return id ? named(id, floors) : undefined;
     },
     device(entityId: string) {
       const id = entities.get(entityId)?.deviceId;

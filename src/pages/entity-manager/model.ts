@@ -27,6 +27,8 @@ export function entityRows(states: HassEntityStates, registry: RegistryModel) {
       integration: entry?.platform ?? text.unregistered,
       device: registry.device(id)?.name ?? text.none,
       area: registry.area(id)?.name ?? text.none,
+      floor: registry.floor(id)?.name ?? text.none,
+      category: entry?.entityCategory ?? text.none,
       type: id.split(".", 1)[0],
       labels: tags.join(", ") || text.none,
       tags,
@@ -46,7 +48,9 @@ export const fields = [
   "integration",
   "device",
   "area",
+  "floor",
   "type",
+  "category",
   "labels",
   "status",
 ] as const;

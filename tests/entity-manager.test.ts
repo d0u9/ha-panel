@@ -35,6 +35,7 @@ function registry(id = "sensor.example_temperature") {
     ],
     devices: [],
     areas: [],
+    floors: [],
     labels: [{ id: "example-label", name: "Example label" }],
   });
 }

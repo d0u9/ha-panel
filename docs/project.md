@@ -326,7 +326,7 @@ Distribution rule editing uses file import and export:
 
 ### Phase 2 — Data Hub integration
 
-- [ ] Align the entity management interface with the Data Hub's sensor and
+- [x] Align the entity management interface with the Data Hub's sensor and
       metadata contract.
 - [x] Provide an administrator interface for importing, editing and exporting
       native distribution rule blocks, using the hub's declared

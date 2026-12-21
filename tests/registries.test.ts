@@ -9,6 +9,7 @@ function exampleModel() {
     entities: registryDefinitions.entities.decode(fixtures.entities),
     devices: registryDefinitions.devices.decode(fixtures.devices),
     areas: registryDefinitions.areas.decode(fixtures.areas),
+    floors: registryDefinitions.floors.decode(fixtures.floors),
     labels: registryDefinitions.labels.decode(fixtures.labels),
   });
 }
@@ -47,11 +48,18 @@ it("honors entity room overrides and inherits a child device's room without loop
       { id: "cycle", name: "Cycle", parentId: "cycle", labels: [], integrationDomains: [] },
     ],
     areas: [
-      { id: "area-a", name: "Example A", labels: [] },
-      { id: "area-b", name: "Example B", labels: [] },
+      { id: "area-a", name: "Example A", floorId: "floor-a", labels: [] },
+      { id: "area-b", name: "Example B", floorId: "floor-missing", labels: [] },
     ],
+    floors: [{ id: "floor-a", name: "Example floor" }],
     labels: [],
   });
+  expect(model.floor("sensor.example_inherited")).toEqual({ id: "floor-a", name: "Example floor" });
+  expect(model.floor("sensor.example_override")).toEqual({
+    id: "floor-missing",
+    name: "floor-missing",
+  });
+  expect(model.floor("sensor.example_cycle")).toBeUndefined();
   expect(model.area("sensor.example_override")?.id).toBe("area-b");
   expect(model.area("sensor.example_inherited")?.id).toBe("area-a");
   expect(model.area("sensor.example_cycle")).toBeUndefined();
@@ -69,6 +77,12 @@ it("decodes documented registry envelopes and rejects malformed data", () => {
   ]);
   expect(() => registryDefinitions.entities.decode([{ ...row, labels: 10 }])).toThrow();
   expect(() => registryDefinitions.areas.decode({})).toThrow();
+  expect(
+    registryDefinitions.entities.decode([{ ...row, entity_category: "diagnostic" }])[0],
+  ).toEqual(expect.objectContaining({ entityCategory: "diagnostic" }));
+  expect(registryDefinitions.floors.decode([{ floor_id: "floor-a", name: "Example" }])).toEqual([
+    { id: "floor-a", name: "Example" },
+  ]);
   expect(() => registryDefinitions.labels.decode([{ label_id: "example" }])).toThrow();
 });
 
@@ -145,6 +159,7 @@ it("discovers mobile app registrations by integration identifiers, including dev
     entities: [{ id: "future_device.example", deviceId: "example-phone", labels: [] }],
     devices,
     areas: [],
+    floors: [],
     labels: [],
   });
   expect(model.devicesForIntegration("mobile_app")).toEqual([

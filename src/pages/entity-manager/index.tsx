@@ -27,7 +27,7 @@ import {
   unresolvedRules,
 } from "./model";
 
-const registries: readonly RegistryKind[] = ["entities", "devices", "areas", "labels"];
+const registries: readonly RegistryKind[] = ["entities", "devices", "areas", "floors", "labels"];
 
 function Detail({
   row,

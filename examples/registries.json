@@ -6,7 +6,8 @@
       "unique_id": "example-unique-0",
       "platform": "example_integration",
       "device_id": "device-a",
-      "labels": ["comfort"]
+      "labels": ["comfort"],
+      "entity_category": null
     },
     {
       "entity_id": "sensor.example_humidity",
@@ -97,7 +98,8 @@
     {
       "area_id": "area-a",
       "name": "Example living room",
-      "labels": []
+      "labels": [],
+      "floor_id": "floor-a"
     },
     {
       "area_id": "area-b",
@@ -113,6 +115,12 @@
     {
       "label_id": "monitoring",
       "name": "Monitoring"
+    }
+  ],
+  "floors": [
+    {
+      "floor_id": "floor-a",
+      "name": "Example ground floor"
     }
   ]
 }

@@ -52,6 +52,7 @@ const context: GroupContext = {
       },
     ],
     areas: [{ id: "area-a", name: "Example room", labels: [] }],
+    floors: [],
     labels: [
       { id: "label-a", name: "Alpha" },
       { id: "label-b", name: "Beta" },

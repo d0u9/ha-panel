@@ -63,6 +63,7 @@ export const registryDefinitions: {
         hiddenBy: optionalString(row.hidden_by),
         disabledBy: optionalString(row.disabled_by),
         areaId: optionalString(row.area_id),
+        entityCategory: optionalString(row.entity_category),
         deviceId: optionalString(row.device_id),
         labels: labelIds(row.labels),
       })),
@@ -91,7 +92,17 @@ export const registryDefinitions: {
       records(data, (row) => ({
         id: requiredString(row.area_id),
         name: requiredString(row.name),
+        floorId: optionalString(row.floor_id),
         labels: labelIds(row.labels),
+      })),
+  },
+  floors: {
+    command: "config/floor_registry/list",
+    event: "floor_registry_updated",
+    decode: (data: unknown): RegistryEntries["floors"] =>
+      records(data, (row) => ({
+        id: requiredString(row.floor_id),
+        name: requiredString(row.name),
       })),
   },
   labels: {
