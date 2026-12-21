@@ -268,7 +268,7 @@ independence, reconciliation and persistence rules in [AGENTS.md](../AGENTS.md).
 - [x] Display and edit supported HA entity settings, including name, ID, icon,
       area, labels, HA visibility and enabled status; support applicable bulk edits.
 - [x] Display live state and attributes, unresolved references and failures.
-- [ ] Verify discovery, registry changes, reconnect and administrator permissions.
+- [x] Verify discovery, registry changes, reconnect and administrator permissions.
 
 Entity Manager stores only authored rules under the existing panel data store
 (`/config/ha_panel/data/entity-manager/entity-policy.json`). Registered references use HA's domain,
@@ -276,8 +276,8 @@ integration platform and unique ID. Runtime-only references use an explicit
 entity ID. HA remains the source of current registry metadata and live state.
 The integration reconciles requested HA settings on startup, saves and registry
 changes. Visibility is evaluated from the current references across panel views.
-Local tests cover discovery, rename, reconciliation, conditional saves and navigation; live HA
-deployment verification remains pending.
+Local tests cover discovery, rename, reconciliation, conditional saves and navigation. Backend
+verification on the test HA deployment passed; browser verification passed.
 
 ### Data Hub integration
 
