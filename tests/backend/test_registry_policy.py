@@ -1,6 +1,6 @@
 """Exercise registry reconciliation with invented HA registries."""
 
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -21,23 +21,25 @@ class Named:
     """An area or label registry that derives IDs from the creating name, as HA does."""
 
     def __init__(self, id_field):
-        self.id_field, self.entries = id_field, {}
+        self.id_field, self.entries, self.writes = id_field, {}, 0
 
     def get(self, key):
         return self.entries.get(key)
 
     def async_create(self, name):
+        self.writes += 1
         entry = SimpleNamespace(**{self.id_field: name.lower().replace(" ", "_")}, name=name, icon=None)
         self.entries[name] = entry
         return entry
 
     def async_update(self, key, **fields):
+        self.writes += 1
         self.entries[key].__dict__.update(fields)
 
 
 class Devices:
     def __init__(self):
-        self.entries, self.updates = {}, []
+        self.entries, self.children, self.updates = {}, {}, []
 
     def async_get_devices(self, identifiers=None, connections=None):
         found = self.entries.get(next(iter(identifiers or connections)), [])
@@ -46,6 +48,13 @@ class Devices:
     def async_update_device(self, device_id, **fields):
         self.updates.append((device_id, fields))
         next(e for e in self.entries.values() if e.id == device_id).__dict__.update(fields)
+
+    def async_get_child_device_by_identifier(self, identifier, config_entry_id):
+        return self.children.get((identifier, config_entry_id))
+
+    def async_update_child_device(self, device_id, **fields):
+        self.updates.append((device_id, fields))
+        next(e for e in self.children.values() if e.id == device_id).__dict__.update(fields)
 
 
 ISSUES = Mock()
@@ -67,18 +76,16 @@ def load(areas, labels, devices):
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": helpers,
     }
-    spec = importlib.util.spec_from_file_location("test_ha_panel.registry_policy", ROOT / "registry_policy.py")
-    result = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
-        spec.loader.exec_module(result)
-    return result.RegistryPolicy
+        home = importlib.import_module("test_ha_panel.ha.home")
+        policy = importlib.import_module("test_ha_panel.registry_policy")
+    return lambda hass, store, logger: policy.RegistryPolicy(home.Home(hass), store, logger)
 
 
 class Hass:
-    bus = SimpleNamespace(async_listen=Mock())
-
-    async def async_add_executor_job(self, job, *args):
-        return job(*args)
+    def __init__(self):
+        self.bus = SimpleNamespace(async_listen=Mock())
+        self.config_entries = SimpleNamespace(async_entries=lambda: [SimpleNamespace(entry_id="entry-1")])
 
 
 DOCUMENT = {
@@ -99,17 +106,35 @@ class RegistryPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(labels.get("label_a").name, "Label A")
         self.assertEqual(policy.status["missing"], [DOCUMENT["devices"][0]["ref"]])
         logger.warning.assert_not_called()
-        ISSUES.async_delete_issue.assert_called_with(policy.hass, "ha_panel", "unapplied_registry")
+        ISSUES.async_delete_issue.assert_called_with(policy.home.hass, "ha_panel", "unapplied_registry")
 
         devices.entries[("mac", "00:00:00:00:00:01")] = SimpleNamespace(id="device-1", name_by_user=None, area_id=None)
         await policy.reconcile()
         self.assertEqual(devices.updates, [("device-1", {"name_by_user": "Example Plug", "area_id": "area_a"})])
         self.assertEqual(policy.status, {"failures": [], "missing": []})
-        ISSUES.async_delete_issue.assert_called_with(policy.hass, "ha_panel", "unapplied_registry")
+        ISSUES.async_delete_issue.assert_called_with(policy.home.hass, "ha_panel", "unapplied_registry")
+        writes = areas.writes, labels.writes
         await policy.reconcile()
-        self.assertEqual(len(devices.updates), 1)
+        # Applying the same configuration again writes nothing.
+        self.assertEqual((len(devices.updates), areas.writes, labels.writes), (1, *writes))
 
         plug = devices.entries[("mac", "00:00:00:00:00:01")]
         devices.entries[("mac", "00:00:00:00:00:01")] = [plug, SimpleNamespace(id="device-2")]
         await policy.reconcile()
         self.assertEqual(policy.status["failures"], [{"device": DOCUMENT["devices"][0]["ref"], "error": "Matches 2 devices"}])
+
+    async def test_child_devices_are_found_and_updated_through_their_own_registry_calls(self):
+        devices = Devices()
+        devices.children[(("example", "child"), "entry-1")] = SimpleNamespace(id="child-1", name_by_user=None, area_id=None)
+        document = {"areas": {}, "labels": {}, "devices": [{"ref": {"identifier": ["example", "child"]}, "name": "Example Lamp"}]}
+        store = SimpleNamespace(read=lambda *args: (json.dumps(document).encode(), "", ""))
+        policy = load(Named("id"), Named("label_id"), devices)(Hass(), store, Mock())
+        await policy.reconcile()
+        self.assertEqual(devices.updates, [("child-1", {"name_by_user": "Example Lamp"})])
+        self.assertEqual(policy.status, {"failures": [], "missing": []})
+
+    async def test_watches_start_and_every_kind_it_declares(self):
+        policy = load(Named("id"), Named("label_id"), Devices())(Hass(), Mock(), Mock())
+        policy.register()
+        events = [call.args[0] for call in policy.home.hass.bus.async_listen.call_args_list]
+        self.assertEqual(events, ["started", "area", "label", "device"])

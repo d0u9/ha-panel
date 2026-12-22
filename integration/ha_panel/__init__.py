@@ -14,7 +14,8 @@ from .compat import async_check_version
 from . import accounts, devices, integrations, native_yaml
 from .entity_policy import EntityPolicy
 from .http_policy import HttpPolicy
-from .issues import DOMAIN, report_conflicts, report_issue
+from .ha.home import Home
+from .ha.issues import DOMAIN, report_conflicts, report_issue
 from .distribution import N8N_SCHEMA, async_register_distribution_api
 from .registry_policy import RegistryPolicy
 from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
@@ -61,7 +62,7 @@ async def async_setup(hass, config):
     report_conflicts(hass, await hass.async_add_executor_job(store.statuses))
     policy = EntityPolicy(hass, store)
     reconcilers = {
-        REGISTRY_SECTION: RegistryPolicy(hass, store, LOGGER),
+        REGISTRY_SECTION: RegistryPolicy(Home(hass), store, LOGGER),
         POLICY_SECTION: policy,
         HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
         accounts.SECTION: accounts.AccountPolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),

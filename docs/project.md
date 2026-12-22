@@ -82,6 +82,65 @@ distribution configuration.
 - `panel.config` holds one section per subpage, read only by that subpage.
   It holds authored settings, never page data.
 
+## Boundaries
+
+Three parts: the frontend, the backend and Home Assistant. Each pair meets in
+one place, so a change in one part stays there.
+
+### Frontend and backend
+
+- The frontend shows and edits. The backend validates, stores, applies
+  configuration to Home Assistant and holds credentials. Only the backend
+  changes Home Assistant; the frontend reads live data from it directly.
+- They share only the panel API: the paths under `/api/ha_panel/`, the
+  `ha_panel/` messages and the document formats they carry. The backend is the
+  authority on validity and permission; frontend checks only help the user.
+- In the frontend only `src/backend/` names a path or message. In the backend
+  only the API module does, and it calls handlers that know no request object.
+- API messages carry the panel's own terms, never a Home Assistant object.
+
+### Panel and Home Assistant
+
+The panel states what it needs in its own terms, and one compatibility layer
+on each side gets it from the running Home Assistant: `src/ha/` in the browser
+and `integration/ha_panel/ha/` in the backend. The layers know the panel's
+terms; nothing else knows Home Assistant. No Home Assistant field, event,
+command, exception or object crosses the boundary. When Home Assistant changes
+how a capability works, only the layer changes.
+
+| Side    | Interface | Asks for                                                                                      |
+| ------- | --------- | --------------------------------------------------------------------------------------------- |
+| Browser | `session` | user ID, administrator, dark mode, openable pages                                             |
+| Browser | `home`    | entities with their value, names, placement and settings; area and label choices              |
+| Browser | `history` | the samples of one entity over a range                                                        |
+| Browser | `health`  | problems, updates, backup times and sources that could not be read                            |
+| Browser | `channel` | the signed-in connection `src/backend/` sends requests and receives messages through          |
+| Backend | `read`    | an object's current settings, or that it is missing                                           |
+| Backend | `ensure`  | one wanted object; answers applied, waiting or failed with a reason                           |
+| Backend | `watch`   | a call when objects of given kinds change and once Home Assistant started; returns the cancel |
+| Backend | `report`  | a section's failures shown to administrators; none clears them                                |
+| Backend | `serve`   | pages and API handlers; a handler gets the user ID, the administrator flag and the content    |
+
+- Browser results are loading, ready or failed with a reason. The browser
+  interfaces only read.
+- Backend kinds are area, label, device, entity, account, integration, proxy
+  and YAML document. `wanted.py` declares them; each has one entry in the
+  layer's registry of kinds.
+- The layer uses Home Assistant's documented interfaces. A capability without
+  one is listed here for a decision before it is used.
+- Every operation is idempotent: repeating it reaches the same result, and an
+  object already as wanted is not written. This holds for the panel API too.
+- Reasons and logs never contain a password or key.
+- Stored documents are the panel's own format, also where a field has a Home
+  Assistant name (`area_id`, `hidden_by`). The layer translates them.
+
+Moved so far, each step deleting the old code and tightening the guards:
+
+- [x] Backend areas, labels and devices through `ensure`, `watch` and `report`.
+- [ ] Panel API: `src/backend/` with `channel`, and backend `serve`.
+- [ ] Backend entities, accounts, integrations, proxy and YAML documents, and `read`.
+- [ ] Browser `session`, `home`, `history` and `health`.
+
 ## Data
 
 Code and data are separate. Changing data never needs a new build.

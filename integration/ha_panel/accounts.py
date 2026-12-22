@@ -10,7 +10,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 
 from .credentials import read_credentials
-from .issues import report_unapplied
+from .ha.issues import report_unapplied
 from .store import InvalidData, Section
 
 SECTION = "accounts"

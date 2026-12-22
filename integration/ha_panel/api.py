@@ -9,7 +9,7 @@ from homeassistant.core import callback
 import voluptuous as vol
 
 from .store import Conflict, InvalidData
-from .issues import report_conflicts
+from .ha.issues import report_conflicts
 
 
 class DataView(HomeAssistantView):

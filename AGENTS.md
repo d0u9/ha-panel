@@ -584,6 +584,10 @@ registry).
   collections and data folder loading; `src/theme/` shared styles. Pages
   never import each other. `src/widgets/` and `src/binding/` never import
   `src/data/` or a page. `src/data/` imports only `src/core/`.
+- **Three parts, one meeting place each.** Frontend, backend and Home Assistant
+  meet only at the [declared boundaries](docs/project.md#boundaries). New code
+  never adds an HA import, field, event or command outside the compatibility
+  layers. `tests/backend/test_guards.py` and `tests/guards.test.ts` guard it.
 - **Elements are defined through `defineElement`** (`src/core/elements.ts`),
   never `customElements.define` directly.
 - **Hosts fetch, widgets render.** A widget receives its input and options

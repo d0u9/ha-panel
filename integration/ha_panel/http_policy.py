@@ -6,7 +6,7 @@ from homeassistant.components.http.config import async_get_and_load_store
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 
-from .issues import report_unapplied
+from .ha.issues import report_unapplied
 from .store import HTTP_FILE, HTTP_SECTION, InvalidData, decode_http
 
 META = ("created_at", "error", "error_message")

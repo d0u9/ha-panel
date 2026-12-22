@@ -6,7 +6,7 @@ import yaml
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_SERVICE_REGISTERED
 from homeassistant.exceptions import HomeAssistantError
 
-from .issues import report_unapplied
+from .ha.issues import report_unapplied
 from .retry import PendingRetry
 from .store import InvalidData, Section
 

@@ -10,7 +10,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .credentials import read_credentials
 from .mqtt_adapter import Mqtt
-from .issues import report_conflicts, report_unapplied
+from .ha.issues import report_conflicts, report_unapplied
 from .store import InvalidData, Section
 from .retry import PendingRetry
 

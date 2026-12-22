@@ -7,7 +7,7 @@ from homeassistant.helpers import area_registry, entity_registry, label_registry
 from homeassistant.exceptions import HomeAssistantError
 
 from .entity_reference import resolve_reference
-from .issues import report_unapplied
+from .ha.issues import report_unapplied
 from .store import InvalidData, POLICY_FILE, POLICY_SECTION, decode_policy
 
 

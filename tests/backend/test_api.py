@@ -20,7 +20,7 @@ def load_api():
         "voluptuous": MagicMock(),
         "ha_panel_api_test": package,
         "ha_panel_api_test.store": SimpleNamespace(Conflict=Exception, InvalidData=Exception),
-        "ha_panel_api_test.issues": SimpleNamespace(report_conflicts=MagicMock()),
+        "ha_panel_api_test.ha.issues": SimpleNamespace(report_conflicts=MagicMock()),
     }
     path = Path(__file__).resolve().parents[2] / "integration/ha_panel/api.py"
     spec = importlib.util.spec_from_file_location("ha_panel_api_test.api", path)

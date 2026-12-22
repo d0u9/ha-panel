@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import preview from "../dev/preview/config.json";
 import integration from "../integration/ha_panel/__init__.py?raw";
+import backendApi from "../integration/ha_panel/api.py?raw";
+import backendDistribution from "../integration/ha_panel/distribution.py?raw";
 import { subpages } from "../src/app/registry";
 
 // Source text of every module under src/, keyed by its path inside src/.
@@ -285,4 +287,24 @@ it("draws save and discard buttons only through SaveActions", () => {
       /import\s*\{[^}]*\b(?:Save|RotateCcw)\b[^}]*\}\s*from\s*["']lucide-react["']/.test(code),
   );
   expect(own.map(({ file }) => file)).toEqual([]);
+});
+
+it("keeps the panel API in its own modules, the same on both sides", () => {
+  const path = /["'`]\/?(?:api\/)?ha_panel\//;
+  expect(
+    sources
+      .filter(({ code }) => path.test(code))
+      .map(({ file }) => file)
+      .sort(),
+  ).toEqual([
+    "data/collections/distribution.ts",
+    "data/collections/entity-policy-status.ts",
+    "data/collections/panel-data.ts",
+    "data/panel-data.ts",
+  ]);
+  const messages = (code: string) =>
+    Array.from(code.matchAll(/["'](ha_panel\/[a-z_]+)["']/g), ([, message]) => message).sort();
+  expect(messages(sources.map(({ code }) => code).join("\n"))).toEqual(
+    messages(backendApi + backendDistribution),
+  );
 });

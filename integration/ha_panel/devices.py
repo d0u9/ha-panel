@@ -13,7 +13,7 @@ from homeassistant.loader import IntegrationNotFound, async_get_integration
 from . import esphome_adapter, generic_adapter, miio_adapter
 from .credentials import read_credentials
 from .flows import find_entry
-from .issues import report_unapplied
+from .ha.issues import report_unapplied
 from .retry import PendingRetry
 from .store import InvalidData, Section
 
