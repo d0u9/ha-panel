@@ -1,25 +1,18 @@
-"""Keep HA's login accounts as the administrator declared them; passwords come from the credentials file."""
+"""Keep the login accounts as the administrator declared them; passwords come from the credentials file."""
 
 import asyncio
 import json
 
-from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_READ_ONLY, GROUP_ID_USER
-from homeassistant.auth.providers import homeassistant as auth_ha
-from homeassistant.components import onboarding
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
-from homeassistant.exceptions import HomeAssistantError
-
 from .credentials import read_credentials
-from .ha.issues import report_unapplied
 from .store import InvalidData, Section
+from .wanted import FAILED, GROUPS, Account, ClosedAccount
 
 SECTION = "accounts"
 FILE = "accounts.json"
-GROUPS = {"admin": GROUP_ID_ADMIN, "read-only": GROUP_ID_READ_ONLY, "user": GROUP_ID_USER}
 
 
 def valid_account(username, account):
-    # HA stores user names stripped and case-folded; a name written otherwise would never match.
+    # Home Assistant stores user names stripped and case-folded; a name written otherwise would never match.
     return (
         isinstance(username, str)
         and username == username.strip().casefold() != ""
@@ -55,72 +48,36 @@ DEFINITION = Section(FILE, validate, default=b"{}", required_secrets=required_se
 class AccountPolicy:
     """Reconcile declared accounts on startup, once onboarding has created the owner, and on saves."""
 
-    def __init__(self, hass, store, logger, credentials):
-        self.hass = hass
+    def __init__(self, home, store, logger, credentials):
+        self.home = home
         self.store = store
         self.logger = logger
         self.credentials = credentials
         self.lock = asyncio.Lock()
 
     def register(self):
-        self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, self.reconcile)
+        # Edits made in Home Assistant stay until the next start or save.
+        self.home.watch((), self.reconcile)
 
-    async def reconcile(self, _event=None):
-        if not onboarding.async_is_onboarded(self.hass):
-            # An account made now would take the name onboarding gives the owner and fail it.
-            onboarding.async_add_listener(self.hass, lambda: self.hass.async_create_task(self.reconcile()))
-            report_unapplied(self.hass, SECTION, {"failures": [], "missing": [{"error": "Waiting for onboarding."}]})
-            return
+    async def reconcile(self):
         async with self.lock:
             failures = []
             try:
-                content, _, _ = await self.hass.async_add_executor_job(self.store.read, SECTION, FILE)
+                content, _, _ = await asyncio.to_thread(self.store.read, SECTION, FILE)
                 declared = decode_accounts(content)
-                passwords = (await self.hass.async_add_executor_job(read_credentials, self.credentials)).get(SECTION, {})
+                passwords = (await asyncio.to_thread(read_credentials, self.credentials)).get(SECTION, {})
             except ValueError as error:
                 declared, passwords, failures = {}, {}, [{"error": str(error)}]
-            provider = auth_ha.async_get_provider(self.hass)
-            users = {provider.async_get_username(user): user for user in await self.hass.auth.async_get_users()}
-            await self.deactivate_undeclared(users, declared)
+            wanted = [ClosedAccount(account.username) for account in await self.home.read(Account) if account.managed and account.username not in declared]
             for username, account in declared.items():
-                try:
-                    problem = await self.apply(provider, users.get(username), username, account, passwords.get(username))
-                except HomeAssistantError as error:
-                    problem = str(error)
-                if problem:
-                    failures.append({"account": username, "error": problem})
-            report_unapplied(self.hass, SECTION, {"failures": failures, "missing": []})
-
-    async def deactivate_undeclared(self, users, declared):
-        # Deactivated, not deleted: history and devices stay, and declaring the account again restores it.
-        for username, user in users.items():
-            if username and username not in declared and user.is_active and not user.is_owner and not user.system_generated:
-                await self.hass.auth.async_update_user(user, is_active=False)
-                self.logger.info("Account deactivated", extra={"account": username})
-
-    async def apply(self, provider, user, username, account, password):
-        """Return "" once the account matches, else the problem."""
-        if password is None:
-            return "No password in the credentials file."
-        group = GROUPS[account["group"]]
-        if user is None:
-            try:
-                await provider.async_add_auth(username, password)
-            except auth_ha.InvalidUser:
-                # A restart between these steps leaves the login without a user; finish it.
-                await provider.async_change_password(username, password)
-            user = await self.hass.auth.async_create_user(account["name"], group_ids=[group])
-            await self.hass.auth.async_link_user(user, await provider.async_get_or_create_credentials({"username": username}))
-            self.logger.info("Account created", extra={"account": username})
-            return ""
-        try:
-            await provider.async_validate_login(username, password)
-        except auth_ha.InvalidAuth:
-            await provider.async_change_password(username, password)
-            self.logger.info("Account password restored", extra={"account": username})
-        # The owner keeps its own group; HA's UI cannot set read-only, so an edit there is put back.
-        wanted = {"name": account["name"], "is_active": True} | ({} if user.is_owner else {"group_ids": [group]})
-        current = {"name": user.name, "is_active": user.is_active, "group_ids": [g.id for g in user.groups]}
-        if any(current[key] != value for key, value in wanted.items()):
-            await self.hass.auth.async_update_user(user, **wanted)
-        return ""
+                if username in passwords:
+                    wanted.append(Account(username, account["name"], account["group"], passwords[username]))
+                else:
+                    failures.append({"account": username, "error": "No password in the credentials file."})
+            for account in wanted:
+                outcome = await self.home.ensure(account)
+                if outcome.state == FAILED:
+                    failures.append({"account": account.username, "error": outcome.reason})
+                elif outcome.change:
+                    self.logger.info("Account changed", extra={"account": account.username, "change": outcome.change})
+            self.home.report(SECTION, failures)

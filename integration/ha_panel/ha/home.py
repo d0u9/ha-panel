@@ -4,11 +4,11 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 
 from ..wanted import APPLIED, FAILED, Outcome
-from . import entities, registries
+from . import accounts, entities, registries
 from .issues import UNAPPLIED, report_issue
 from .serve import serve, serve_file, serve_page
 
-KINDS = registries.KINDS | entities.KINDS
+KINDS = registries.KINDS | entities.KINDS | accounts.KINDS
 
 
 class Home:
@@ -18,22 +18,32 @@ class Home:
     async def ensure(self, wanted):
         """Bring one wanted object about and return its Outcome; an object already as wanted is not written."""
         try:
-            return KINDS[type(wanted)].ensure(self.hass, wanted) or Outcome(APPLIED)
+            return await KINDS[type(wanted)].ensure(self.hass, wanted) or Outcome(APPLIED)
         except (ValueError, HomeAssistantError) as error:
             return Outcome(FAILED, str(error))
 
+    async def read(self, kind):
+        """Return every object of this kind the home has."""
+        return await KINDS[kind].read(self.hass)
+
     def watch(self, kinds, changed):
-        """Await changed() when an object of these kinds changes and once Home Assistant started; return the cancel."""
+        """Await changed() when an object of these kinds changes and once Home Assistant started and is set up; return the cancel."""
 
         async def run(_event):
             await changed()
 
-        events = (EVENT_HOMEASSISTANT_STARTED, *(KINDS[kind].event for kind in kinds))
-        cancels = [self.hass.bus.async_listen(event, run) for event in events]
+        async def started(_event):
+            # Home Assistant offers no cancel for this listener; an empty cancels means the watch ended.
+            accounts.after_onboarding(self.hass, lambda: cancels and self.hass.async_create_task(changed()))
+            await changed()
+
+        events = dict.fromkeys(event for kind in kinds for event in KINDS[kind].events)
+        cancels = [self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, started)]
+        cancels += [self.hass.bus.async_listen(event, run) for event in events]
 
         def cancel():
-            for stop in cancels:
-                stop()
+            while cancels:
+                cancels.pop()()
 
         return cancel
 

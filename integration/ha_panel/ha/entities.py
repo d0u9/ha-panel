@@ -13,7 +13,7 @@ VALUES = {
 }
 
 
-def ensure_setting(hass, setting):
+async def ensure_setting(hass, setting):
     registry = entity_registry.async_get(hass)
     entity_id = registry.async_get_entity_id(setting.ref["domain"], setting.ref["platform"], setting.ref["uniqueId"])
     if entity_id is None:
@@ -36,4 +36,4 @@ def check_target(hass, field, value):
         raise ValueError("Area is missing.")
 
 
-KINDS = {EntitySetting: Kind(entity_registry.EVENT_ENTITY_REGISTRY_UPDATED, ensure_setting)}
+KINDS = {EntitySetting: Kind((entity_registry.EVENT_ENTITY_REGISTRY_UPDATED,), ensure_setting)}

@@ -1,6 +1,6 @@
 """Exercise account reconciliation against an invented HA user list."""
 
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -30,9 +30,6 @@ class Provider:
     def __init__(self, passwords):
         self.passwords, self.changed = dict(passwords), []
 
-    def async_get_username(self, user):
-        return user.username
-
     async def async_add_auth(self, username, password):
         if username in self.passwords:
             raise InvalidUser
@@ -50,8 +47,12 @@ class Provider:
         self.changed.append(username)
 
 
-def user(username, group="system-users", **fields):
-    values = {"username": username, "name": username.title(), "is_active": True, "is_owner": False, "system_generated": False}
+def login(username, provider="homeassistant"):
+    return SimpleNamespace(auth_provider_type=provider, data={"username": username})
+
+
+def user(username, group="system-users", provider="homeassistant", **fields):
+    values = {"id": f"id-{username}", "credentials": [login(username, provider)], "name": username.title(), "is_active": True, "is_owner": False, "system_generated": False}
     return SimpleNamespace(**(values | fields), groups=[SimpleNamespace(id=group)])
 
 
@@ -64,13 +65,18 @@ class Auth:
 
     async def async_create_user(self, name, group_ids):
         self.created.append((name, group_ids))
-        return SimpleNamespace(name=name)
+        created = user(name.lower(), group_ids[0], credentials=[])
+        self.users.append(created)
+        return created
 
     async def async_link_user(self, created, credentials):
-        created.username = credentials["username"]
+        created.credentials.append(login(credentials["username"]))
 
     async def async_update_user(self, target, **changes):
-        self.updates.append((target.username, changes))
+        self.updates.append((target.credentials[0].data["username"], changes))
+        if "group_ids" in changes:
+            target.groups = [SimpleNamespace(id=group) for group in changes["group_ids"]]
+        target.__dict__.update({key: value for key, value in changes.items() if key != "group_ids"})
 
 
 def load(issues, provider, onboarded):
@@ -78,7 +84,7 @@ def load(issues, provider, onboarded):
     modules = {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
-        "homeassistant.auth": module("homeassistant.auth"),
+        "homeassistant.auth": module("u", EVENT_USER_ADDED="user_added", EVENT_USER_UPDATED="user_updated", EVENT_USER_REMOVED="user_removed"),
         "homeassistant.auth.const": module("a", GROUP_ID_ADMIN="system-admin", GROUP_ID_READ_ONLY="system-read-only", GROUP_ID_USER="system-users"),
         "homeassistant.auth.providers": module("homeassistant.auth.providers"),
         "homeassistant.auth.providers.homeassistant": module("p", async_get_provider=lambda _hass: provider, InvalidAuth=InvalidAuth, InvalidUser=InvalidUser),
@@ -87,10 +93,14 @@ def load(issues, provider, onboarded):
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
+        # The layer also knows registries and serves pages; nothing here uses that.
+        "test_ha_panel.ha.entities": Mock(KINDS={}),
+        "test_ha_panel.ha.registries": Mock(KINDS={}),
+        "test_ha_panel.ha.serve": Mock(),
     }
     with patch.dict(sys.modules, modules):
-        sys.modules.pop("test_ha_panel.accounts", None)
-        return importlib.import_module("test_ha_panel.accounts"), onboarding
+        home = importlib.import_module("test_ha_panel.ha.home")
+        return importlib.import_module("test_ha_panel.accounts"), home.Home, onboarding
 
 
 class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
@@ -101,15 +111,11 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         credentials.write_text(json.dumps({"accounts": passwords}))
         store = SimpleNamespace(read=lambda *args: (json.dumps(declared).encode(), "", ""))
         self.issues, self.provider, self.auth = Mock(), Provider(stored or {}), Auth(users)
-        hass = SimpleNamespace(auth=self.auth, bus=SimpleNamespace(async_listen=Mock()), async_create_task=Mock())
-
-        async def executor(job, *args):
-            return job(*args)
-
-        hass.async_add_executor_job = executor
-        accounts, self.onboarding = load(self.issues, self.provider, onboarded)
-        await accounts.AccountPolicy(hass, store, Mock(), str(credentials)).reconcile()
-        return accounts
+        self.hass = SimpleNamespace(auth=self.auth, bus=SimpleNamespace(async_listen=Mock()), async_create_task=Mock())
+        accounts, home, self.onboarding = load(self.issues, self.provider, onboarded)
+        self.logger = Mock()
+        self.policy = accounts.AccountPolicy(home(self.hass), store, self.logger, str(credentials))
+        await self.policy.reconcile()
 
     def problems(self):
         return json.loads(self.issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
@@ -122,6 +128,15 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.provider.passwords["bob"], "b-pass")
         self.assertEqual(self.auth.updates, [("carol", {"is_active": False})])
         self.issues.async_delete_issue.assert_called_once()
+        changes = [call.kwargs["extra"] for call in self.logger.info.call_args_list]
+        self.assertEqual(changes, [{"account": "carol", "change": "deactivated"}, {"account": "bob", "change": "created"}])
+        await self.policy.reconcile()
+        # Applying the same accounts again writes nothing.
+        self.assertEqual((len(self.auth.created), len(self.auth.updates), self.provider.changed, self.logger.info.call_count), (1, 1, [], 2))
+
+    async def test_logins_of_other_providers_and_system_users_are_left_alone(self):
+        await self.run_policy([user("carol", provider="command_line"), user("system", system_generated=True)], {}, {})
+        self.assertEqual(self.auth.updates, [])
 
     async def test_changed_password_group_and_state_are_put_back(self):
         await self.run_policy([user("bob", is_active=False)], {"bob": {"name": "Bob", "group": "read-only"}}, {"bob": "b-pass"}, {"bob": "edited"})
@@ -135,9 +150,15 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.problems()["failures"], [{"account": "bob", "error": "No password in the credentials file."}])
 
     async def test_nothing_is_touched_before_onboarding(self):
-        await self.run_policy([], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, onboarded=False)
-        self.assertEqual(self.auth.created, [])
+        await self.run_policy([user("carol")], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, onboarded=False)
+        self.assertEqual((self.auth.created, self.auth.updates), ([], []))
+        self.policy.register()
+        (event, started), = (call.args for call in self.hass.bus.async_listen.call_args_list)
+        self.assertEqual(event, "started")
+        await started(None)
         self.onboarding.async_add_listener.assert_called_once()
+        self.onboarding.async_add_listener.call_args.args[1]()
+        self.hass.async_create_task.call_args.args[0].close()
 
     async def test_login_left_without_a_user_is_finished(self):
         await self.run_policy([], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, {"bob": "stale"})
@@ -145,7 +166,7 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.provider.passwords["bob"], "b-pass")
 
     def test_account_contract(self):
-        accounts, _ = load(Mock(), Provider({}), True)
+        accounts, _, _ = load(Mock(), Provider({}), True)
         accounts.validate(b'{"bob": {"name": "Bob", "group": "read-only"}}')
         for content in (b'{"Bob": {"name": "Bob", "group": "user"}}', b'{"bob": {"name": "Bob", "group": "owner"}}', b'{"bob": {"name": "Bob"}}', b"[]"):
             with self.assertRaises(accounts.InvalidData):

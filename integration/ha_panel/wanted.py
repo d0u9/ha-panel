@@ -9,7 +9,10 @@ class Outcome(NamedTuple):
     """How far a wanted object is: applied, waiting for something to appear, or failed."""
 
     state: str
+    # Why it is not applied.
     reason: str = ""
+    # What was done to apply it, where that is worth a log record.
+    change: str = ""
 
 
 class Area(NamedTuple):
@@ -37,3 +40,29 @@ class EntitySetting(NamedTuple):
     ref: dict
     field: str
     value: str | list | None
+
+
+GROUPS = ("admin", "read-only", "user")
+
+
+class Account(NamedTuple):
+    """A login that can sign in with this password; the owner keeps its own group."""
+
+    username: str
+    name: str
+    group: str
+    password: str
+
+
+class ClosedAccount(NamedTuple):
+    """A login that cannot sign in; it is not deleted, so asking for the Account again restores it."""
+
+    username: str
+
+
+class ExistingAccount(NamedTuple):
+    """A login the home has; managed says whether the panel may close it."""
+
+    username: str
+    user_id: str
+    managed: bool

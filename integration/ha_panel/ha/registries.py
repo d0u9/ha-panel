@@ -8,12 +8,12 @@ from .kind import Kind
 DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id"}
 
 
-def ensure_area(hass, area):
+async def ensure_area(hass, area):
     registry = area_registry.async_get(hass)
     ensure_named(registry, registry.async_get_area, "id", area)
 
 
-def ensure_label(hass, label):
+async def ensure_label(hass, label):
     registry = label_registry.async_get(hass)
     ensure_named(registry, registry.async_get_label, "label_id", label)
 
@@ -29,7 +29,7 @@ def ensure_named(registry, get, id_field, wanted):
         registry.async_update(wanted.id, name=wanted.name, icon=wanted.icon)
 
 
-def ensure_device(hass, device):
+async def ensure_device(hass, device):
     registry = device_registry.async_get(hass)
     matches = find_devices(hass, registry, device.ref)
     if not matches:
@@ -60,7 +60,7 @@ def find_devices(hass, registry, ref):
 
 
 KINDS = {
-    Area: Kind(area_registry.EVENT_AREA_REGISTRY_UPDATED, ensure_area),
-    Label: Kind(label_registry.EVENT_LABEL_REGISTRY_UPDATED, ensure_label),
-    Device: Kind(device_registry.EVENT_DEVICE_REGISTRY_UPDATED, ensure_device),
+    Area: Kind((area_registry.EVENT_AREA_REGISTRY_UPDATED,), ensure_area),
+    Label: Kind((label_registry.EVENT_LABEL_REGISTRY_UPDATED,), ensure_label),
+    Device: Kind((device_registry.EVENT_DEVICE_REGISTRY_UPDATED,), ensure_device),
 }

@@ -49,7 +49,8 @@ def load_policy(registry, available_areas):
             area_registry=area_registry, label_registry=label_registry, issue_registry=ISSUES,
             device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device_registry_updated"),
         ),
-        # The layer also serves pages; nothing here uses that.
+        # The layer also knows accounts and serves pages; nothing here uses that.
+        "test_ha_panel.ha.accounts": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
     }
     with patch.dict(sys.modules, modules):

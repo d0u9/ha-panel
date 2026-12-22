@@ -116,7 +116,7 @@ how a capability works, only the layer changes.
 | Browser | `history` | the samples of one entity over a range                                                        |
 | Browser | `health`  | problems, updates, backup times and sources that could not be read                            |
 | Browser | `channel` | the signed-in connection `src/backend/` sends requests and receives messages through          |
-| Backend | `read`    | an object's current settings, or that it is missing                                           |
+| Backend | `read`    | every object of one kind the home has                                                         |
 | Backend | `ensure`  | one wanted object; answers applied, waiting or failed with a reason                           |
 | Backend | `watch`   | a call when objects of given kinds change and once Home Assistant started; returns the cancel |
 | Backend | `report`  | a section's failures shown to administrators; none clears them                                |
@@ -137,10 +137,10 @@ how a capability works, only the layer changes.
 
 Moved so far, each step deleting the old code and tightening the guards:
 
-- [x] Backend areas, labels, devices and entities through `ensure`, `watch` and `report`.
+- [x] Backend areas, labels, devices, entities and accounts through `read`, `ensure`, `watch` and `report`.
 - [x] Backend `serve`: the panel API and pages.
 - [x] Browser `channel` and `src/backend/`.
-- [ ] Backend accounts, integrations, proxy and YAML documents, and `read`.
+- [ ] Backend integrations, proxy and YAML documents.
 - [ ] Browser `session`, `home`, `history` and `health`.
 
 ## Data

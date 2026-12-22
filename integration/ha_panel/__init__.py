@@ -19,7 +19,7 @@ from .http_policy import HttpPolicy
 from .registry_policy import RegistryPolicy
 from .serving import Page
 from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
-from .users import async_track_users
+from .users import track_users
 
 LOGGER = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ async def async_setup(hass, config):
         REGISTRY_SECTION: RegistryPolicy(home, store, LOGGER),
         POLICY_SECTION: policy,
         HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
-        accounts.SECTION: accounts.AccountPolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
+        accounts.SECTION: accounts.AccountPolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
         devices.SECTION: devices.DevicePolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
     }
     reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(hass, home, store, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
@@ -72,5 +72,5 @@ async def async_setup(hass, config):
 
     for path, entry in (("ha-panel-settings", "settings"), ("ha-panel-entity-manager", "entity-manager"), ("ha-panel-distribution", "distribution"), ("ha-panel-automations", "automations"), ("ha-panel-system-health", "system-health")):
         await publish(path, entry)
-    await async_track_users(hass, config[DOMAIN]["users"], LOGGER, lambda users: publish("ha-panel", None, users=users))
+    await track_users(home, config[DOMAIN]["users"], LOGGER, lambda users: publish("ha-panel", None, users=users))
     return True

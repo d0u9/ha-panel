@@ -1,48 +1,43 @@
-"""Verify account names resolve to HA user IDs."""
+"""Verify account names resolve to user IDs, with no Home Assistant module present."""
 
-import importlib.util
+import importlib
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-auth_module = ModuleType("homeassistant.auth")
-auth_module.__dict__.update(EVENT_USER_ADDED="user_added", EVENT_USER_UPDATED="user_updated", EVENT_USER_REMOVED="user_removed")
-sys.modules.setdefault("homeassistant", ModuleType("homeassistant"))
-sys.modules.setdefault("homeassistant.auth", auth_module)
+package = ModuleType("users_ha_panel")
+package.__path__ = [str(Path(__file__).resolve().parents[2] / "integration/ha_panel")]
+with patch.dict(sys.modules, {"users_ha_panel": package, "homeassistant": None}):
+    users = importlib.import_module("users_ha_panel.users")
+    wanted = importlib.import_module("users_ha_panel.wanted")
 
-path = Path(__file__).resolve().parents[2] / "integration/ha_panel/users.py"
-spec = importlib.util.spec_from_file_location("test_users_module", path)
-users = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(users)
-
-
-def user(user_id, *usernames):
-    return SimpleNamespace(id=user_id, credentials=[SimpleNamespace(data={"username": name}) for name in usernames])
-
-
-class Auth:
-    async def async_get_users(self):
-        return [user("id-alice", "alice"), user("id-system"), user("id-bob", "bob")]
+ACCOUNTS = [wanted.ExistingAccount("alice", "id-alice", False), wanted.ExistingAccount("bob", "id-bob", True)]
 
 
 class UsersTest(unittest.IsolatedAsyncioTestCase):
-    async def test_names_resolve_and_unknown_names_are_reported(self):
-        table = {"alice": ["environment"], "carol": ["settings"]}
-        resolved, unknown = await users.async_resolve_users(SimpleNamespace(auth=Auth()), table)
+    def test_names_resolve_and_unknown_names_are_reported(self):
+        resolved, unknown = users.resolve_users(ACCOUNTS, {"alice": ["environment"], "carol": ["settings"]})
         self.assertEqual(resolved, {"id-alice": ["environment"]})
         self.assertEqual(unknown, ["carol"])
 
     async def test_table_is_published_again_when_users_change(self):
-        listeners, published = {}, []
+        watches, published = [], []
+
+        async def read(kind):
+            return ACCOUNTS
 
         async def publish(resolved):
             published.append(resolved)
 
-        bus = SimpleNamespace(async_listen=lambda event, job: listeners.setdefault(event, job))
-        hass = SimpleNamespace(auth=Auth(), bus=bus)
-        await users.async_track_users(hass, {"alice": ["environment"]}, Mock(), publish)
-        await listeners["user_added"](None)
+        home = SimpleNamespace(read=read, watch=lambda *watch: watches.append(watch))
+        await users.track_users(home, {"alice": ["environment"]}, Mock(), publish)
+        (kinds, changed), = watches
+        await changed()
+        self.assertEqual(kinds, (wanted.Account,))
         self.assertEqual(published, [{"id-alice": ["environment"]}] * 2)
-        self.assertEqual(set(listeners), {"user_added", "user_updated", "user_removed"})
+
+
+if __name__ == "__main__":
+    unittest.main()
