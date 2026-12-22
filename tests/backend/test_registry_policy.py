@@ -75,9 +75,11 @@ def load(areas, labels, devices):
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": helpers,
-        # The layer also knows entities and accounts and serves pages; nothing here uses that.
+        # The layer also knows entities and accounts and connections and serves pages; nothing here uses that.
         "test_ha_panel.ha.entities": Mock(KINDS={}),
         "test_ha_panel.ha.accounts": Mock(KINDS={}),
+        "test_ha_panel.ha.connections": Mock(KINDS={}),
+        "test_ha_panel.ha.mqtt": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
     }
     with patch.dict(sys.modules, modules):

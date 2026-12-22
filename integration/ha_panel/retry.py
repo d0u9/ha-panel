@@ -1,22 +1,24 @@
 """Schedule one retry for an outstanding operation without periodic idle polling."""
 
-from datetime import timedelta
-from homeassistant.helpers.event import async_call_later
+import asyncio
+
+DELAY_SECONDS = 60
 
 
 class PendingRetry:
-    def __init__(self, hass, retry):
-        self.hass = hass
+    def __init__(self, retry):
         self.retry = retry
-        self.cancel = None
+        self.task = None
 
     def update(self, needed):
-        if needed and self.cancel is None:
-            self.cancel = async_call_later(self.hass, timedelta(minutes=1), self.run)
-        elif not needed and self.cancel is not None:
-            self.cancel()
-            self.cancel = None
+        if needed and self.task is None:
+            self.task = asyncio.create_task(self.run())
+        elif not needed and self.task is not None:
+            self.task.cancel()
+            self.task = None
 
-    async def run(self, _now):
-        self.cancel = None
+    async def run(self):
+        await asyncio.sleep(DELAY_SECONDS)
+        # From here the retry itself decides about the next one.
+        self.task = None
         await self.retry()

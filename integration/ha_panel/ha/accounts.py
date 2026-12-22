@@ -6,9 +6,9 @@ from homeassistant.auth.providers import homeassistant as auth_ha
 from homeassistant.components import onboarding
 
 from ..wanted import APPLIED, WAITING, Account, ClosedAccount, ExistingAccount, Outcome
-from .kind import Kind
+from .kind import Kind, on_events
 
-EVENTS = (EVENT_USER_ADDED, EVENT_USER_UPDATED, EVENT_USER_REMOVED)
+CHANGES = on_events(EVENT_USER_ADDED, EVENT_USER_UPDATED, EVENT_USER_REMOVED)
 GROUP_IDS = {"admin": GROUP_ID_ADMIN, "read-only": GROUP_ID_READ_ONLY, "user": GROUP_ID_USER}
 
 
@@ -84,6 +84,6 @@ async def close_account(hass, account):
 
 
 KINDS = {
-    Account: Kind(EVENTS, ensure_account, read_accounts),
-    ClosedAccount: Kind(EVENTS, close_account),
+    Account: Kind(CHANGES, ensure_account, read_accounts),
+    ClosedAccount: Kind(CHANGES, close_account),
 }

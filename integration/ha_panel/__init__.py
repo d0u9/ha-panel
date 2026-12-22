@@ -33,8 +33,8 @@ async def async_setup(hass, config):
     home = Home(hass)
     await home.serve_file("/ha_panel/ha-panel.js", module)
     native = native_yaml.sections(hass)
-    sections = {accounts.SECTION: accounts.DEFINITION, devices.SECTION: devices.definition(hass),
-                integrations.SECTION: integrations.definition(hass)} | native
+    sections = {accounts.SECTION: accounts.DEFINITION, devices.SECTION: devices.definition(home),
+                integrations.SECTION: integrations.definition(home)} | native
     store = PanelStore(Path(hass.config.path(DOMAIN, "data")), sections)
     report = {}
     desired = config[DOMAIN].get("desired")
@@ -55,9 +55,9 @@ async def async_setup(hass, config):
         POLICY_SECTION: policy,
         HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
         accounts.SECTION: accounts.AccountPolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
-        devices.SECTION: devices.DevicePolicy(hass, store, LOGGER, config[DOMAIN].get("credentials")),
+        devices.SECTION: devices.DevicePolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
     }
-    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(hass, home, store, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
+    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
     reconcilers.update({name: native_yaml.NativeYamlPolicy(hass, store, name, report.get(name) == "applied") for name in native})
     for reconciler in reconcilers.values():
         reconciler.register()

@@ -1,6 +1,6 @@
 """Exercise device reconciliation against invented HA config and options flows."""
 
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -33,6 +33,7 @@ async def known_integration(_hass, domain):
 
 
 def load(issues, target="devices"):
+    """Return the module and the Home class it is used with."""
     modules = {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
@@ -45,12 +46,14 @@ def load(issues, target="devices"):
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         "homeassistant.helpers.dispatcher": module("d", async_dispatcher_connect=Mock()),
-        "homeassistant.helpers.event": module("event", async_call_later=Mock(return_value=Mock())),
         "yaml": module("yaml", safe_load=json.loads, YAMLError=ValueError),
         "homeassistant.loader": module("l", IntegrationNotFound=LookupError, async_get_integration=known_integration),
+        # The layer also knows registries and accounts and serves pages; nothing here uses that.
+        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("accounts", "entities", "registries", "serve")},
     }
     with patch.dict(sys.modules, modules):
-        return importlib.import_module(f"test_ha_panel.{target}")
+        home = importlib.import_module("test_ha_panel.ha.home")
+        return importlib.import_module(f"test_ha_panel.{target}"), home.Home
 
 
 class Flows:
@@ -115,11 +118,8 @@ class Hass:
     def __init__(self, flows, entry=None, options=None, domain="esphome"):
         self.bus = SimpleNamespace(async_listen=Mock())
         self.config_entries = SimpleNamespace(
-            flow=flows, options=options or Options(False), async_entries=lambda name: [entry] if entry and name == domain else []
+            flow=flows, options=options or Options(False), async_entries=lambda name=None: [entry] if entry and name in (None, domain) else []
         )
-
-    async def async_add_executor_job(self, job, *args):
-        return job(*args)
 
 
 class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
@@ -130,7 +130,10 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         credentials.write_text(json.dumps({integration: keys}))
         store = SimpleNamespace(read=lambda *args: (json.dumps({integration: devices}).encode(), "", ""))
         self.issues = Mock()
-        return load(self.issues).DevicePolicy(hass, store, Mock(), str(credentials))
+        devices_module, home = load(self.issues)
+        policy = devices_module.DevicePolicy(home(hass), store, Mock(), str(credentials))
+        self.addCleanup(policy.retry_timer.update, False)
+        return policy
 
     def problems(self):
         return json.loads(self.issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
@@ -162,10 +165,10 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(flows.aborted, ["own"])
         self.issues.async_create_issue.assert_not_called()
         self.issues.async_delete_issue.assert_called_once()
-        self.assertIsNotNone(policy.retry_timer.cancel)
+        self.assertIsNotNone(policy.retry_timer.task)
 
     async def test_reauth_gets_the_declared_key_and_actions_follow_the_declaration(self):
-        entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC, source="user", data={})
+        entry = SimpleNamespace(domain="esphome", entry_id="entry-1", unique_id=MAC, source="user", data={})
         reauth = {"type": "form", "flow_id": "reauth", "step_id": "reauth_confirm", "context": {"source": "reauth", "entry_id": "entry-1"}}
         flows, options = Flows([reauth], steps=("reauth_confirm",)), Options(False)
         await self.policy(Hass(flows, entry, options), [{"mac": MAC, "allow_actions": True}], {MAC: "new"}).reconcile()
@@ -180,12 +183,21 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(flows.answers, [{"manual": True}, {"host": "192.0.2.20", "token": "token"}])
         self.issues.async_delete_issue.assert_called_once()
 
+    async def test_device_without_its_required_secret_is_reported_and_not_connected(self):
+        flows = Flows(steps=("cloud", "manual"))
+        await self.policy(Hass(flows), [{"mac": MAC, "host": "192.0.2.20"}], {}, "xiaomi_miio").reconcile()
+        self.assertEqual(flows.answers, [])
+        self.assertEqual(self.problems()["failures"][0]["error"], "No token in the credentials file.")
+        entry = SimpleNamespace(domain="esphome", entry_id="entry-1", unique_id=MAC, source="user", data={"noise_psk": "invented"})
+        await self.policy(Hass(Flows(), entry), [{"mac": MAC}], {}).reconcile()
+        self.assertEqual(self.problems()["failures"][0]["error"], "No encryption key in the credentials file.")
+
     async def test_miio_device_is_reconfigured_only_when_host_or_token_differs(self):
         device = {"mac": MAC, "host": "192.0.2.20"}
         for data, answers in (({"host": "192.0.2.20", "token": "token"}, []), ({"host": "192.0.2.21", "token": "token"}, [device | {"token": "token"}])):
             with self.subTest(data=data):
                 flows = Flows(steps=("reconfigure",))
-                entry = SimpleNamespace(entry_id="entry-1", unique_id=MAC, source="user", data=data)
+                entry = SimpleNamespace(domain="xiaomi_miio", entry_id="entry-1", unique_id=MAC, source="user", data=data)
                 await self.policy(Hass(flows, entry, domain="xiaomi_miio"), [device], {MAC: "token"}, "xiaomi_miio").reconcile()
                 self.assertEqual(flows.answers, [{"host": a["host"], "token": a["token"]} for a in answers])
 
@@ -199,7 +211,7 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.issues.async_delete_issue.assert_called_once()
         await self.policy(Hass(Flows()), [{"mac": MAC}], {}, "unknown").reconcile()
         self.assertEqual(self.problems()["failures"][0]["error"], "No such integration.")
-        ignored = SimpleNamespace(entry_id="entry-1", unique_id=upper, source="ignore")
+        ignored = SimpleNamespace(domain="bthome", entry_id="entry-1", unique_id=upper, source="ignore", data={})
         await self.policy(Hass(Flows(), ignored, domain="bthome"), [{"mac": MAC}], {}, "bthome").reconcile()
         self.assertEqual(self.problems()["failures"][0]["error"], "Ignored in HA.")
 
@@ -212,7 +224,7 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("get_encryption_key", self.problems()["failures"][0]["error"])
 
     def test_device_contract_accepts_each_integration_and_rejects_the_rest(self):
-        devices = load(Mock())
+        devices, _ = load(Mock())
         esphome = {"mac": MAC, "host": "192.0.2.10", "port": 6053, "allow_actions": True}
         miio = {"mac": MAC, "host": "192.0.2.20"}
         decoded = devices.decode_devices(json.dumps({"esphome": [esphome], "xiaomi_miio": [miio], "bthome": [{"mac": MAC.upper()}]}))

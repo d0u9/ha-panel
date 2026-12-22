@@ -1,12 +1,12 @@
 """Exercise configuration reconciliation and exports with invented HA data."""
 
+import asyncio
 import json
-from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from test_devices import Hass, InvalidData, MAC, load
 from test_store import PanelStore
@@ -48,59 +48,63 @@ class BrokerFlow:
 
 class PendingRetryTest(unittest.IsolatedAsyncioTestCase):
     async def test_failure_schedules_once_and_success_cancels(self):
-        module = load(Mock(), "retry")
-        hass = Mock()
+        module, _ = load(Mock(), "retry")
         retry = AsyncMock()
-        timer = module.PendingRetry(hass, retry)
+        timer = module.PendingRetry(retry)
         timer.update(False)
-        module.async_call_later.assert_not_called()
+        self.assertIsNone(timer.task)
         timer.update(True)
-        cancel = module.async_call_later.return_value
-        module.async_call_later.assert_called_once_with(hass, timedelta(minutes=1), timer.run)
+        task = timer.task
         timer.update(True)
-        module.async_call_later.assert_called_once()
+        self.assertIs(timer.task, task)
         timer.update(False)
-        cancel.assert_called_once_with()
-        self.assertIsNone(timer.cancel)
+        await asyncio.wait([task])
+        self.assertTrue(task.cancelled())
+        self.assertIsNone(timer.task)
         retry.assert_not_awaited()
 
     async def test_fired_retry_can_schedule_another_attempt(self):
-        module = load(Mock(), "retry")
-        first_cancel, second_cancel = Mock(), Mock()
-        module.async_call_later.side_effect = [first_cancel, second_cancel]
+        module, _ = load(Mock(), "retry")
         retry = AsyncMock()
-        timer = module.PendingRetry(Mock(), retry)
+        timer = module.PendingRetry(retry)
         retry.side_effect = lambda: timer.update(True)
-        timer.update(True)
-        await timer.run(None)
+        with patch.object(module, "DELAY_SECONDS", 0):
+            timer.update(True)
+            first = timer.task
+            await first
         retry.assert_awaited_once_with()
-        first_cancel.assert_not_called()
-        self.assertIs(timer.cancel, second_cancel)
+        self.assertIsNot(timer.task, first)
         timer.update(False)
-        second_cancel.assert_called_once_with()
-        self.assertIsNone(timer.cancel)
+        self.assertIsNone(timer.task)
 
 
 class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
     async def test_mqtt_add_reconfigure_skip_and_export_without_secrets(self):
-        adapter = load(Mock(), "mqtt_adapter").Mqtt()
+        module, home_class = load(Mock(), "mqtt_adapter")
+        adapter = module.Mqtt()
         entries = []
         flow = BrokerFlow(entries)
         hass = SimpleNamespace(config_entries=SimpleNamespace(flow=flow, async_entries=lambda _: entries))
         declaration = {"steps": {"broker": {"broker": "example.invalid", "port": 1883}}, "secrets": ["password"]}
         credentials = {"mqtt": {"password": "invented-secret"}}
-        self.assertEqual(await adapter.apply(hass, declaration, credentials), "")
+        home = home_class(hass)
+
+        async def apply():
+            return (await home.ensure(adapter.wanted(declaration, credentials["mqtt"]))).state
+
+        self.assertEqual(home.current(adapter.kind), [])
+        self.assertEqual(await apply(), "applied")
         self.assertEqual(flow.context, {"source": "user"})
         self.assertEqual(flow.answers[0]["other_settings"], {"set_client_cert": False, "set_ca_cert": "off"})
-        self.assertEqual(adapter.export(entries[0]), declaration)
-        self.assertEqual(await adapter.apply(hass, declaration, credentials), "")
+        self.assertEqual(adapter.export(*home.current(adapter.kind)), declaration)
+        self.assertEqual(await apply(), "applied")
         self.assertEqual(len(flow.answers), 1)
         declaration["steps"]["broker"]["port"] = 1884
-        self.assertEqual(await adapter.apply(hass, declaration, credentials), "")
+        self.assertEqual(await apply(), "applied")
         self.assertEqual(flow.context, {"source": "reconfigure", "entry_id": "example"})
 
     async def test_rejected_form_is_a_failure_and_drops_own_flow(self):
-        flows = load(Mock(), "flows")
+        flows, _ = load(Mock(), "ha.flows")
 
         class Rejecting:
             aborted = []
@@ -113,30 +117,57 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
 
         manager = Rejecting()
         form = {"type": "form", "flow_id": "own", "step_id": "broker"}
-        problem = await flows.drive(None, form, lambda _: {}, own=True, done=(), manager=manager)
-        self.assertIn("Rejected at broker", problem)
+        outcome = await flows.drive(None, form, lambda _: {}, own=True, done=(), manager=manager)
+        self.assertEqual(outcome.state, "failed")
+        self.assertIn("Rejected at broker", outcome.reason)
         self.assertEqual(manager.aborted, ["own"])
 
     async def test_missing_mqtt_password_reports_failure(self):
         issues = Mock()
-        integrations = load(issues, "integrations")
+        integrations, home = load(issues, "integrations")
         hass = Hass(None)
         declaration = {"mqtt": {"steps": {"broker": {"broker": "example.invalid"}}, "secrets": ["password"]}}
         store = SimpleNamespace(read=lambda *_: (json.dumps(declaration).encode(), "", ""),
                                 prepare_pending=lambda _: "revision", statuses=lambda: {})
-        policy = integrations.IntegrationPolicy(hass, Mock(), store, None, True)
+        policy = integrations.IntegrationPolicy(home(hass), store, None, True)
+        self.addCleanup(policy.retry_timer.update, False)
         await policy.reconcile()
         details = json.loads(issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
         self.assertEqual(details["failures"][0]["integration"], "mqtt")
         self.assertIn("credentials", details["failures"][0]["error"])
-        self.assertIsNotNone(policy.retry_timer.cancel)
+        self.assertIsNotNone(policy.retry_timer.task)
+
+    async def test_edited_broker_is_kept_and_exported_until_the_section_is_saved(self):
+        integrations, home = load(Mock(), "integrations")
+        data = {"broker": "example.invalid", "port": 1999, "password": "invented-secret"}
+        entries = [SimpleNamespace(entry_id="example", data=data, options={}, state="loaded")]
+        flow = BrokerFlow(entries)
+        hass = SimpleNamespace(config_entries=SimpleNamespace(flow=flow, async_entries=lambda _: entries))
+        declaration = {"mqtt": {"steps": {"broker": {"broker": "example.invalid", "port": 1884}}, "secrets": ["password"]}}
+        store = SimpleNamespace(read=lambda *_: (json.dumps(declaration).encode(), "", ""), complete=Mock(),
+                                prepare_pending=lambda _: None, statuses=lambda: {})
+        with TemporaryDirectory() as folder:
+            credentials = Path(folder, "credentials.json")
+            credentials.write_text(json.dumps({"mqtt": {"password": "invented-secret"}}))
+            policy = integrations.IntegrationPolicy(home(hass), store, str(credentials), False)
+            await policy.edited()
+            self.assertEqual(flow.answers, [])
+            exported = integrations.definition(home(hass)).project_actual(json.dumps(declaration).encode())
+            self.assertEqual(json.loads(exported)["mqtt"]["steps"]["broker"]["port"], 1999)
+            self.assertNotIn(b"invented-secret", exported)
+            await policy.reconcile()
+            self.assertEqual(entries[0].data["port"], 1884)
+        entries[0].data["invented_field"] = 1
+        with self.assertRaises(ValueError):
+            integrations.definition(home(hass)).project_actual(b"{}")
 
     async def test_native_yaml_reload_waits_for_service_then_acknowledges(self):
         issues = Mock()
-        native = load(issues, "native_yaml")
+        native, _ = load(issues, "native_yaml")
         with TemporaryDirectory() as folder:
             base = Path(folder).resolve()
             hass = Hass(None)
+            hass.async_add_executor_job = asyncio.to_thread
             hass.config = SimpleNamespace(path=lambda filename: str(base / filename))
             hass.services = SimpleNamespace(has_service=Mock(return_value=False), async_call=AsyncMock())
             store = PanelStore(base / "data", native.sections(hass))
@@ -155,10 +186,10 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(store.pending("automations"))
 
     async def test_esphome_export_declares_live_required_key(self):
-        devices = load(Mock())
-        entry = SimpleNamespace(unique_id=MAC, data={"noise_psk": "invented-key"})
+        devices, home = load(Mock())
+        entry = SimpleNamespace(domain="esphome", unique_id=MAC, data={"noise_psk": "invented-key"})
         hass = Hass(None, entry)
-        definition = devices.definition(hass)
+        definition = devices.definition(home(hass))
         content = json.dumps({"esphome": [{"mac": MAC}]}).encode()
         exported = definition.export_document(content)
         self.assertTrue(json.loads(exported)["esphome"][0]["encrypted"])

@@ -124,7 +124,7 @@ how a capability works, only the layer changes.
 
 - Browser results are loading, ready or failed with a reason. The browser
   interfaces only read.
-- Backend kinds are area, label, device, entity, account, integration, proxy
+- Backend kinds are area, label, device, entity, account, connected device, broker, proxy
   and YAML document. `wanted.py` declares them, and `serving.py` what `serve` offers; each has one entry in the
   layer's registry of kinds.
 - The layer uses Home Assistant's documented interfaces. A capability without
@@ -137,10 +137,10 @@ how a capability works, only the layer changes.
 
 Moved so far, each step deleting the old code and tightening the guards:
 
-- [x] Backend areas, labels, devices, entities and accounts through `read`, `ensure`, `watch` and `report`.
+- [x] Backend areas, labels, devices, entities, accounts and integrations through `read`, `ensure`, `watch` and `report`.
 - [x] Backend `serve`: the panel API and pages.
 - [x] Browser `channel` and `src/backend/`.
-- [ ] Backend integrations, proxy and YAML documents.
+- [ ] Backend proxy, YAML documents and the tested-version check.
 - [ ] Browser `session`, `home`, `history` and `health`.
 
 ## Data
@@ -544,8 +544,8 @@ this panel and are deleted, never migrated.
    thermometers: `devices/devices.json` lists devices per integration, each
    by its MAC in either case, as `{"esphome": [...], "xiaomi_miio":
    [...]}`. Each integration has one adapter that validates its devices and
-   connects them; adding an integration is one adapter and one registry
-   entry. Secrets come from the read-only file the optional
+   connects them; adding an integration is one adapter for its
+   document and one module in the compatibility layer, each with one registry entry. Secrets come from the read-only file the optional
    `ha_panel.credentials` setting names, keyed the same way. ESPHome: an
    optional host and port for devices mDNS cannot reach and whether the
    device may call HA actions; HA's discovery flow is confirmed, a device is

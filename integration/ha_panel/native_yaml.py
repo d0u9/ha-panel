@@ -35,7 +35,7 @@ class NativeYamlPolicy:
         self.section = section
         self.changed = changed
         self.lock = asyncio.Lock()
-        self.retry_timer = PendingRetry(hass, self.retry)
+        self.retry_timer = PendingRetry(self.retry)
 
     def register(self):
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self.retry)

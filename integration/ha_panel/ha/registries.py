@@ -3,7 +3,7 @@
 from homeassistant.helpers import area_registry, device_registry, label_registry
 
 from ..wanted import FAILED, WAITING, Area, Device, Label, Outcome
-from .kind import Kind
+from .kind import Kind, on_events
 
 DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id"}
 
@@ -60,7 +60,7 @@ def find_devices(hass, registry, ref):
 
 
 KINDS = {
-    Area: Kind((area_registry.EVENT_AREA_REGISTRY_UPDATED,), ensure_area),
-    Label: Kind((label_registry.EVENT_LABEL_REGISTRY_UPDATED,), ensure_label),
-    Device: Kind((device_registry.EVENT_DEVICE_REGISTRY_UPDATED,), ensure_device),
+    Area: Kind(on_events(area_registry.EVENT_AREA_REGISTRY_UPDATED), ensure_area),
+    Label: Kind(on_events(label_registry.EVENT_LABEL_REGISTRY_UPDATED), ensure_label),
+    Device: Kind(on_events(device_registry.EVENT_DEVICE_REGISTRY_UPDATED), ensure_device),
 }

@@ -66,3 +66,43 @@ class ExistingAccount(NamedTuple):
     username: str
     user_id: str
     managed: bool
+
+
+class ConnectedDevice(NamedTuple):
+    """A device one of the home's integrations talks to, found by its lower-case MAC; settings are the declared ones."""
+
+    integration: str
+    mac: str
+    settings: dict
+    secret: str | None = None
+
+
+class ExistingDevice(NamedTuple):
+    """A device an integration talks to; keyed says whether the home holds an encryption key for it."""
+
+    integration: str
+    mac: str
+    keyed: bool
+
+
+BROKER_SETTINGS = {"broker", "port", "username", "client_id", "keepalive", "protocol", "transport",
+                   "tls_insecure", "tls_version", "ws_path", "use_tls", "certificate"}
+BROKER_OPTIONS = {"discovery", "discovery_prefix", "discovery_qos", "birth_message", "will_message"}
+BROKER_SECRETS = {"password", "client_cert", "client_key", "client_key_password", "ws_headers", "ca_cert", "certificate"}
+
+
+class Broker(NamedTuple):
+    """The home's one MQTT broker connection; a secret not given is cleared."""
+
+    settings: dict
+    options: dict
+    secrets: dict
+
+
+class ExistingBroker(NamedTuple):
+    """The current broker connection: the names of its secrets, and of fields the panel does not know."""
+
+    settings: dict
+    options: dict
+    secrets: frozenset
+    unknown: frozenset

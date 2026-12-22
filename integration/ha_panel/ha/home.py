@@ -4,11 +4,11 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 
 from ..wanted import APPLIED, FAILED, Outcome
-from . import accounts, entities, registries
+from . import accounts, connections, entities, mqtt, registries
 from .issues import UNAPPLIED, report_issue
 from .serve import serve, serve_file, serve_page
 
-KINDS = registries.KINDS | entities.KINDS | accounts.KINDS
+KINDS = registries.KINDS | entities.KINDS | accounts.KINDS | connections.KINDS | mqtt.KINDS
 
 
 class Home:
@@ -26,10 +26,14 @@ class Home:
         """Return every object of this kind the home has."""
         return await KINDS[kind].read(self.hass)
 
+    def current(self, kind):
+        """Return the same at once, also from a worker thread, for a kind that allows it."""
+        return KINDS[kind].current(self.hass)
+
     def watch(self, kinds, changed):
         """Await changed() when an object of these kinds changes and once Home Assistant started and is set up; return the cancel."""
 
-        async def run(_event):
+        async def run(*_event):
             await changed()
 
         async def started(_event):
@@ -37,9 +41,8 @@ class Home:
             accounts.after_onboarding(self.hass, lambda: cancels and self.hass.async_create_task(changed()))
             await changed()
 
-        events = dict.fromkeys(event for kind in kinds for event in KINDS[kind].events)
         cancels = [self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, started)]
-        cancels += [self.hass.bus.async_listen(event, run) for event in events]
+        cancels += [stop for kind in kinds for stop in KINDS[kind].listen(self.hass, run)]
 
         def cancel():
             while cancels:

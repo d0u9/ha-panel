@@ -3,7 +3,7 @@
 from homeassistant.helpers import area_registry, entity_registry, label_registry
 
 from ..wanted import WAITING, EntitySetting, Outcome
-from .kind import Kind
+from .kind import Kind, on_events
 
 # How each stored value reads in the registry; other fields are the same in both.
 VALUES = {
@@ -36,4 +36,4 @@ def check_target(hass, field, value):
         raise ValueError("Area is missing.")
 
 
-KINDS = {EntitySetting: Kind((entity_registry.EVENT_ENTITY_REGISTRY_UPDATED,), ensure_setting)}
+KINDS = {EntitySetting: Kind(on_events(entity_registry.EVENT_ENTITY_REGISTRY_UPDATED), ensure_setting)}

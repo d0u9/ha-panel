@@ -9,9 +9,7 @@ ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 LAYER = ROOT / "ha"
 # Modules not moved behind the layer yet. This list only shrinks. __init__.py stays: HA calls it.
 NOT_MOVED = {
-    "__init__.py", "compat.py", "devices.py",
-    "esphome_adapter.py", "flows.py", "generic_adapter.py", "http_policy.py", "integrations.py",
-    "miio_adapter.py", "mqtt_adapter.py", "native_yaml.py", "retry.py",
+    "__init__.py", "compat.py", "http_policy.py", "native_yaml.py",
 }
 # What the layer may know of the panel: the terms the panel states its needs in.
 PANEL_TERMS = {"serving", "wanted"}
