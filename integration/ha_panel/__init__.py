@@ -49,7 +49,7 @@ async def async_setup(hass, config):
             LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
             home.report(section, [{"error": "Desired package could not be applied."}] if status.startswith("failed") else [], "desired")
     report_conflicts(home, await hass.async_add_executor_job(store.statuses))
-    policy = EntityPolicy(hass, store)
+    policy = EntityPolicy(home, store)
     reconcilers = {
         REGISTRY_SECTION: RegistryPolicy(home, store, LOGGER),
         POLICY_SECTION: policy,

@@ -1,18 +1,11 @@
 """Areas, labels and devices in Home Assistant's registries."""
 
-from typing import Callable, NamedTuple
-
 from homeassistant.helpers import area_registry, device_registry, label_registry
 
 from ..wanted import FAILED, WAITING, Area, Device, Label, Outcome
+from .kind import Kind
 
 DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id"}
-
-
-class Kind(NamedTuple):
-    event: str
-    # Returns an Outcome when the object is not applied; may raise ValueError or HomeAssistantError.
-    ensure: Callable
 
 
 def ensure_area(hass, area):

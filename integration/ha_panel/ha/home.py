@@ -4,11 +4,11 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 
 from ..wanted import APPLIED, FAILED, Outcome
-from . import registries
+from . import entities, registries
 from .issues import UNAPPLIED, report_issue
 from .serve import serve, serve_file, serve_page
 
-KINDS = registries.KINDS
+KINDS = registries.KINDS | entities.KINDS
 
 
 class Home:

@@ -29,3 +29,11 @@ class Device(NamedTuple):
 
     ref: dict
     settings: dict
+
+
+class EntitySetting(NamedTuple):
+    """One setting of the entity a reference names; settings are independent, so one can fail alone."""
+
+    ref: dict
+    field: str
+    value: str | list | None

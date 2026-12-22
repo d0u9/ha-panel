@@ -1,6 +1,6 @@
 """Exercise reconciliation with an invented HA registry."""
 
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -47,14 +47,15 @@ def load_policy(registry, available_areas):
         "homeassistant.helpers": module(
             "homeassistant.helpers", entity_registry=entity_registry,
             area_registry=area_registry, label_registry=label_registry, issue_registry=ISSUES,
+            device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device_registry_updated"),
         ),
+        # The layer also serves pages; nothing here uses that.
+        "test_ha_panel.ha.serve": Mock(),
     }
-    name = "test_ha_panel.entity_policy"
-    spec = importlib.util.spec_from_file_location(name, ROOT / "entity_policy.py")
-    result = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
-        spec.loader.exec_module(result)
-    return result.EntityPolicy
+        home = importlib.import_module("test_ha_panel.ha.home")
+        policy = importlib.import_module("test_ha_panel.entity_policy")
+    return lambda hass, store: policy.EntityPolicy(home.Home(hass), store)
 
 
 class Registry:
@@ -88,10 +89,7 @@ class ReconciliationTest(unittest.IsolatedAsyncioTestCase):
         }}]
         store = SimpleNamespace(read=lambda *args: (json.dumps(rules).encode(), "", "application/json"))
 
-        async def executor(call, *args):
-            return call(*args)
-
-        hass = SimpleNamespace(async_add_executor_job=executor, bus=SimpleNamespace(async_listen=Mock()))
+        hass = SimpleNamespace(bus=SimpleNamespace(async_listen=Mock()))
         policy = load_policy(registry, areas)(hass, store)
         policy.register()
         self.assertEqual(hass.bus.async_listen.call_count, 4)
@@ -115,7 +113,7 @@ class ReconciliationTest(unittest.IsolatedAsyncioTestCase):
         await policy.reconcile()
         self.assertEqual(registry.entry.area_id, "example-area")
         self.assertEqual(policy.status, {"failures": [], "missing": []})
-        ISSUES.async_delete_issue.assert_called_with(policy.hass, "ha_panel", "unapplied_entity-manager")
+        ISSUES.async_delete_issue.assert_called_with(hass, "ha_panel", "unapplied_entity-manager")
         update_count = len(registry.updates)
         await policy.reconcile()
         self.assertEqual(len(registry.updates), update_count)

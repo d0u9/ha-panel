@@ -137,10 +137,10 @@ how a capability works, only the layer changes.
 
 Moved so far, each step deleting the old code and tightening the guards:
 
-- [x] Backend areas, labels and devices through `ensure`, `watch` and `report`.
+- [x] Backend areas, labels, devices and entities through `ensure`, `watch` and `report`.
 - [x] Backend `serve`: the panel API and pages.
 - [x] Browser `channel` and `src/backend/`.
-- [ ] Backend entities, accounts, integrations, proxy and YAML documents, and `read`.
+- [ ] Backend accounts, integrations, proxy and YAML documents, and `read`.
 - [ ] Browser `session`, `home`, `history` and `health`.
 
 ## Data
