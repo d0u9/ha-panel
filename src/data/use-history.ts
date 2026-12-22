@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { HistoryRange, HistoryResult } from "../core/history";
+import { useHassStore } from "../ha/hass-hooks";
 import { historyCollection } from "./collections/history";
-import { useHassStore } from "./hass-hooks";
 
 const loading: HistoryResult = { status: "loading" };
 const error: HistoryResult = { status: "error" };

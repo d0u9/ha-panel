@@ -1,8 +1,8 @@
 import { type ReactNode, useId, useMemo } from "react";
 import type { Subpage } from "../../core/subpage";
-import { useDomainStates, useEntities } from "../../data/hass-hooks";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useSystemHealth } from "../../data/use-system-health";
+import { useDomainStates, useEntities } from "../../ha/hass-hooks";
 import text from "./en.json";
 import {
   type BackupStatus,

@@ -4,8 +4,8 @@ import { Shell } from "./app/Shell";
 import { defineElement } from "./core/elements";
 import type { HassSnapshot, Panel, PanelHost, Route } from "./core/panel";
 import { PortalContainer } from "./core/portal";
-import { HassStoreContext, useDarkMode } from "./data/hass-hooks";
-import { createHassStore } from "./data/hass-store";
+import { HassStoreContext, useDarkMode } from "./ha/hass-hooks";
+import { createHassStore } from "./ha/hass-store";
 import { ThemeModeContext } from "./theme/mode";
 import { mountTheme } from "./theme/mount";
 

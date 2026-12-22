@@ -1,7 +1,7 @@
 import { Upload } from "lucide-react";
 import { useState } from "react";
-import { useUser } from "../../data/hass-hooks";
-import { usePanelFileAccess } from "../../data/panel-data";
+import { usePanelFileAccess } from "../../backend/panel-data";
+import { useUser } from "../../ha/hass-hooks";
 import labels from "./editor/en.json";
 import { createLayout } from "./transfer";
 

@@ -1,5 +1,5 @@
-import type { DistributionCatalog, NativeDistribution } from "../../data/distribution";
-import { isRecord } from "../../data/record";
+import type { DistributionCatalog, NativeDistribution } from "../../backend/distribution";
+import { isRecord } from "../../core/record";
 import { schemaInitial } from "../../data/schema";
 import { ConditionEditor } from "./ConditionEditor";
 import type { DistributionChoices } from "./choices";

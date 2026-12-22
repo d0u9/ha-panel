@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
+import { usePanelFileAccess, usePanelImage } from "../../backend/panel-data";
 import type { PageProps } from "../../core/subpage";
-import { useUser } from "../../data/hass-hooks";
-import { usePanelFileAccess, usePanelImage } from "../../data/panel-data";
 import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
+import { useUser } from "../../ha/hass-hooks";
 import { SaveActions } from "../../theme/SaveActions";
 import { EmptyPlan } from "./EmptyPlan";
 import { EntityPanel } from "./EntityPanel";

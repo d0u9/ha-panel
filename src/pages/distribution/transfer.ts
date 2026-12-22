@@ -1,7 +1,7 @@
 import { parseDocument, stringify } from "yaml";
+import { distributionBlock, type NativeDistribution } from "../../backend/distribution";
 import { downloadText } from "../../core/download";
-import { distributionBlock, type NativeDistribution } from "../../data/distribution";
-import { isRecord } from "../../data/record";
+import { isRecord } from "../../core/record";
 
 export type DistributionFormat = "yaml" | "json";
 

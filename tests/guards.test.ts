@@ -81,12 +81,14 @@ it("keeps page internals private to their own subpage", () => {
 });
 
 it("keeps widget and binding imports independent of data and pages", () => {
-  expect(violations(/^(widgets|binding)\//, /^(data|pages)(\/|$)/)).toEqual([]);
+  expect(violations(/^(widgets|binding)\//, /^(data|pages|ha|backend)(\/|$)/)).toEqual([]);
 });
 
 it("keeps core free of other layers and data free of the shell", () => {
   expect(violations(/^core\//, /^(?!core\/)/)).toEqual([]);
   expect(violations(/^data\//, /^(app|pages|widgets|binding)(\/|$)/)).toEqual([]);
+  expect(violations(/^ha\//, /^(?!(?:core|ha)\/)/)).toEqual([]);
+  expect(violations(/^backend\//, /^(?!(?:core|ha\/channel$|backend)(?:\/|$))/)).toEqual([]);
 });
 
 it("defines custom elements only through defineElement", () => {
@@ -117,7 +119,7 @@ it("keeps the raw HA store and connection inside the host and data layer", () =>
     sources
       .filter(
         ({ file, code }) =>
-          !file.startsWith("data/") &&
+          !/^(?:data|ha)\//.test(file) &&
           file !== "main.tsx" &&
           file !== "core/panel.ts" &&
           /\b(?:HassSnapshot|HassStore|useHassStore|createHassStore)\b|\.\s*connection\b/.test(
@@ -170,7 +172,7 @@ it("centralizes dark mode in the host and theme instead of per-page overrides", 
       .filter(
         ({ file, code }) =>
           file !== "main.tsx" &&
-          file !== "data/hass-hooks.ts" &&
+          file !== "ha/hass-hooks.ts" &&
           !file.startsWith("theme/") &&
           /\buseDarkMode\b|\.\s*darkMode\b|\bdark:/.test(code),
       )
@@ -240,6 +242,7 @@ it("only collection modules open HA message subscriptions and requests", () => {
   const calls = sources.filter(
     ({ file, code }) =>
       !file.startsWith("data/collections/") &&
+      file !== "ha/channel.ts" &&
       /\.\s*(?:subscribeMessage|subscribeEvents|sendMessagePromise)\s*(?:<[^>]*>)?\s*\(/.test(code),
   );
   expect(calls.map(({ file }) => file)).toEqual([]);
@@ -291,17 +294,17 @@ it("draws save and discard buttons only through SaveActions", () => {
 
 it("keeps the panel API in its own modules, the same on both sides", () => {
   const path = /["'`]\/?(?:api\/)?ha_panel\//;
+  expect(sources.filter(({ code }) => path.test(code)).map(({ file }) => file)).toEqual([
+    "backend/api.ts",
+  ]);
   expect(
     sources
-      .filter(({ code }) => path.test(code))
-      .map(({ file }) => file)
-      .sort(),
-  ).toEqual([
-    "data/collections/distribution.ts",
-    "data/collections/entity-policy-status.ts",
-    "data/collections/panel-data.ts",
-    "data/panel-data.ts",
-  ]);
+      .filter(
+        ({ file, code }) =>
+          file.startsWith("backend/") && /home-assistant-js-websocket|\bhass\b/i.test(code),
+      )
+      .map(({ file }) => file),
+  ).toEqual([]);
   const messages = (code: string) =>
     Array.from(code.matchAll(/["'](ha_panel\/[a-z_]+)["']/g), ([, message]) => message).sort();
   expect(messages(sources.map(({ code }) => code).join("\n"))).toEqual(

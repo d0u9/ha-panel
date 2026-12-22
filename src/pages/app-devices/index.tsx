@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import type { Subpage } from "../../core/subpage";
-import { useEntities } from "../../data/hass-hooks";
 import type { DeviceRegistryEntry, RegistryKind } from "../../data/registry-model";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
+import { useEntities } from "../../ha/hass-hooks";
 import labels from "./en.json";
 import { appDeviceReadings } from "./model";
 

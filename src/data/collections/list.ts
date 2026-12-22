@@ -1,5 +1,5 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
-import { errorMessage } from "../record";
+import { errorMessage } from "../../ha/error";
 
 export type CollectionResult<T> =
   | { status: "ready"; entries: T }

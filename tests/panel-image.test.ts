@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { usePanelImage } from "../src/data/panel-data";
+import { usePanelImage } from "../src/backend/panel-data";
 
 const hooks = vi.hoisted(() => ({
   effect: vi.fn(),
   memo: vi.fn(),
   state: vi.fn(),
-  store: vi.fn(),
+  channel: vi.fn(),
 }));
 
 vi.mock("react", async (original) => ({
@@ -14,7 +14,7 @@ vi.mock("react", async (original) => ({
   useMemo: hooks.memo,
   useState: hooks.state,
 }));
-vi.mock("../src/data/hass-hooks", () => ({ useHassStore: hooks.store }));
+vi.mock("../src/ha/channel", () => ({ useChannel: hooks.channel }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -27,7 +27,7 @@ it("refetches the same authenticated image on each successful layout refresh", a
     .fn()
     .mockResolvedValueOnce(new Response("first"))
     .mockResolvedValueOnce(new Response("second"));
-  hooks.store.mockReturnValue({ get: () => ({ fetchWithAuth }) });
+  hooks.channel.mockReturnValue({ request: fetchWithAuth });
   let memo: unknown;
   hooks.memo.mockImplementation((create: () => unknown) => (memo ??= create()));
   let result: unknown;

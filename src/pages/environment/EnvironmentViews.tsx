@@ -11,9 +11,9 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { referenceFor } from "../../data/entity-policy";
-import { useAllStates } from "../../data/hass-hooks";
 import type { EntityPolicyEditor } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
+import { useAllStates } from "../../ha/hass-hooks";
 import { SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";
 import historyLabels from "./history/en.json";

@@ -11,8 +11,8 @@ import {
   decodeNotifications,
   decodeRepairs,
 } from "../src/data/collections/system-health";
-import { errorMessage } from "../src/data/record";
 import { createRegistryModel } from "../src/data/registry-model";
+import { errorMessage } from "../src/ha/error";
 import { systemHealth } from "../src/pages/system-health";
 import {
   backupEntityIds,

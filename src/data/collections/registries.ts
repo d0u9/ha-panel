@@ -1,5 +1,5 @@
 import type { Connection } from "home-assistant-js-websocket";
-import { optionalString, records, requiredString } from "../record";
+import { optionalString, records, requiredString } from "../../core/record";
 import type { RegistryEntries, RegistryKind } from "../registry-model";
 import { listCollection } from "./list";
 

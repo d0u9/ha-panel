@@ -6,11 +6,11 @@ import {
   type EntitySettings,
   referenceKey,
 } from "../../data/entity-policy";
-import { useAllStates } from "../../data/hass-hooks";
 import type { RegistryKind, RegistryModel } from "../../data/registry-model";
 import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
 import { useRegistries } from "../../data/use-registries";
+import { useAllStates } from "../../ha/hass-hooks";
 import { SaveActions } from "../../theme/SaveActions";
 import { ariaSort, SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";

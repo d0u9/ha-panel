@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useEntityExists } from "../../../data/hass-hooks";
+import { useEntityExists } from "../../../ha/hass-hooks";
 import type { Point } from "../layout/geometry";
 import type { Layout, PlanImage } from "../layout/model";
 import { markerById, sameLayout, withImageSize } from "../layout/model";

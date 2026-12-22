@@ -9,7 +9,7 @@ import {
   stateText,
 } from "../../../binding/state";
 import type { HistoryResult } from "../../../core/history";
-import { useEntities } from "../../../data/hass-hooks";
+import { useEntities } from "../../../ha/hass-hooks";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
 
 import labels from "./en.json";

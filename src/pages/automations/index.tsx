@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import type { Subpage } from "../../core/subpage";
-import { useDomainStates } from "../../data/hass-hooks";
 import type { RegistryKind } from "../../data/registry-model";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
+import { useDomainStates } from "../../ha/hass-hooks";
 import { ariaSort, SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";
 import text from "./en.json";

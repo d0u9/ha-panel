@@ -1,6 +1,6 @@
 import { useId } from "react";
-import type { DistributionCatalog } from "../../data/distribution";
-import { isRecord } from "../../data/record";
+import type { DistributionCatalog } from "../../backend/distribution";
+import { isRecord } from "../../core/record";
 import type { DistributionChoices } from "./choices";
 import text from "./en.json";
 import { SchemaInput } from "./SchemaInput";

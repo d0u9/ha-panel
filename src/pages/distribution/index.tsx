@@ -1,16 +1,15 @@
 import { useMemo, useState } from "react";
-import { sameAttributes } from "../../binding/state";
-import type { Subpage } from "../../core/subpage";
-import { distributionError } from "../../data/collections/distribution";
 import {
   activePublicationRules,
   type DistributionCatalog,
   type NativeDistribution,
   type ValidationResult,
-} from "../../data/distribution";
-import { useStatesBy } from "../../data/hass-hooks";
-import { useDistribution } from "../../data/use-distribution";
+} from "../../backend/distribution";
+import { distributionError, useDistribution } from "../../backend/use-distribution";
+import { sameAttributes } from "../../binding/state";
+import type { Subpage } from "../../core/subpage";
 import { useRegistries } from "../../data/use-registries";
+import { useStatesBy } from "../../ha/hass-hooks";
 import { createDistributionChoices, type DistributionChoices } from "./choices";
 import { EntryEditor } from "./EntryEditor";
 import text from "./en.json";

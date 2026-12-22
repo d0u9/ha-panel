@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { loadPageData } from "../src/backend/load";
 import type { DataSubpage } from "../src/core/subpage";
-import { loadPageData } from "../src/data/load";
 
 const subpage: DataSubpage<unknown> = {
   id: "example",
@@ -74,7 +74,7 @@ it("reports validation failures with the input file name", async () => {
 });
 
 it("passes HA authenticated fetch a path without duplicating its origin", async () => {
-  const { authPath } = await import("../src/data/panel-data");
+  const { authPath } = await import("../src/backend/api");
   vi.stubGlobal("location", { origin: "https://example.test" });
   expect(authPath(new URL("https://example.test/api/ha_panel/environment/layout.json"))).toBe(
     "/api/ha_panel/environment/layout.json",

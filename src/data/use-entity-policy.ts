@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { usePanelData, usePanelFileAccess } from "../backend/panel-data";
 import {
   createEntityPolicy,
   type EntityReference,
@@ -7,7 +8,6 @@ import {
   entityPolicySource,
   updateRules,
 } from "./entity-policy";
-import { usePanelData, usePanelFileAccess } from "./panel-data";
 import type { RegistryKind } from "./registry-model";
 import { useRegistries } from "./use-registries";
 

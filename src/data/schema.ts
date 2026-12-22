@@ -1,5 +1,5 @@
-import type { Schema } from "./distribution";
-import { isRecord } from "./record";
+import type { Schema } from "../backend/distribution";
+import { isRecord } from "../core/record";
 
 export function resolveSchema(root: Schema, input: Schema): Schema {
   let current = input;

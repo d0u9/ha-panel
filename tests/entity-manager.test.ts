@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { panelNavigation } from "../src/app/navigation";
 import { subpages } from "../src/app/registry";
-import { decodePolicyStatus } from "../src/data/collections/entity-policy-status";
 import {
   createEntityPolicy,
   type EntityRule,
@@ -12,6 +11,7 @@ import {
   updateRules,
 } from "../src/data/entity-policy";
 import { createRegistryModel } from "../src/data/registry-model";
+import { decodePolicyStatus } from "../src/data/use-entity-policy-status";
 import {
   entityRows,
   facetValues,

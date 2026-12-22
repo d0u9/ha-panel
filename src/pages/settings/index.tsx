@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import { usePanelFileAccess } from "../../backend/panel-data";
 import { downloadBlob } from "../../core/download";
 import type { Subpage } from "../../core/subpage";
 import { panelVersion } from "../../core/version";
-import { usePanelFileAccess } from "../../data/panel-data";
 import text from "./en.json";
 
 function useExport() {

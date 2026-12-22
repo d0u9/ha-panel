@@ -7,8 +7,8 @@ import {
   entityName,
   stateText,
 } from "../../binding/state";
-import { useAllStates, useEntities, useStateFormatter } from "../../data/hass-hooks";
 import { useEntityPolicy } from "../../data/use-entity-policy";
+import { useAllStates, useEntities, useStateFormatter } from "../../ha/hass-hooks";
 import { floorPins, type Layout, markerDisplayName, placedPoints } from "./layout/model";
 
 export function usePlacedEntities(layout: Layout, editing = false) {

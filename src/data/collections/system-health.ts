@@ -1,5 +1,6 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
-import { errorMessage, isRecord, optionalString, records, requiredString } from "../record";
+import { isRecord, optionalString, records, requiredString } from "../../core/record";
+import { errorMessage } from "../../ha/error";
 import type {
   ConfigEntry,
   ConfigFlow,

@@ -1,5 +1,5 @@
-import type { Schema } from "../../data/distribution";
-import { isRecord } from "../../data/record";
+import type { Schema } from "../../backend/distribution";
+import { isRecord } from "../../core/record";
 import { resolveSchema, schemaInitial, schemaProperties, schemaVariants } from "../../data/schema";
 import type { Choice } from "./choices";
 import text from "./en.json";

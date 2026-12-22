@@ -6,7 +6,7 @@ import {
   historyRanges,
 } from "../../core/history";
 
-import { isRecord } from "../record";
+import { isRecord } from "../../core/record";
 
 function decodeSample(raw: unknown): HistorySample | undefined {
   if (!isRecord(raw) || typeof raw.lu !== "number" || !Number.isFinite(raw.lu * 1000)) {

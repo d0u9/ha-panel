@@ -1,5 +1,5 @@
+import { isRecord } from "../core/record";
 import type { DataSource } from "../core/subpage";
-import { isRecord } from "./record";
 import type { RegistryModel } from "./registry-model";
 
 export type EntityReference =

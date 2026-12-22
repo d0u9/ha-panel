@@ -1,10 +1,10 @@
 import type { Collection, Connection } from "home-assistant-js-websocket";
 import { useMemo, useSyncExternalStore } from "react";
+import { useHassStore } from "../ha/hass-hooks";
 import type { CollectionResult } from "./collections/list";
-import { useHassStore } from "./hass-hooks";
 
 const loading = { status: "loading" } as const;
-export const disconnected = {
+const disconnected = {
   status: "error",
   message: "Home Assistant is not connected.",
 } as const;

@@ -1,4 +1,4 @@
-import { isRecord } from "./record";
+import { isRecord } from "../core/record";
 
 export type Schema = Record<string, unknown>;
 export type NativeDistribution = Record<string, unknown> & {

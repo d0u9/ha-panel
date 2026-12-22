@@ -1,9 +1,9 @@
 import { House } from "lucide-react";
 import { useState } from "react";
+import { usePanelData } from "../backend/panel-data";
 import type { Panel, Route } from "../core/panel";
 import type { DataSubpage, Subpage } from "../core/subpage";
-import { usePanels, useUser } from "../data/hass-hooks";
-import { usePanelData } from "../data/panel-data";
+import { usePanels, useUser } from "../ha/hass-hooks";
 import labels from "./en.json";
 import { panelNavigation } from "./navigation";
 import { subpages } from "./registry";

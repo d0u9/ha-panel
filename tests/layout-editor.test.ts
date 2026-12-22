@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import home from "../contracts/homedash/layout/valid/home.json";
-import { createHassStore } from "../src/data/hass-store";
+import { createHassStore } from "../src/ha/hass-store";
 import { exportLayout, validate } from "../src/pages/environment/adapters/homedash";
 import { change, type Edit, history, redo, undo } from "../src/pages/environment/editor/history";
 import { applyEntityEdit } from "../src/pages/environment/editor/useLayoutEditor";

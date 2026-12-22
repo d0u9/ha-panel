@@ -1,5 +1,5 @@
-import type { DistributionCatalog, NativeDistribution } from "../../data/distribution";
-import { isRecord } from "../../data/record";
+import type { DistributionCatalog, NativeDistribution } from "../../backend/distribution";
+import { isRecord } from "../../core/record";
 
 export type Collection = "selections" | "outputs" | "rules";
 export type Entry = Record<string, unknown>;

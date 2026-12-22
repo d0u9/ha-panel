@@ -4,7 +4,7 @@ import {
   decodeCatalog,
   decodePublicationStatus,
   decodeValidation,
-} from "../src/data/distribution";
+} from "../src/backend/distribution";
 import { createDistributionModel } from "../src/pages/distribution/model";
 import { importDistribution, serializeDistribution } from "../src/pages/distribution/transfer";
 

@@ -1,5 +1,5 @@
 import { Search, Trash2 } from "lucide-react";
-import { useAllStates } from "../../data/hass-hooks";
+import { useAllStates } from "../../ha/hass-hooks";
 import { type EntityRow, type Filter, filters, listEntities, search } from "./entities";
 import type { Layout } from "./layout/model";
 

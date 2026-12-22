@@ -527,7 +527,7 @@ The integration owns `/config/ha_panel/data/` and its authenticated interface, i
 HA owns `/config/automations.yaml`, `/config/scripts.yaml` and `/config/scenes.yaml`.
 The integration applies declared replacements through `store.py` and reloads HA; edits in HA
 use those same files and export reads them directly. They remain on HA configuration storage.
-The shell loads declared page files through `src/data/load.ts`. The Environment
+The shell loads declared page files through `src/backend/load.ts`. The Environment
 adapter and transfer module own layout serialization and export. The preview
 host reads its own fixture and configuration files. `dev/deploy.sh` owns the
 Dev deployment file transfers and container lifecycle. No panel page writes
@@ -581,9 +581,12 @@ registry).
   `src/app/` holds the shell and router; `src/pages/<id>/` one
   subpage each; `src/widgets/` the widget registry, the widget host and the
   widgets; `src/binding/` turning HA state into widget input; `src/data/`
-  collections and data folder loading; `src/theme/` shared styles. Pages
+  collections and joined data; `src/ha/` the compatibility layer;
+  `src/backend/` the panel API client; `src/theme/` shared styles. Pages
   never import each other. `src/widgets/` and `src/binding/` never import
-  `src/data/` or a page. `src/data/` imports only `src/core/`.
+  `src/data/` or a page. `src/data/` imports only `src/core/`, `src/ha/` and
+  `src/backend/`; `src/backend/` only `src/core/` and `src/ha/channel.ts`;
+  `src/ha/` only `src/core/`.
 - **Three parts, one meeting place each.** Frontend, backend and Home Assistant
   meet only at the [declared boundaries](docs/project.md#boundaries). New code
   never adds an HA import, field, event or command outside the compatibility
