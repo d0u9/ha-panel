@@ -79,6 +79,9 @@ def load(areas, labels, devices):
         "test_ha_panel.ha.entities": Mock(KINDS={}),
         "test_ha_panel.ha.accounts": Mock(KINDS={}),
         "test_ha_panel.ha.connections": Mock(KINDS={}),
+        "test_ha_panel.ha.documents": Mock(KINDS={}),
+        "test_ha_panel.ha.proxy": Mock(KINDS={}),
+        "test_ha_panel.ha.release": Mock(KINDS={}),
         "test_ha_panel.ha.mqtt": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
     }

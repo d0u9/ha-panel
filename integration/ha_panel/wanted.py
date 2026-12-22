@@ -1,5 +1,6 @@
 """What the panel asks of the home it runs in, in the panel's own terms."""
 
+from pathlib import Path
 from typing import NamedTuple
 
 APPLIED, WAITING, FAILED = "applied", "waiting", "failed"
@@ -106,3 +107,23 @@ class ExistingBroker(NamedTuple):
     options: dict
     secrets: frozenset
     unknown: frozenset
+
+
+class Proxy(NamedTuple):
+    """The reverse proxy settings of the home's own web server; settings holds the declared ones."""
+
+    settings: dict
+
+
+class LoadedDocument(NamedTuple):
+    """One of the home's own YAML documents, in use as its file is now."""
+
+    name: str
+
+
+class ExistingDocument(NamedTuple):
+    """A YAML document the home keeps: its file and the type of its content."""
+
+    name: str
+    file: Path
+    shape: type

@@ -95,6 +95,9 @@ def load(issues, provider, onboarded):
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         # The layer also knows registries and connections and serves pages; nothing here uses that.
         "test_ha_panel.ha.connections": Mock(KINDS={}),
+        "test_ha_panel.ha.documents": Mock(KINDS={}),
+        "test_ha_panel.ha.proxy": Mock(KINDS={}),
+        "test_ha_panel.ha.release": Mock(KINDS={}),
         "test_ha_panel.ha.entities": Mock(KINDS={}),
         "test_ha_panel.ha.mqtt": Mock(KINDS={}),
         "test_ha_panel.ha.registries": Mock(KINDS={}),

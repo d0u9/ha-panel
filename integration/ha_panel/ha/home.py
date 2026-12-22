@@ -4,11 +4,12 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.exceptions import HomeAssistantError
 
 from ..wanted import APPLIED, FAILED, Outcome
-from . import accounts, connections, entities, mqtt, registries
+from . import accounts, connections, documents, entities, mqtt, proxy, registries
 from .issues import UNAPPLIED, report_issue
+from .release import check_release
 from .serve import serve, serve_file, serve_page
 
-KINDS = registries.KINDS | entities.KINDS | accounts.KINDS | connections.KINDS | mqtt.KINDS
+KINDS = {kind: entry for module in (accounts, connections, documents, entities, mqtt, proxy, registries) for kind, entry in module.KINDS.items()}
 
 
 class Home:
@@ -53,6 +54,10 @@ class Home:
     def report(self, section, failures, kind=UNAPPLIED):
         """Show the section's failures of one kind to administrators; none clears an earlier report."""
         report_issue(self.hass, kind, section, failures)
+
+    async def check_release(self):
+        """Tell administrators when this panel was not tested with the home's release."""
+        await check_release(self.hass)
 
     def serve(self, offers):
         """Offer each Route, Message and Stream to the panel's frontend."""

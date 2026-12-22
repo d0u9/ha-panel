@@ -1,6 +1,6 @@
 """Exercise HTTP proxy reconciliation against an invented HA HTTP configuration store."""
 
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -40,21 +40,19 @@ def load(http_store, issues):
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
+        # The layer also knows other kinds and serves pages; nothing here uses that.
+        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("accounts", "connections", "documents", "entities", "mqtt", "registries", "release", "serve")},
     }
-    spec = importlib.util.spec_from_file_location("test_ha_panel.http_policy", ROOT / "http_policy.py")
-    result = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
-        spec.loader.exec_module(result)
-    return result.HttpPolicy
+        home = importlib.import_module("test_ha_panel.ha.home")
+        policy = importlib.import_module("test_ha_panel.http_policy")
+    return lambda hass, store, logger: policy.HttpPolicy(home.Home(hass), store, logger)
 
 
 class Hass:
     def __init__(self):
         self.bus = SimpleNamespace(async_listen=Mock())
         self.services = SimpleNamespace(async_call=AsyncMock())
-
-    async def async_add_executor_job(self, job, *args):
-        return job(*args)
 
 
 def policy_for(http_store, document, issues):
@@ -91,4 +89,6 @@ class HttpPolicyTest(unittest.IsolatedAsyncioTestCase):
         policy, hass = policy_for(http_store, {}, Mock())
         await policy.reconcile()
         self.assertIsNone(http_store.pending)
+        policy.register()
+        self.assertEqual([call.args[0] for call in hass.bus.async_listen.call_args_list], ["started"])
         hass.services.async_call.assert_not_awaited()

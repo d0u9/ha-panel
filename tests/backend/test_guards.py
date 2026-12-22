@@ -7,10 +7,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 LAYER = ROOT / "ha"
-# Modules not moved behind the layer yet. This list only shrinks. __init__.py stays: HA calls it.
-NOT_MOVED = {
-    "__init__.py", "compat.py", "http_policy.py", "native_yaml.py",
-}
+# Home Assistant calls the entry point; nothing else outside the layer knows it.
+ENTRY_POINT = {"__init__.py"}
 # What the layer may know of the panel: the terms the panel states its needs in.
 PANEL_TERMS = {"serving", "wanted"}
 
@@ -32,7 +30,7 @@ def knows_home_assistant(path):
 class GuardTest(unittest.TestCase):
     def test_only_the_layer_knows_home_assistant(self):
         found = {str(path.relative_to(ROOT)) for path in ROOT.rglob("*.py") if LAYER not in path.parents and knows_home_assistant(path)}
-        self.assertEqual(found, NOT_MOVED)
+        self.assertEqual(found, ENTRY_POINT)
 
     def test_the_layer_knows_only_the_panel_terms(self):
         found = {name for path in LAYER.rglob("*.py") for level, name in imports(path) if level > 1}

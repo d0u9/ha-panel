@@ -128,7 +128,10 @@ how a capability works, only the layer changes.
   and YAML document. `wanted.py` declares them, and `serving.py` what `serve` offers; each has one entry in the
   layer's registry of kinds.
 - The layer uses Home Assistant's documented interfaces. A capability without
-  one is listed here for a decision before it is used.
+  one is listed here for a decision before it is used:
+  - Proxy settings (`ha/proxy.py`): Home Assistant documents only its settings
+    page. The panel used the store behind that page before this rule and still
+    does. Undecided.
 - Every operation is idempotent: repeating it reaches the same result, and an
   object already as wanted is not written. This holds for the panel API too.
 - Reasons and logs never contain a password or key.
@@ -137,10 +140,9 @@ how a capability works, only the layer changes.
 
 Moved so far, each step deleting the old code and tightening the guards:
 
-- [x] Backend areas, labels, devices, entities, accounts and integrations through `read`, `ensure`, `watch` and `report`.
+- [x] Backend areas, labels, devices, entities, accounts, integrations, proxy, YAML documents and the tested-release check.
 - [x] Backend `serve`: the panel API and pages.
 - [x] Browser `channel` and `src/backend/`.
-- [ ] Backend proxy, YAML documents and the tested-version check.
 - [ ] Browser `session`, `home`, `history` and `health`.
 
 ## Data

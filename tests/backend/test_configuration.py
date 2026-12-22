@@ -163,25 +163,26 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_native_yaml_reload_waits_for_service_then_acknowledges(self):
         issues = Mock()
-        native, _ = load(issues, "native_yaml")
+        native, home_class = load(issues, "native_yaml")
         with TemporaryDirectory() as folder:
             base = Path(folder).resolve()
             hass = Hass(None)
-            hass.async_add_executor_job = asyncio.to_thread
             hass.config = SimpleNamespace(path=lambda filename: str(base / filename))
             hass.services = SimpleNamespace(has_service=Mock(return_value=False), async_call=AsyncMock())
-            store = PanelStore(base / "data", native.sections(hass))
+            store = PanelStore(base / "data", native.sections(home_class(hass)))
             desired = base / "desired" / "automations"
             desired.mkdir(parents=True)
             (desired / "automations.yaml").write_bytes(b"[]")
             store.apply_desired(desired.parent)
-            policy = native.NativeYamlPolicy(hass, store, "automations", True)
+            policy = native.NativeYamlPolicy(home_class(hass), store, "automations")
+            policy.register()
+            registered = dict(call.args for call in hass.bus.async_listen.call_args_list)["service_registered"]
             await policy.reconcile()
             issues.async_create_issue.assert_not_called()
             hass.services.async_call.assert_not_called()
             self.assertTrue(store.pending("automations"))
             hass.services.has_service.return_value = True
-            await policy.service_registered(SimpleNamespace(data={"domain": "automation", "service": "reload"}))
+            await registered(SimpleNamespace(data={"domain": "automation", "service": "reload"}))
             hass.services.async_call.assert_awaited_once_with("automation", "reload", {}, blocking=True)
             self.assertIsNone(store.pending("automations"))
 

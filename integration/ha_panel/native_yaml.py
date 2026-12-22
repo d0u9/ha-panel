@@ -1,14 +1,12 @@
-"""Register HA's editable YAML documents as sections of the configuration package."""
+"""Register the home's editable YAML documents as sections of the configuration package."""
 
-from pathlib import Path
 import asyncio
-import yaml
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_SERVICE_REGISTERED
-from homeassistant.exceptions import HomeAssistantError
 
-from .ha.issues import report_unapplied
+import yaml
+
 from .retry import PendingRetry
 from .store import InvalidData, Section
+from .wanted import APPLIED, FAILED, LoadedDocument
 
 
 def validate_yaml(content, expected):
@@ -20,51 +18,34 @@ def validate_yaml(content, expected):
         raise InvalidData("Invalid YAML document shape.")
 
 
-def sections(hass):
+def sections(home):
     return {
-        name: Section(f"{name}.yaml", lambda value, shape=shape: validate_yaml(value, shape),
-                      external_path=Path(hass.config.path(f"{name}.yaml")))
-        for name, shape in (("automations", list), ("scripts", dict), ("scenes", list))
+        document.name: Section(document.file.name, lambda value, shape=document.shape: validate_yaml(value, shape), external_path=document.file)
+        for document in home.current(LoadedDocument)
     }
 
 
 class NativeYamlPolicy:
-    def __init__(self, hass, store, section, changed):
-        self.hass = hass
+    def __init__(self, home, store, section):
+        self.home = home
         self.store = store
         self.section = section
-        self.changed = changed
         self.lock = asyncio.Lock()
-        self.retry_timer = PendingRetry(self.retry)
+        self.retry_timer = PendingRetry(self.reconcile)
 
     def register(self):
-        self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self.retry)
-        self.hass.bus.async_listen(EVENT_SERVICE_REGISTERED, self.service_registered)
+        self.home.watch((LoadedDocument,), self.reconcile)
 
-    async def service_registered(self, event):
-        if event.data.get("domain") == self.section.removesuffix("s") and event.data.get("service") == "reload":
-            await self.retry(event)
-
-    async def retry(self, _event=None):
-        await self.reconcile()
-
-    async def reconcile(self, _event=None):
+    async def reconcile(self):
         async with self.lock:
-            pending = await self.hass.async_add_executor_job(self.store.pending, self.section)
+            pending = await asyncio.to_thread(self.store.pending, self.section)
             if not pending:
                 self.retry_timer.update(False)
                 return
-            failures, missing = [], []
-            domain = self.section.removesuffix("s")
-            if not self.hass.services.has_service(domain, "reload"):
-                missing.append({"service": f"{domain}.reload"})
-            else:
-                try:
-                    await self.hass.services.async_call(domain, "reload", {}, blocking=True)
-                except HomeAssistantError:
-                    failures.append({"error": "HA could not reload the YAML configuration."})
-                else:
-                    await self.hass.async_add_executor_job(self.store.complete, self.section, pending)
-            # Missing services retry on registration; a failed reload has no such event.
-            self.retry_timer.update(bool(failures))
-            report_unapplied(self.hass, self.section, {"failures": failures, "missing": missing})
+            outcome = await self.home.ensure(LoadedDocument(self.section))
+            if outcome.state == APPLIED:
+                await asyncio.to_thread(self.store.complete, self.section, pending)
+            failed = outcome.state == FAILED
+            # A document that waits is loaded when the watch reports it; a failed load has no such report.
+            self.retry_timer.update(failed)
+            self.home.report(self.section, [{"error": outcome.reason}] if failed else [])

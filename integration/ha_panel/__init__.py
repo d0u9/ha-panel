@@ -8,7 +8,6 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import accounts, devices, integrations, native_yaml
 from .api import PanelApi
-from .compat import async_check_version
 from .conflicts import report_conflicts
 from .distribution import DistributionGateway
 from .entity_policy import EntityPolicy
@@ -26,13 +25,13 @@ LOGGER = logging.getLogger(__name__)
 
 async def async_setup(hass, config):
     """Register the module, data API and panels."""
-    await async_check_version(hass, DOMAIN)
     code = Path(__file__).resolve().parent
     module = code / "ha-panel.js"
     digest = await hass.async_add_executor_job(lambda: sha256(module.read_bytes()).hexdigest())
     home = Home(hass)
+    await home.check_release()
     await home.serve_file("/ha_panel/ha-panel.js", module)
-    native = native_yaml.sections(hass)
+    native = native_yaml.sections(home)
     sections = {accounts.SECTION: accounts.DEFINITION, devices.SECTION: devices.definition(home),
                 integrations.SECTION: integrations.definition(home)} | native
     store = PanelStore(Path(hass.config.path(DOMAIN, "data")), sections)
@@ -53,12 +52,12 @@ async def async_setup(hass, config):
     reconcilers = {
         REGISTRY_SECTION: RegistryPolicy(home, store, LOGGER),
         POLICY_SECTION: policy,
-        HTTP_SECTION: HttpPolicy(hass, store, LOGGER),
+        HTTP_SECTION: HttpPolicy(home, store, LOGGER),
         accounts.SECTION: accounts.AccountPolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
         devices.SECTION: devices.DevicePolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
     }
     reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
-    reconcilers.update({name: native_yaml.NativeYamlPolicy(hass, store, name, report.get(name) == "applied") for name in native})
+    reconcilers.update({name: native_yaml.NativeYamlPolicy(home, store, name) for name in native})
     for reconciler in reconcilers.values():
         reconciler.register()
     home.serve(PanelApi(home, store, reconcilers).offers(policy.subscribe))

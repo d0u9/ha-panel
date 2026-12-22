@@ -9,16 +9,12 @@ UNAPPLIED = "unapplied"
 DETAILS_LIMIT = 1000
 
 
-def report_unapplied(hass, section, status):
-    """Raise one issue per section while any object failed; clear it once none does.
-
-    A declared object HA does not have yet ("missing") is waiting, not failing: after a fresh install HA
-    discovers devices over time, and ha_panel applies their settings when they appear. It raises no issue.
-    """
-    report_issue(hass, UNAPPLIED, section, status["failures"])
-
-
 def report_issue(hass, kind, section, failures):
+    """Raise one issue per kind and section while any object failed; clear it once none does.
+
+    A declared object HA does not have yet is waiting, not failing: after a fresh install HA discovers
+    devices over time, and ha_panel applies their settings when they appear. It is not reported here.
+    """
     issue = f"{kind}_{section}"
     if not failures:
         issue_registry.async_delete_issue(hass, DOMAIN, issue)

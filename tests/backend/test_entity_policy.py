@@ -52,6 +52,9 @@ def load_policy(registry, available_areas):
         # The layer also knows accounts and connections and serves pages; nothing here uses that.
         "test_ha_panel.ha.accounts": Mock(KINDS={}),
         "test_ha_panel.ha.connections": Mock(KINDS={}),
+        "test_ha_panel.ha.documents": Mock(KINDS={}),
+        "test_ha_panel.ha.proxy": Mock(KINDS={}),
+        "test_ha_panel.ha.release": Mock(KINDS={}),
         "test_ha_panel.ha.mqtt": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
     }

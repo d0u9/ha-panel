@@ -49,7 +49,7 @@ def load(issues, target="devices"):
         "yaml": module("yaml", safe_load=json.loads, YAMLError=ValueError),
         "homeassistant.loader": module("l", IntegrationNotFound=LookupError, async_get_integration=known_integration),
         # The layer also knows registries and accounts and serves pages; nothing here uses that.
-        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("accounts", "entities", "registries", "serve")},
+        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("accounts", "entities", "proxy", "registries", "release", "serve")},
     }
     with patch.dict(sys.modules, modules):
         home = importlib.import_module("test_ha_panel.ha.home")
