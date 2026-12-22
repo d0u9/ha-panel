@@ -148,10 +148,13 @@ export function displayState(
 export function automationState(state?: HassEntityState) {
   if (entityMetadata(state).domain !== "automation" || state?.attributes.restored === true)
     return undefined;
-  const time = Date.parse(textAttribute(state?.attributes.last_triggered) ?? "");
+  const raw = state?.attributes.last_triggered;
+  const time = Date.parse(textAttribute(raw) ?? "");
+  // HA reports null for one that never ran, and nothing for one it could not load.
+  const lastTriggered = Number.isFinite(time) ? time : raw === null ? null : undefined;
   const status =
     state?.state === "on" ? "enabled" : state?.state === "off" ? "disabled" : "unavailable";
-  return { status, lastTriggered: Number.isFinite(time) ? time : undefined } as const;
+  return { status, lastTriggered } as const;
 }
 
 export function entityDetails(state?: HassEntityState) {

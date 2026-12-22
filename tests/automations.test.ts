@@ -54,19 +54,21 @@ it("lists automations only, with their registry facts and link to HA's editor", 
 });
 
 it("links an automation without an ID to HA's read-only view", () => {
-  expect(rows(entity("automation.example_plain", "off"))[0]).toMatchObject({
+  expect(
+    rows(entity("automation.example_plain", "off", { last_triggered: null }))[0],
+  ).toMatchObject({
     href: "/config/automation/show/automation.example_plain",
     status: "disabled",
-    lastTriggered: undefined,
+    lastTriggered: null,
   });
 });
 
 it("keeps a broken automation, and leaves out deleted and hidden ones", () => {
   const broken = entity("automation.example_broken", "unavailable");
   const deleted = entity("automation.example_deleted", "unavailable", { restored: true });
-  expect(rows(broken, deleted).map(({ id, status }) => [id, status])).toEqual([
-    [broken.entity_id, "unavailable"],
-  ]);
+  expect(
+    rows(broken, deleted).map(({ id, status, lastTriggered }) => [id, status, lastTriggered]),
+  ).toEqual([[broken.entity_id, "unavailable", undefined]]);
   expect(automationRows({ [broken.entity_id]: broken }, registry, () => false)).toEqual([]);
 });
 

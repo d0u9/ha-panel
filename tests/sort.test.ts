@@ -12,6 +12,14 @@ it("sorts numbers numerically, text naturally and empty values last", () => {
   ]);
 });
 
+it("keeps empty values last when descending", () => {
+  expect(sortBy([3, undefined, 12], { key: "v", direction: "descending" }, (row) => row)).toEqual([
+    12,
+    3,
+    undefined,
+  ]);
+});
+
 it("reverses the sorted column and starts another one ascending", () => {
   const sorted = { key: "name", direction: "ascending" } as const;
   expect(nextSort(sorted, "name").direction).toBe("descending");

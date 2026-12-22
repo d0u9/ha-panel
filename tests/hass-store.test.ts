@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createHassStore, selectEntities } from "../src/data/hass-store";
+import { createHassStore, selectDomain, selectEntities } from "../src/data/hass-store";
 import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
@@ -44,4 +44,23 @@ it("preserves the selection identity until a selected entity changes", () => {
 
   store.set({ ...snapshot, states: {} });
   expect(select()).toEqual([undefined]);
+});
+
+it("keeps a domain's selection until one of its entities changes, appears or goes", () => {
+  const store = createHassStore();
+  const select = selectDomain(store, "sensor");
+  expect(select()).toEqual({});
+  store.set(snapshot);
+  const selection = select();
+  expect(selection).toEqual({ [id]: state });
+
+  const other = entity("sensors.other", "1");
+  store.set({ ...snapshot, states: { ...snapshot.states, [other.entity_id]: other } });
+  expect(select()).toBe(selection);
+
+  const next = { ...state, state: "22" };
+  store.set({ ...snapshot, states: { [id]: next } });
+  expect(select()).toEqual({ [id]: next });
+  store.set({ ...snapshot, states: {} });
+  expect(select()).toEqual({});
 });

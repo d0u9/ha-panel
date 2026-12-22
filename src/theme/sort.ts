@@ -20,7 +20,12 @@ export function sortBy<T, K extends string>(
   value: (item: T, key: K) => SortValue,
 ) {
   const sign = state.direction === "ascending" ? 1 : -1;
-  return [...items].sort((x, y) => sign * compareValues(value(x, state.key), value(y, state.key)));
+  return [...items].sort((x, y) => {
+    const a = value(x, state.key);
+    const b = value(y, state.key);
+    const order = compareValues(a, b);
+    return a === undefined || b === undefined ? order : sign * order;
+  });
 }
 
 /** Clicking the sorted column reverses it; another column sorts ascending. */

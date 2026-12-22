@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Subpage } from "../../core/subpage";
-import { useAllStates } from "../../data/hass-hooks";
+import { useDomainStates } from "../../data/hass-hooks";
 import type { RegistryKind } from "../../data/registry-model";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
@@ -30,6 +30,8 @@ function Row({ row }: { row: AutomationRow }) {
       <td className="p-2">{text[row.status]}</td>
       <td className="p-2 tabular-nums">
         {row.lastTriggered === undefined ? (
+          text.unknown
+        ) : row.lastTriggered === null ? (
           text.never
         ) : (
           <time dateTime={new Date(row.lastTriggered).toISOString()}>
@@ -70,7 +72,7 @@ function AutomationTable({ rows }: { rows: readonly AutomationRow[] }) {
 function Automations() {
   const registry = useRegistries(requiredRegistries);
   const { policy, loading, error } = useEntityPolicy();
-  const states = useAllStates();
+  const states = useDomainStates("automation");
   const rows = useMemo(
     () => automationRows(states, registry.model, policy.visible),
     [states, registry.model, policy],

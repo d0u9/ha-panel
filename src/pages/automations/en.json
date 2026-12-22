@@ -9,6 +9,7 @@
   "disabled": "Disabled",
   "unavailable": "Unavailable",
   "never": "Never",
+  "unknown": "Unknown",
   "none": "None",
   "loading": "Loading automations…",
   "error": "Some automation information could not be loaded.",

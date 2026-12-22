@@ -92,7 +92,7 @@ surface borders and dividers fine and consistent.
 
 Every table sorts by any data column from its header: `SortButton` shows the
 column's label and direction, and `sortBy` orders rows with one comparison
-(numbers numerically, text naturally, empty values last). Grouped tables keep
+(numbers numerically, text naturally, empty values last in either direction). Grouped tables keep
 groups together and sort inside each group. Columns that hold controls, such
 as checkboxes, are not sortable.
 

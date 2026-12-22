@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import preview from "../dev/preview/config.json";
+import integration from "../integration/ha_panel/__init__.py?raw";
 import { subpages } from "../src/app/registry";
 
 // Source text of every module under src/, keyed by its path inside src/.
@@ -33,6 +35,19 @@ it("reads the source tree", () => {
 
 it("keeps subpage IDs unique", () => {
   expect(new Set(subpages.map((page) => page.id)).size).toBe(subpages.length);
+});
+
+it("mounts every standalone page in the integration and the preview", () => {
+  const mounted = Array.from(
+    integration.matchAll(/\("ha-panel-[a-z-]+", "([a-z-]+)"\)/g),
+    (match) => match[1],
+  ).sort();
+  const standalone = subpages.filter((page) => page.standalone).map(({ id }) => id);
+  expect(mounted).toEqual([...standalone].sort());
+  const previewed = Object.values(preview.panels).flatMap(({ config }) =>
+    "entry" in config.ha_panel ? [config.ha_panel.entry] : [],
+  );
+  expect(previewed.sort()).toEqual(mounted);
 });
 
 it("keeps Mobile App integration selection in its own subpage", () => {

@@ -1,7 +1,7 @@
 import type { HassEntityStates } from "home-assistant-js-websocket";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { PanelRegistry } from "../core/panel";
-import { type HassStore, selectEntities } from "./hass-store";
+import { type HassStore, selectDomain, selectEntities } from "./hass-store";
 
 const emptyStates: HassEntityStates = {};
 const emptyPanels: PanelRegistry = {};
@@ -27,6 +27,12 @@ export function useEntityExists() {
 export function useEntities(ids: readonly string[]) {
   const store = useHassStore();
   const getSnapshot = useMemo(() => selectEntities(store, ids), [store, ids]);
+  return useSyncExternalStore(store.subscribe, getSnapshot);
+}
+
+export function useDomainStates(domain: string) {
+  const store = useHassStore();
+  const getSnapshot = useMemo(() => selectDomain(store, domain), [store, domain]);
   return useSyncExternalStore(store.subscribe, getSnapshot);
 }
 

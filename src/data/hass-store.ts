@@ -1,4 +1,4 @@
-import type { HassEntityState } from "home-assistant-js-websocket";
+import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
 import type { HassSnapshot } from "../core/panel";
 
 export function createHassStore() {
@@ -30,6 +30,25 @@ export function selectEntities(store: HassStore, ids: readonly string[]) {
     const states = store.get()?.states;
     if (!previous || ids.some((id, index) => states?.[id] !== previous?.[index])) {
       previous = ids.map((id) => states?.[id]);
+    }
+    return previous;
+  };
+}
+
+/** The states of one domain; the same object until one of them changes, appears or goes. */
+export function selectDomain(store: HassStore, domain: string) {
+  let source: HassEntityStates | undefined;
+  let previous: HassEntityStates = {};
+  return () => {
+    const states = store.get()?.states;
+    if (states === source) return previous;
+    source = states;
+    const next = Object.entries(states ?? {}).filter(([id]) => id.startsWith(`${domain}.`));
+    if (
+      next.length !== Object.keys(previous).length ||
+      next.some(([id, state]) => previous[id] !== state)
+    ) {
+      previous = Object.fromEntries(next);
     }
     return previous;
   };
