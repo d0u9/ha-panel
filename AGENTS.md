@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- agents-baseline begin modules=data-persistence,model-integrity,patterns,changing-code,versions,language,guards,scope-of-action,token-economy sum=805c3ae6eaca -->
+<!-- agents-baseline begin modules=data-persistence,model-integrity,patterns,logging,changing-code,versions,language,guards,scope-of-action,token-economy sum=bd0a91ddde7d -->
 <!-- Copied from the shared baseline; do not edit here: change the source and reinstall. -->
 <!-- Where this file states a rule of its own that differs, that rule wins. -->
 
@@ -54,10 +54,10 @@ them. A change that cannot keep a rule stops and says so rather than adding a
 special case; a mechanism that cannot do what was asked is reported with the
 real options, not shipped as the nearest thing.
 
-- **One source of truth.** What the user writes is the truth. Everything that
-  can be computed from it is computed, never written a second time. State
-  that another system owns (what a running program discovers or creates) is
-  read from that system when it is used, never copied in as a snapshot.
+- **One source of truth.** What the user writes is the truth. Everything
+  computable from it is computed, never written a second time. State that
+  another system owns (what a running program discovers or creates) is read
+  from that system when used, never copied in as a snapshot.
 - **One owner per fact.** A fact about the model is computed by one function
   or method in the module that owns it. Callers never rebuild it from a local
   copy, closure or loop. If two modules need it, it moves down to its owner; a
@@ -67,32 +67,31 @@ real options, not shipped as the nearest thing.
   abstract type) and one registry of its implementations. Generic code
   iterates the registry; it never switches on the kind or reads each kind's own
   fields. Adding a kind is one implementation plus one registry entry, so a
-  forgotten case fails to build or fails a test instead of being missed.
+  forgotten case fails to build or fails a test.
 - **Shared layers know no kind.** A module every feature passes through —
   configuration, the shell, the command line, the declarations they read —
   holds the mechanism, never one feature's settings, commands or names. Each
   feature declares what it adds, and the shared layer reads the declaration.
   Adding a feature touches no shared module.
 - **Data stays out of code.** Data — paths, addresses, names, lists,
-  tables, defaults, thresholds, templates — lives in configuration the
-  program reads at run time. The program finds it through a configured root:
-  a setting, an environment variable, a command-line option, or a path
-  derived from the program's own location. Code never hard-codes a data
-  path and never embeds data in its source or its build artifact. The only
-  exception is when the developer asks for it; the embedded value then lives
-  in one named place that says why.
+  tables, defaults, thresholds, templates — lives in configuration read at
+  run time, found through a configured root: a setting, an environment
+  variable, a command-line option, or a path derived from the program's own
+  location. Code never hard-codes a data path and never embeds data in its
+  source or build artifact. The only exception is when the developer asks for
+  it; the embedded value then lives in one named place that says why.
 - **Control plane and data plane are separate.** The control plane decides
   what should exist and how it is configured: declarations, rendering,
   deployment, reconciliation. The data plane does the work: requests,
   records, messages. They are separate modules with one declared interface.
   The data plane reads the configuration the control plane produced, never
-  the control plane's internals, and it never changes that configuration.
-  The control plane is never on the per-request path.
+  the control plane's internals, and never changes that configuration. The
+  control plane is never on the per-request path.
 - **Side effects have one owner each.** Writing, creating, moving and
-  deleting files, starting processes and serving pages go through the one
-  function that owns each effect's safety (atomic replacement, durability,
-  refusing an existing name, request checks). Nothing else performs the
-  effect directly.
+  deleting files, writing secrets and records, starting processes and serving
+  pages go through the one function that owns each effect's safety (atomic
+  replacement, durability, refusing an existing name, permissions, request
+  checks). Nothing else performs the effect directly.
 - **State belongs to a value.** The state of a session, a page or a request
   lives in the value its constructor or handler builds, never in module-level
   variables.
@@ -106,14 +105,13 @@ real options, not shipped as the nearest thing.
 - **One property per flag.** A declaration that would answer two independent
   questions is split before the second meaning is added.
 - **One shape per concept.** Wherever a concept is exposed (an API, a
-  template context, a report), it has one type. A new accessor for a concept
-  that already exists returns the existing type, and a new type with the
-  fields of an existing one reuses it.
+  template context, a report), it has one type. A new accessor for it returns
+  that type; a new type with the fields of an existing one reuses it.
 - **One kind of thing per collection.** A collection never mixes kinds that
   callers must tell apart by field values; each kind gets its own type and
   collection.
 - **Validation reports; it does not re-derive.** Checking reads resolved and
-  derived results and reports problems. It does not parse or compute a second
+  derived results and reports problems; it does not parse or compute a second
   time. One function owns "what is wrong with this input", and every command
   that refuses bad input calls it.
 
@@ -121,35 +119,72 @@ real options, not shipped as the nearest thing.
 
 Data and code are organised with these patterns, each for the reason given. A
 pattern is introduced only once a second kind or a second caller exists; with
-one, a plain function is enough. Where the code does not follow one yet, the
-known-violations list says so.
+one, a plain function is enough. Code that does not follow one yet is in the
+known-violations list.
 
 - *Pipeline of immutable stages.* Load what the user wrote, resolve
   references once, derive facts, assemble outputs, write. Each stage reads the
-  previous stage's result and returns a new value; no stage edits what an
-  earlier stage returned. A stage that needs a modified copy asks for one
-  deep copy from the owner of the type, never copies parts by hand.
-- *Strategy with a registry*, for behaviour that varies by kind: one
-  abstraction in the owning module, one file per implementation, one registry
-  that is the only list of them.
-- *Contribution registry*, for something each feature adds to a shared
-  mechanism (its settings, its commands): the feature declares a typed part,
-  and the mechanism iterates the registry of parts without knowing their
-  types.
+  previous stage's result and returns a new value; none edits what an earlier
+  stage returned. A stage that needs a modified copy asks the owner of the
+  type for one deep copy, never copies parts by hand.
+- *Strategy with a registry*, for behaviour that varies by kind ("Kinds go
+  behind an abstraction"): one abstraction in the owning module, one file per
+  implementation, one registry that is the only list of them.
+- *Contribution registry*, for what each feature adds to a shared mechanism
+  (its settings, its commands; "Shared layers know no kind"): the feature
+  declares a typed part, and the mechanism iterates the registry of parts
+  without knowing their types.
 - *Adapter*, for several ways of writing one fact: each form becomes the same
   record through one constructor, and nothing downstream sees which form it
   was.
 - *Read model with query methods.* A derived model answers questions through
-  methods. A caller with a new question adds a method; it does not scan the
-  model's collections itself. Enumerating everything for display is a method
-  too. This holds across repositories: a caller of another project's model
-  adds the method there.
+  methods, enumerating everything for display included. A caller with a new
+  question adds a method; it does not scan the model's collections itself.
+  This holds across repositories: a caller of another project's model adds
+  the method there.
 - *Value objects with one constructor.* Small values compare by value. A
   value with invariants is built by one constructor, never assembled field by
   field at call sites.
-- *Single source for side effects.* Writing a file, a secret or a record goes
-  through one function per effect that owns its safety (atomic replacement,
-  no overwrite, permissions); nothing else writes that kind of thing directly.
+
+## Logging — mandatory
+
+Code depends on a logging abstraction, never on a logging library. Replacing
+the library changes one adapter and the place that wires it, and no call site.
+
+- **One abstraction.** Where the language supports interfaces, traits,
+  protocols or abstract types, the project uses one logging interface
+  everywhere: the language's standard logging facade when its backend can be
+  replaced, otherwise a small one the project declares. This holds from the
+  first caller, as an exception to introducing a pattern only with a second
+  kind or caller.
+- **Bound at the composition root.** Only the program's entry point chooses
+  the library and connects it through one adapter, with level, format and
+  destination read from configuration. No other module imports the library,
+  names its types or configures it. The logger is passed in as a dependency,
+  not read from a global.
+- **One logging module where there is no abstraction.** In a language without
+  such types, shell scripts included, one module owns a function per level,
+  and every diagnostic goes through it. Only that module knows how and where a
+  record is written.
+- **No ad-hoc diagnostics.** `print`, `echo`, `console.log`, direct writes to
+  standard error and local helpers such as `errmsg` are not used for
+  diagnostics. A program's result, its prompts and the final error a command
+  reports are its user interface, not logs: they go through the one owner of
+  that output, and logs never mix into standard output.
+- **Libraries return errors.** A reusable library reports failure to its
+  caller and chooses no logging backend. If it must log, it accepts the
+  abstraction from its caller and is silent by default.
+- **Handle an error once.** An error is returned with context or logged where
+  it is handled, not both. An error deliberately ignored is logged there with
+  the reason it is safe to continue; none is discarded silently.
+- **Structured and levelled.** A record has a level, a constant message and
+  named fields; values are not formatted into the message. The project uses
+  one set of levels, each with one meaning, and one name per field.
+- **No secrets.** Credentials, tokens, decrypted content, personal data and
+  request bodies are never logged at any level.
+- **Guarded.** A test or lint rule fails on an import of the logging library
+  outside its adapter and the entry point, and on a direct diagnostic write
+  outside the logging module and the owners of user-facing output.
 
 ## Changing code
 
@@ -174,6 +209,11 @@ known-violations list says so.
   how another program behaves, use its documented interfaces and extension
   points, verified on the version in use. A new dependency is the user's
   decision, presented with its maintenance state and what breaks without it.
+- **Consult the ownership table.** The project keeps a table (see "Project")
+  of what to do, the owner to use, and what not to write instead. Look there
+  before writing a helper, a loop or a type. When a second caller needs
+  something with no row, add the row and its owner in the same change, before
+  the code.
 - **Keep configuration work within scope.** First check the installed
   version's supported settings and existing integrations. If they cannot
   meet the request, explain the gap and wait for explicit approval before
@@ -183,15 +223,10 @@ known-violations list says so.
 - **Prefer configuration drop-ins.** When the installed version supports
   the setting in a drop-in directory (such as `*.d/`), use a dedicated
   project-owned fragment and preserve the main file and unrelated fragments.
-  Choose the directory and filename according to the tool's documented
-  precedence and merge rules. Use a numeric prefix only when filename
-  order matters. Verify the effective setting. If precedence is unclear,
-  stop and ask before writing.
-- **Consult the ownership table.** The project keeps a table of who owns
-  what (see "Project"): what to do, the owner to use, and what not to write
-  instead. Look there before writing a helper, a loop or a type. When a
-  second caller needs something with no row, add the row and its owner in
-  the same change, before the code.
+  Choose the directory and filename by the tool's documented precedence and
+  merge rules, with a numeric prefix only when filename order matters. Verify
+  the effective setting. If precedence is unclear, stop and ask before
+  writing.
 - **Lock behaviour before moving code.** Write characterization tests or
   snapshots against the current code, in a change of their own, and keep them
   unchanged through the refactor.
@@ -201,9 +236,10 @@ known-violations list says so.
 - **Functions stay short.** A function stays within the length this project
   sets (see "Project"), unless it is one flat table. Longer work is split into
   named steps that each do one thing.
-- **Scope.** Keep changes scoped, in steps the user can check one at a
-  time rather than one script that does everything; add focused tests with invented data for
-  changed behaviour; update examples and their tests when formats change.
+- **Scope.** Keep changes scoped, in steps the user can check one at a time
+  rather than one script that does everything. Add focused tests with invented
+  data for changed behaviour; update examples and their tests when formats
+  change.
 - **Delegating keeps behaviour.** A brief handing work to another agent
   lists the existing behaviour each step must keep, the points where it must
   stop and ask, and the rules and ownership table to read. A fix is worded as
@@ -312,9 +348,9 @@ might be lost and wait for explicit approval.
 **Keep shell operations local.** For installs, configuration and runs,
 use the narrowest native command (such as `mise install-into`) or explicit
 path option that works. Check for shared writes and changes to defaults.
-Use environment variables only when those controls fall short. Scope them
-to one command or, for several commands, a subshell. Keep scratch variables
-local. Never persist a temporary setting in a shell profile or user config.
+Use environment variables only when those controls fall short, scoped to one
+command or, for several commands, a subshell. Keep scratch variables local.
+Never persist a temporary setting in a shell profile or user config.
 
 **Restore the shell on every exit.** Change the current shell's environment
 only as a last resort. On success, failure, early return or interruption,
