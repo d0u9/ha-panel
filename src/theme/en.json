@@ -1,5 +1,7 @@
 {
   "save": "Save",
   "discard": "Discard",
-  "unsaved": "Unsaved changes"
+  "unsaved": "Unsaved changes",
+  "ascending": "sorted ascending",
+  "descending": "sorted descending"
 }

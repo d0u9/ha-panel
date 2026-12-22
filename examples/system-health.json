@@ -1,0 +1,138 @@
+{
+  "subscriptions": {
+    "config_entries/subscribe": [
+      {
+        "type": null,
+        "entry": {
+          "entry_id": "example-entry-a",
+          "domain": "example_hub",
+          "title": "Example hub",
+          "state": "loaded",
+          "reason": null,
+          "disabled_by": null
+        }
+      },
+      {
+        "type": null,
+        "entry": {
+          "entry_id": "example-entry-b",
+          "domain": "example_weather",
+          "title": "Example weather",
+          "state": "setup_retry",
+          "reason": "Timeout while connecting",
+          "disabled_by": null
+        }
+      },
+      {
+        "type": null,
+        "entry": {
+          "entry_id": "example-entry-c",
+          "domain": "example_hub",
+          "title": "Example old hub",
+          "state": "setup_error",
+          "reason": null,
+          "disabled_by": "user"
+        }
+      },
+      {
+        "type": null,
+        "entry": {
+          "entry_id": "example-entry-d",
+          "domain": "example_cloud",
+          "title": "Example cloud account",
+          "state": "setup_error",
+          "reason": "could not authenticate",
+          "disabled_by": null
+        }
+      }
+    ],
+    "config_entries/flow/subscribe": [
+      {
+        "type": null,
+        "flow_id": "example-flow-a",
+        "flow": {
+          "flow_id": "example-flow-a",
+          "handler": "example_speaker",
+          "context": {
+            "source": "zeroconf",
+            "title_placeholders": {
+              "name": "Example kitchen speaker"
+            }
+          }
+        }
+      },
+      {
+        "type": null,
+        "flow_id": "example-flow-b",
+        "flow": {
+          "flow_id": "example-flow-b",
+          "handler": "example_cloud",
+          "context": {
+            "source": "reauth",
+            "entry_id": "example-entry-d"
+          }
+        }
+      }
+    ],
+    "persistent_notification/subscribe": {
+      "type": "current",
+      "notifications": {
+        "http-login": {
+          "notification_id": "http-login",
+          "title": "Login attempt failed",
+          "message": "Login attempt or request with invalid authentication from example.invalid. See the log for details.",
+          "created_at": "2026-01-02T08:00:00+00:00"
+        }
+      }
+    }
+  },
+  "replies": {
+    "repairs/list_issues": {
+      "issues": [
+        {
+          "issue_id": "example_issue",
+          "domain": "example_hub",
+          "issue_domain": null,
+          "severity": "warning",
+          "ignored": false,
+          "translation_key": "old_firmware",
+          "translation_placeholders": {
+            "name": "Example hub"
+          }
+        },
+        {
+          "issue_id": "config_entry_reauth_example_cloud_example-entry-d",
+          "domain": "homeassistant",
+          "issue_domain": "example_cloud",
+          "severity": "error",
+          "ignored": false,
+          "translation_key": "config_entry_reauth",
+          "translation_placeholders": {
+            "name": "Example cloud account"
+          }
+        },
+        {
+          "issue_id": "automatic_backup_failed",
+          "domain": "backup",
+          "issue_domain": null,
+          "severity": "warning",
+          "ignored": false,
+          "translation_key": "automatic_backup_failed_create",
+          "translation_placeholders": null
+        }
+      ]
+    },
+    "frontend/get_translations": {
+      "resources": {
+        "component.example_hub.title": "Example Hub",
+        "component.example_weather.title": "Example Weather",
+        "component.example_speaker.title": "Example Speaker",
+        "component.example_cloud.title": "Example Cloud",
+        "component.example_hub.issues.old_firmware.title": "{name} runs outdated firmware",
+        "component.backup.title": "Backup",
+        "component.homeassistant.issues.config_entry_reauth.title": "Authentication expired for {name}",
+        "component.backup.issues.automatic_backup_failed_create.title": "Automatic backup could not be created"
+      }
+    }
+  }
+}

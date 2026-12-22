@@ -1,5 +1,6 @@
 import type { HassEntityState } from "home-assistant-js-websocket";
 import fixtures from "../../examples/registries.json";
+import health from "../../examples/system-health.json";
 import { registryDefinitions } from "../../src/data/collections/registries";
 import type { RegistryKind } from "../../src/data/registry-model";
 import type { PreviewData } from "./host";
@@ -11,7 +12,10 @@ interface DemoProvider extends HTMLElement {
   readonly updateComplete: Promise<unknown>;
   readonly hass: PreviewData & {
     mockEntities: Record<string, { update(change: Pick<DemoEntity, "state">): void }>;
-    mockWS(command: string, reply: () => unknown): void;
+    mockWS(
+      command: string,
+      reply: (message: unknown, hass: unknown, send: (event: unknown) => void) => unknown,
+    ): void;
   };
 }
 
@@ -34,5 +38,14 @@ export async function loadProvider(url: string, entities: DemoEntity[]) {
   }
   provider.hass.mockWS("ha_panel/subscribe", () => null);
   provider.hass.mockWS("ha_panel/entity_policy_status", () => ({ failures: [] }));
+  for (const [command, reply] of Object.entries(health.replies)) {
+    provider.hass.mockWS(command, () => reply);
+  }
+  for (const [command, message] of Object.entries(health.subscriptions)) {
+    provider.hass.mockWS(command, (_message, _hass, send) => {
+      send(message);
+      return () => {};
+    });
+  }
   return provider;
 }

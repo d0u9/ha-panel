@@ -1,7 +1,13 @@
 import type { HassEntityStates } from "home-assistant-js-websocket";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { PanelRegistry } from "../core/panel";
-import { type HassStore, selectDomain, selectEntities } from "./hass-store";
+import {
+  type HassStore,
+  type SameState,
+  selectDomain,
+  selectEntities,
+  selectStates,
+} from "./hass-store";
 
 const emptyStates: HassEntityStates = {};
 const emptyPanels: PanelRegistry = {};
@@ -33,6 +39,13 @@ export function useEntities(ids: readonly string[]) {
 export function useDomainStates(domain: string) {
   const store = useHassStore();
   const getSnapshot = useMemo(() => selectDomain(store, domain), [store, domain]);
+  return useSyncExternalStore(store.subscribe, getSnapshot);
+}
+
+/** Every state, followed only as far as `same` (a constant function) tells two apart. */
+export function useStatesBy(same: SameState) {
+  const store = useHassStore();
+  const getSnapshot = useMemo(() => selectStates(store, "", same), [store, same]);
   return useSyncExternalStore(store.subscribe, getSnapshot);
 }
 

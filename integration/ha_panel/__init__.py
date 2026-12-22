@@ -90,7 +90,7 @@ async def async_setup(hass, config):
             require_admin=entry is not None,
         )
 
-    for path, entry in (("ha-panel-settings", "settings"), ("ha-panel-entity-manager", "entity-manager"), ("ha-panel-distribution", "distribution"), ("ha-panel-automations", "automations")):
+    for path, entry in (("ha-panel-settings", "settings"), ("ha-panel-entity-manager", "entity-manager"), ("ha-panel-distribution", "distribution"), ("ha-panel-automations", "automations"), ("ha-panel-system-health", "system-health")):
         await register(path, entry)
     await async_track_users(hass, config[DOMAIN]["users"], LOGGER, lambda users: register("ha-panel", None, users=users))
     return True

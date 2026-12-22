@@ -68,6 +68,24 @@
       "unique_id": "example-unique-7",
       "platform": "example_integration",
       "device_id": "device-c"
+    },
+    {
+      "entity_id": "sensor.example_last_successful_automatic_backup",
+      "id": "example-registry-last_successful_automatic_backup",
+      "unique_id": "last_successful_automatic_backup",
+      "platform": "backup"
+    },
+    {
+      "entity_id": "sensor.example_last_attempted_automatic_backup",
+      "id": "example-registry-last_attempted_automatic_backup",
+      "unique_id": "last_attempted_automatic_backup",
+      "platform": "backup"
+    },
+    {
+      "entity_id": "sensor.example_next_scheduled_automatic_backup",
+      "id": "example-registry-next_scheduled_automatic_backup",
+      "unique_id": "next_scheduled_automatic_backup",
+      "platform": "backup"
     }
   ],
   "devices": [

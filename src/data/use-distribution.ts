@@ -6,9 +6,9 @@ import {
 } from "./collections/distribution";
 import type { NativeDistribution } from "./distribution";
 import { useHassStore } from "./hass-hooks";
+import { disconnected } from "./use-collection";
 
 const loading = { status: "loading" } as const;
-const disconnected = { status: "error", message: "Home Assistant is not connected." } as const;
 
 export function useDistribution() {
   const store = useHassStore();

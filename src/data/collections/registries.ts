@@ -1,18 +1,7 @@
-import { type Connection, getCollection } from "home-assistant-js-websocket";
-import { isRecord } from "../record";
+import type { Connection } from "home-assistant-js-websocket";
+import { optionalString, records, requiredString } from "../record";
 import type { RegistryEntries, RegistryKind } from "../registry-model";
-
-function optionalString(value: unknown): string | undefined {
-  if (value === null || value === undefined) return undefined;
-  if (typeof value !== "string") throw new Error("Invalid registry string.");
-  return value || undefined;
-}
-
-function requiredString(value: unknown) {
-  const result = optionalString(value);
-  if (result === undefined) throw new Error("Missing registry string.");
-  return result;
-}
+import { listCollection } from "./list";
 
 function labelIds(value: unknown): string[] {
   if (value === undefined) return [];
@@ -31,14 +20,6 @@ function integrationDomains(value: unknown): string[] {
     return requiredString(identifier[0]);
   });
   return Array.from(new Set(domains));
-}
-
-function records<T>(data: unknown, decode: (record: Record<string, unknown>) => T): T[] {
-  if (!Array.isArray(data)) throw new Error("Invalid registry list.");
-  return data.map((record) => {
-    if (!isRecord(record)) throw new Error("Invalid registry entry.");
-    return decode(record);
-  });
 }
 
 export const registryDefinitions: {
@@ -116,39 +97,7 @@ export const registryDefinitions: {
   },
 };
 
-export type RegistryResult<T> =
-  | { status: "ready"; entries: T }
-  | { status: "error" }
-  | { status: "loading" };
-
 export function registryCollection<K extends RegistryKind>(connection: Connection, kind: K) {
-  const definition = registryDefinitions[kind];
-  const load = async (conn: Connection): Promise<RegistryResult<RegistryEntries[K]>> => {
-    try {
-      return {
-        status: "ready",
-        entries: definition.decode(await conn.sendMessagePromise({ type: definition.command })),
-      };
-    } catch {
-      return { status: "error" };
-    }
-  };
-  let latest: Promise<RegistryResult<RegistryEntries[K]>>;
-  function refresh(conn: Connection) {
-    const request: Promise<RegistryResult<RegistryEntries[K]>> = load(conn).then((result) =>
-      request === latest ? result : latest,
-    );
-    latest = request;
-    return request;
-  }
-  return getCollection(connection, `_haPanel/registry/${kind}`, refresh, async (conn, store) => {
-    try {
-      return await conn.subscribeEvents(() => {
-        void refresh(conn).then((result) => store.setState(result, true));
-      }, definition.event);
-    } catch {
-      store.setState({ status: "error" }, true);
-      return () => {};
-    }
-  });
+  const { command, event, decode } = registryDefinitions[kind];
+  return listCollection(connection, `_haPanel/registry/${kind}`, { command, event, decode });
 }

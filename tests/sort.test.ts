@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { SortButton } from "../src/theme/SortButton";
 import { nextSort, sortBy } from "../src/theme/sort";
 
 it("sorts numbers numerically, text naturally and empty values last", () => {
@@ -25,4 +28,20 @@ it("reverses the sorted column and starts another one ascending", () => {
   expect(nextSort(sorted, "name").direction).toBe("descending");
   expect(nextSort(nextSort(sorted, "name"), "name").direction).toBe("ascending");
   expect(nextSort(sorted, "area")).toEqual({ key: "area", direction: "ascending" });
+});
+
+it("says the direction in the button only where asked and sorted", () => {
+  const render = (column: string, announce?: boolean) =>
+    renderToStaticMarkup(
+      createElement(SortButton<string>, {
+        label: "Name",
+        column,
+        sort: { key: "name", direction: "ascending" },
+        onSort: () => {},
+        announce,
+      }),
+    );
+  expect(render("name", true)).toContain("sorted ascending");
+  expect(render("id", true)).not.toContain("sorted");
+  expect(render("name")).not.toContain("sorted");
 });

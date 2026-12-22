@@ -1,5 +1,11 @@
 import { expect, it, vi } from "vitest";
-import { createHassStore, selectDomain, selectEntities } from "../src/data/hass-store";
+import { sameAttributes } from "../src/binding/state";
+import {
+  createHassStore,
+  selectDomain,
+  selectEntities,
+  selectStates,
+} from "../src/data/hass-store";
 import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
@@ -61,6 +67,20 @@ it("keeps a domain's selection until one of its entities changes, appears or goe
   const next = { ...state, state: "22" };
   store.set({ ...snapshot, states: { [id]: next } });
   expect(select()).toEqual({ [id]: next });
+  store.set({ ...snapshot, states: {} });
+  expect(select()).toEqual({});
+});
+
+it("follows attributes and entities, not state values alone", () => {
+  const store = createHassStore();
+  const select = selectStates(store, "", sameAttributes);
+  store.set(snapshot);
+  const selection = select();
+  store.set({ ...snapshot, states: { [id]: { ...state, state: "22" } } });
+  expect(select()).toBe(selection);
+  const renamed = { ...state, attributes: { friendly_name: "Renamed" } };
+  store.set({ ...snapshot, states: { [id]: renamed } });
+  expect(select()).toEqual({ [id]: renamed });
   store.set({ ...snapshot, states: {} });
   expect(select()).toEqual({});
 });

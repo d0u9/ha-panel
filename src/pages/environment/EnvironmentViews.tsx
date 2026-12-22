@@ -14,7 +14,7 @@ import { referenceFor } from "../../data/entity-policy";
 import { useAllStates } from "../../data/hass-hooks";
 import type { EntityPolicyEditor } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
-import { ariaSort, SortButton } from "../../theme/SortButton";
+import { SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";
 import historyLabels from "./history/en.json";
 import { useHistoryTrigger } from "./history/HistoryInteractions";
@@ -390,6 +390,30 @@ function ReadingToolbar({
   );
 }
 
+const readingColumns = [
+  { column: "name", label: labels.entity, className: undefined },
+  { column: "id", label: labels.entityId, className: "reading-list__entity-id" },
+  { column: "value", label: labels.currentValue, className: "reading-list__value" },
+] as const;
+
+function ReadingHeader({
+  sort,
+  onSort,
+}: {
+  sort: SortState<ReadingColumn>;
+  onSort: (next: SortState<ReadingColumn>) => void;
+}) {
+  return (
+    <div className="reading-list__columns reading-list__header">
+      {readingColumns.map(({ column, label, className }) => (
+        <span key={column} className={className}>
+          <SortButton label={label} column={column} sort={sort} onSort={onSort} announce />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function ReadingList({
   readings,
   layout,
@@ -455,17 +479,7 @@ function ReadingList({
         />
       ) : (
         <div className="reading-list__table">
-          <div className="reading-list__columns reading-list__header">
-            <span>
-              <SortButton label={labels.entity} column="name" sort={sort} onSort={setSort} />
-            </span>
-            <span className="reading-list__entity-id">
-              <SortButton label={labels.entityId} column="id" sort={sort} onSort={setSort} />
-            </span>
-            <span className="reading-list__value">
-              <SortButton label={labels.currentValue} column="value" sort={sort} onSort={setSort} />
-            </span>
-          </div>
+          <ReadingHeader sort={sort} onSort={setSort} />
           {groups.map((group) => (
             <section
               key={group.id}

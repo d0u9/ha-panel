@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { sameAttributes } from "../../binding/state";
 import type { Subpage } from "../../core/subpage";
 import { distributionError } from "../../data/collections/distribution";
 import {
@@ -7,7 +8,7 @@ import {
   type NativeDistribution,
   type ValidationResult,
 } from "../../data/distribution";
-import { useAllStates } from "../../data/hass-hooks";
+import { useStatesBy } from "../../data/hass-hooks";
 import { useDistribution } from "../../data/use-distribution";
 import { useRegistries } from "../../data/use-registries";
 import { createDistributionChoices, type DistributionChoices } from "./choices";
@@ -139,7 +140,7 @@ function DraftEditor({
   catalog: DistributionCatalog;
   n8n: ReturnType<typeof useDistribution>;
 }) {
-  const states = useAllStates();
+  const states = useStatesBy(sameAttributes);
   const { model } = useRegistries(registries);
   const choices = useMemo(() => createDistributionChoices(states, model), [states, model]);
   const [result, setResult] = useState<{

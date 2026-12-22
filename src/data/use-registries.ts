@@ -1,27 +1,17 @@
-import { useMemo, useSyncExternalStore } from "react";
+import type { Connection } from "home-assistant-js-websocket";
+import { useMemo } from "react";
 import { registryCollection } from "./collections/registries";
-import { useHassStore } from "./hass-hooks";
 import { createRegistryModel, type RegistryKind } from "./registry-model";
+import { useCollection } from "./use-collection";
 
-const loading = { status: "loading" } as const;
-const error = { status: "error" } as const;
 const empty: readonly never[] = [];
 
 function useRegistry<K extends RegistryKind>(kind: K, enabled: boolean) {
-  const store = useHassStore();
-  const connection = useSyncExternalStore(store.subscribe, () => store.get()?.connection);
-  const collection = useMemo(
-    () => (enabled && connection ? registryCollection(connection, kind) : undefined),
-    [connection, enabled, kind],
+  const open = useMemo(
+    () => (enabled ? (connection: Connection) => registryCollection(connection, kind) : undefined),
+    [enabled, kind],
   );
-  const selection = useMemo(
-    () => ({
-      subscribe: (notify: () => void) => collection?.subscribe(notify) ?? (() => {}),
-      snapshot: () => collection?.state ?? (enabled && !connection ? error : loading),
-    }),
-    [collection, connection, enabled],
-  );
-  return useSyncExternalStore(selection.subscribe, selection.snapshot);
+  return useCollection(open);
 }
 
 export function useRegistries(required: readonly RegistryKind[]) {

@@ -7,15 +7,14 @@ import {
   type NativeDistribution,
   type PublicationStatus,
 } from "../distribution";
-import { isRecord } from "../record";
+import { errorMessage } from "../record";
 
 type CatalogState =
   | { status: "ready"; catalog: DistributionCatalog }
   | { status: "error"; message: string };
 
 export function distributionError(error: unknown): string {
-  if (isRecord(error) && typeof error.message === "string") return error.message;
-  return "n8n request failed.";
+  return errorMessage(error, "n8n request failed.");
 }
 
 export function distributionCatalog(connection: Connection) {

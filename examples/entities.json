@@ -81,5 +81,36 @@
       "friendly_name": "Example low battery",
       "last_triggered": null
     }
+  },
+  {
+    "entity_id": "sensor.example_last_successful_automatic_backup",
+    "state": "2026-01-01T04:45:00+00:00",
+    "attributes": {
+      "friendly_name": "Example last successful automatic backup"
+    }
+  },
+  {
+    "entity_id": "sensor.example_last_attempted_automatic_backup",
+    "state": "2026-01-02T04:45:00+00:00",
+    "attributes": {
+      "friendly_name": "Example last attempted automatic backup"
+    }
+  },
+  {
+    "entity_id": "sensor.example_next_scheduled_automatic_backup",
+    "state": "2026-01-03T04:45:00+00:00",
+    "attributes": {
+      "friendly_name": "Example next scheduled automatic backup"
+    }
+  },
+  {
+    "entity_id": "update.example_hub_firmware",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Example hub firmware",
+      "title": "Example hub",
+      "installed_version": "1.0.0",
+      "latest_version": "1.1.0"
+    }
   }
 ]

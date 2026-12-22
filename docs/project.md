@@ -296,6 +296,31 @@ Choosing a name opens HA's own page for it: the editor by unique ID, which HA
 turns into its read-only view for an automation it cannot edit, or that view
 directly for one without an ID. The panel never enables, runs or edits one.
 
+## System Health subpage
+
+System Health is registered at `/ha-panel-system-health` with `require_admin: true`,
+because HA offers discoveries and backups to administrators only. It answers one
+question: what needs action now. It is live and read-only, stores nothing, and
+every item links to HA's own page for it.
+
+- **Needs attention:** repairs that are not ignored, integrations that failed to
+  set up and are not disabled, YAML integrations HA could not set up, and failed
+  sign-in attempts. HA itself raises a
+  repair for a failed automatic backup and for an integration that needs a new
+  sign-in, so the page takes both from there and decides neither again. HA Panel's
+  own configuration problems are repairs too.
+- **Updates:** the `update` entities HA reports as available, under the panel
+  visibility rules. HA Core itself appears only where HA provides an entity for it.
+- **Discovered:** what HA found and offers to set up, from any discovery source.
+- **Backup:** the last successful, last attempted and next automatic backup, from
+  the entities of HA's Backup integration.
+
+HA keeps failed sign-ins only as one notification that the next one replaces, so
+this is a hint and not a security record. Titles use HA's English texts and fall
+back to HA's identifiers. An empty section is called empty only once every source
+has answered; a source that fails is named with its reason. A backup time that
+cannot be read is shown as unknown, never as a backup that did not happen.
+
 ## Entity management and reproducible deployment
 
 Implementation checklist. Follow the mandatory runtime discovery, transport

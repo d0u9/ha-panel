@@ -35,21 +35,27 @@ export function selectEntities(store: HassStore, ids: readonly string[]) {
   };
 }
 
-/** The states of one domain; the same object until one of them changes, appears or goes. */
-export function selectDomain(store: HassStore, domain: string) {
+export type SameState = (next: HassEntityState, previous: HassEntityState) => boolean;
+
+/** States by ID prefix; the same object until one appears, goes or stops being the same. */
+export function selectStates(store: HassStore, prefix: string, same: SameState) {
   let source: HassEntityStates | undefined;
   let previous: HassEntityStates = {};
   return () => {
     const states = store.get()?.states;
     if (states === source) return previous;
     source = states;
-    const next = Object.entries(states ?? {}).filter(([id]) => id.startsWith(`${domain}.`));
+    const next = Object.entries(states ?? {}).filter(([id]) => id.startsWith(prefix));
     if (
       next.length !== Object.keys(previous).length ||
-      next.some(([id, state]) => previous[id] !== state)
+      next.some(([id, state]) => !previous[id] || !same(state, previous[id]))
     ) {
       previous = Object.fromEntries(next);
     }
     return previous;
   };
+}
+
+export function selectDomain(store: HassStore, domain: string) {
+  return selectStates(store, `${domain}.`, Object.is);
 }

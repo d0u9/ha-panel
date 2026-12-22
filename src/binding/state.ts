@@ -157,6 +157,28 @@ export function automationState(state?: HassEntityState) {
   return { status, lastTriggered } as const;
 }
 
+/** An available update's facts; undefined for other entities and when nothing is to install. */
+export function updateState(state?: HassEntityState) {
+  if (entityMetadata(state).domain !== "update" || state?.state !== "on") return undefined;
+  const { title, installed_version, latest_version } = state.attributes;
+  return {
+    title: textAttribute(title),
+    installed: textAttribute(installed_version),
+    latest: textAttribute(latest_version),
+  };
+}
+
+/** A timestamp entity's time in milliseconds; null when HA has none, undefined when unreadable. */
+export function timeState(state?: HassEntityState) {
+  const time = Date.parse(textAttribute(state?.state) ?? "");
+  return Number.isFinite(time) ? time : state?.state === "unknown" ? null : undefined;
+}
+
+/** Whether only the state value may differ, so names and attributes are the same. */
+export function sameAttributes(next: HassEntityState, previous: HassEntityState) {
+  return next.attributes === previous.attributes;
+}
+
 export function entityDetails(state?: HassEntityState) {
   return {
     value: stateText(state?.state),
