@@ -61,13 +61,15 @@ class AccountPolicy:
 
     async def reconcile(self):
         async with self.lock:
-            failures = []
             try:
                 content, _, _ = await asyncio.to_thread(self.store.read, SECTION, FILE)
                 declared = decode_accounts(content)
                 passwords = (await asyncio.to_thread(read_credentials, self.credentials)).get(SECTION, {})
             except ValueError as error:
-                declared, passwords, failures = {}, {}, [{"error": str(error)}]
+                # Nothing is known to be undeclared, so no account is touched.
+                self.home.report(SECTION, [{"error": str(error)}])
+                return
+            failures = []
             wanted = [ClosedAccount(account.username) for account in await self.home.read(Account) if account.managed and account.username not in declared]
             for username, account in declared.items():
                 if username in passwords:

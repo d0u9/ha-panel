@@ -149,6 +149,16 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.auth.updates, [])
         self.assertEqual(self.problems()["failures"], [{"account": "bob", "error": "No password in the credentials file."}])
 
+    async def test_unreadable_configuration_is_reported_and_touches_no_account(self):
+        await self.run_policy([user("carol")], [], {})
+        self.assertEqual(self.auth.updates, [])
+        self.assertEqual(self.problems()["failures"], [{"error": "Invalid account configuration."}])
+        self.policy.store.read = lambda *args: (b"{}", "", "")
+        Path(self.policy.credentials).write_text("{broken")
+        await self.policy.reconcile()
+        self.assertEqual(self.auth.updates, [])
+        self.assertEqual(self.problems()["failures"], [{"error": "Credentials file is not JSON."}])
+
     async def test_nothing_is_touched_before_onboarding(self):
         await self.run_policy([user("carol")], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, onboarded=False)
         self.assertEqual((self.auth.created, self.auth.updates), ([], []))

@@ -571,7 +571,8 @@ this panel and are deleted, never migrated.
    onboarding, at startup and on save, missing accounts are created, group,
    name and active state are put back, a password that no longer validates
    is reset, and undeclared accounts are deactivated, never deleted; the
-   owner keeps its group. The deployment's onboarding (first install only)
+   owner keeps its group. While the section or the credentials file cannot be
+   read, no account is touched and the error is reported. The deployment's onboarding (first install only)
    stays the one bootstrap step. The credentials file lives outside `/config`
    so HA backups never hold it.
 
