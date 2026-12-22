@@ -75,6 +75,8 @@ def load(areas, labels, devices):
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": helpers,
+        # The layer also serves pages; nothing here uses that.
+        "test_ha_panel.ha.serve": Mock(),
     }
     with patch.dict(sys.modules, modules):
         home = importlib.import_module("test_ha_panel.ha.home")

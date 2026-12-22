@@ -287,7 +287,8 @@ class PanelStore:
         document = files.get(definition.document)
         with self.lock:
             if document is not None:
-                if not definition.external_path and self.current_revision(section, definition.document) != expected:
+                # A repeated save finds its own document stored: that is success, not a conflict.
+                if not definition.external_path and self.current_revision(section, definition.document) not in (expected, revision(document)):
                     raise Conflict()
                 referenced = self.check_document(section, document, files)
             for name, content in files.items():
@@ -407,8 +408,11 @@ class PanelStore:
             return self.conflict_path(section, version).read_bytes()
 
     def resolve_conflict(self, section, version):
+        """Remove a preserved version; one already gone is resolved."""
         with self.lock:
             path = self.conflict_path(section, version)
+            if not path.exists():
+                return
             path.unlink()
             self.sync_directory(path.parent)
 
@@ -416,7 +420,7 @@ class PanelStore:
         if not valid_string(version, r"[a-f0-9]{64}"):
             raise FileNotFoundError(version)
         path = self.conflict_folder(section) / f"{version}.zip"
-        if not path.is_file() or path.resolve() != path:
+        if path.resolve() != path:
             raise FileNotFoundError(version)
         return path
 
@@ -608,6 +612,9 @@ class PanelStore:
 
     @staticmethod
     def atomic_write(path, content):
+        """Replace the file durably; one that already holds the content is left alone."""
+        if path.is_file() and path.read_bytes() == content:
+            return
         fd, temporary = tempfile.mkstemp(dir=path.parent)
         try:
             with os.fdopen(fd, "wb") as stream:

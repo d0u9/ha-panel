@@ -124,7 +124,7 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         declaration = {"mqtt": {"steps": {"broker": {"broker": "example.invalid"}}, "secrets": ["password"]}}
         store = SimpleNamespace(read=lambda *_: (json.dumps(declaration).encode(), "", ""),
                                 prepare_pending=lambda _: "revision", statuses=lambda: {})
-        policy = integrations.IntegrationPolicy(hass, store, None, True)
+        policy = integrations.IntegrationPolicy(hass, Mock(), store, None, True)
         await policy.reconcile()
         details = json.loads(issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
         self.assertEqual(details["failures"][0]["integration"], "mqtt")

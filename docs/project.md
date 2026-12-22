@@ -96,7 +96,8 @@ one place, so a change in one part stays there.
   `ha_panel/` messages and the document formats they carry. The backend is the
   authority on validity and permission; frontend checks only help the user.
 - In the frontend only `src/backend/` names a path or message. In the backend
-  only the API module does, and it calls handlers that know no request object.
+  only `api.py` and `distribution.py` do, and their handlers know no Home
+  Assistant object.
 - API messages carry the panel's own terms, never a Home Assistant object.
 
 ### Panel and Home Assistant
@@ -124,7 +125,7 @@ how a capability works, only the layer changes.
 - Browser results are loading, ready or failed with a reason. The browser
   interfaces only read.
 - Backend kinds are area, label, device, entity, account, integration, proxy
-  and YAML document. `wanted.py` declares them; each has one entry in the
+  and YAML document. `wanted.py` declares them, and `serving.py` what `serve` offers; each has one entry in the
   layer's registry of kinds.
 - The layer uses Home Assistant's documented interfaces. A capability without
   one is listed here for a decision before it is used.
@@ -137,7 +138,8 @@ how a capability works, only the layer changes.
 Moved so far, each step deleting the old code and tightening the guards:
 
 - [x] Backend areas, labels and devices through `ensure`, `watch` and `report`.
-- [ ] Panel API: `src/backend/` with `channel`, and backend `serve`.
+- [x] Backend `serve`: the panel API and pages.
+- [ ] Browser `channel` and `src/backend/`.
 - [ ] Backend entities, accounts, integrations, proxy and YAML documents, and `read`.
 - [ ] Browser `session`, `home`, `history` and `health`.
 

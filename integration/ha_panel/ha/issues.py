@@ -32,9 +32,3 @@ def report_issue(hass, kind, section, failures):
         translation_key=kind,
         translation_placeholders={"section": section, "details": json.dumps({"failures": failures})[:DETAILS_LIMIT]},
     )
-
-
-def report_conflicts(hass, statuses):
-    for section, state in statuses.items():
-        report_issue(hass, "read", section, [{"error": state["error"]}] if state.get("error") else [])
-        report_issue(hass, "conflict", section, [{"versions": len(state["conflicts"])}] if state["conflicts"] else [])

@@ -32,6 +32,7 @@ something without a row adds the row and its owner in the same change.
 | Resolve backend entity references                                       | `integration/ha_panel/entity_reference.py`                                                | duplicate registry matching in publication handlers                 |
 | Resolve authored entity references and panel visibility                 | `src/data/entity-policy.ts`, `src/data/use-entity-policy.ts`                              | per-page hidden lists or entity-name matching                       |
 | Apply administrator-authored HA entity settings                         | `integration/ha_panel/entity_policy.py`                                                   | frontend-only reconciliation or registry file writes                |
+| Offer a path, message or page to the frontend                           | `integration/ha_panel/serving.py` terms, served by `integration/ha_panel/ha/serve.py`     | HA views, WebSocket commands or request objects in handlers         |
 | Read, change, watch or report to Home Assistant from the backend        | `integration/ha_panel/ha/home.py`, asked in the terms of `integration/ha_panel/wanted.py` | HA imports, `hass` or HA field names in other modules               |
 | Apply administrator-authored areas, labels and device placement         | `integration/ha_panel/registry_policy.py`                                                 | registry writes from other modules or one-shot setup scripts        |
 | Apply administrator-authored reverse proxy settings to HA's HTTP store  | `integration/ha_panel/http_policy.py`                                                     | `http:` YAML, which HA imports once, or one-shot setup scripts      |
@@ -79,6 +80,8 @@ Guarded now:
   shrinks, and lets the layer import only the panel's terms.
   `tests/backend/test_home_boundary.py` runs a reconciler with an invented home
   and no HA module.
+- `tests/backend/test_api.py` drives the panel API without Home Assistant and checks that a
+  repeated save or conflict resolution gives the same answer.
 - `tests/guards.test.ts` confines panel API paths and messages to the listed data
   modules and checks that the frontend and backend name the same messages.
 

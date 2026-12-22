@@ -76,7 +76,16 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(empty.read("environment", "layout.json")[:2], (layout, version))
         self.assertEqual(empty.read("environment", "plan.png")[0], b"png")
         with self.assertRaises(Conflict):
-            empty.save_section("environment", {"layout.json": layout}, None)
+            empty.save_section("environment", {"layout.json": layout + b"\n"}, None)
+
+    def test_repeating_a_save_succeeds_without_writing(self):
+        _, version, _ = self.store.read("environment", "layout.json")
+        document = self.initial + b"\n"
+        saved = self.store.save("environment", "layout.json", document, version)
+        before = self.layout.stat()
+        # The client lost the first answer and sends the same save again.
+        self.assertEqual(self.store.save("environment", "layout.json", document, version), saved)
+        self.assertEqual((self.layout.stat().st_ino, self.layout.stat().st_mtime_ns), (before.st_ino, before.st_mtime_ns))
 
     def test_new_image_replaces_the_unreferenced_one(self):
         _, version, _ = self.store.read("environment", "layout.json")
@@ -249,6 +258,7 @@ class DesiredPackageTest(unittest.TestCase):
             self.assertEqual(json.loads(archive.read("environment/layout.json")), edited)
         restarted.export_package()
         self.assertEqual(restarted.statuses()["environment"]["status"], "conflict")
+        restarted.resolve_conflict("environment", version)
         restarted.resolve_conflict("environment", version)
         self.assertEqual(restarted.statuses()["environment"]["status"], "consistent")
 

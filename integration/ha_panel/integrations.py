@@ -10,7 +10,8 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .credentials import read_credentials
 from .mqtt_adapter import Mqtt
-from .ha.issues import report_conflicts, report_unapplied
+from .conflicts import report_conflicts
+from .ha.issues import report_unapplied
 from .store import InvalidData, Section
 from .retry import PendingRetry
 
@@ -54,8 +55,9 @@ def decode_document(content):
 
 
 class IntegrationPolicy:
-    def __init__(self, hass, store, credentials, changed):
+    def __init__(self, hass, home, store, credentials, changed):
         self.hass = hass
+        self.home = home
         self.store = store
         self.credentials = credentials
         self.changed = changed
@@ -105,4 +107,4 @@ class IntegrationPolicy:
             # An unreachable broker may recover without emitting a config-entry event.
             self.retry_timer.update(bool(pending and failures))
             report_unapplied(self.hass, SECTION, {"failures": failures, "missing": []})
-            report_conflicts(self.hass, await self.hass.async_add_executor_job(self.store.statuses))
+            report_conflicts(self.home, await self.hass.async_add_executor_job(self.store.statuses))

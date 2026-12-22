@@ -1,47 +1,93 @@
-"""Verify the save precondition read from request headers."""
+"""Drive the panel API with a real store and no Home Assistant."""
 
-import importlib.util
+import json
 from pathlib import Path
 import sys
-from types import ModuleType, SimpleNamespace
+import tempfile
+from types import ModuleType
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, Mock
 
+ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
+package = ModuleType("ha_panel_api_test")
+package.__path__ = [str(ROOT)]
+sys.modules[package.__name__] = package
 
-def load_api():
-    package = ModuleType("ha_panel_api_test")
-    package.__path__ = []
-    modules = {
-        "aiohttp": SimpleNamespace(web=MagicMock()),
-        "homeassistant": SimpleNamespace(),
-        "homeassistant.components": SimpleNamespace(websocket_api=MagicMock()),
-        "homeassistant.components.http": SimpleNamespace(HomeAssistantView=object),
-        "homeassistant.core": SimpleNamespace(callback=lambda function: function),
-        "voluptuous": MagicMock(),
-        "ha_panel_api_test": package,
-        "ha_panel_api_test.store": SimpleNamespace(Conflict=Exception, InvalidData=Exception),
-        "ha_panel_api_test.ha.issues": SimpleNamespace(report_conflicts=MagicMock()),
-    }
-    path = Path(__file__).resolve().parents[2] / "integration/ha_panel/api.py"
-    spec = importlib.util.spec_from_file_location("ha_panel_api_test.api", path)
-    api = importlib.util.module_from_spec(spec)
-    with patch.dict(sys.modules, modules):
-        spec.loader.exec_module(api)
-    return api
+from ha_panel_api_test import api  # noqa: E402
+from ha_panel_api_test.serving import Caller, Request, Route  # noqa: E402
+from ha_panel_api_test.store import PanelStore, Section  # noqa: E402
+
+ALICE, BOB = Caller("alice", True), Caller("bob", False)
+RULES = json.dumps([{"ref": {"entityId": "sensor.example_temperature"}, "hidden": True}]).encode()
 
 
 class ExpectedRevisionTest(unittest.TestCase):
-    def test_weak_etag_from_a_proxy_names_the_same_revision(self):
-        api = load_api()
-        request = SimpleNamespace(headers={"If-Match": 'W/"abc"'})
-        self.assertEqual(api.expected_revision(request), '"abc"')
+    def test_a_proxy_rewritten_etag_names_the_same_revision(self):
+        for sent in ('"abc"', 'W/"abc"', '"abc-zstd"'):
+            with self.subTest(sent=sent):
+                self.assertEqual(api.expected_revision({"If-Match": sent}), '"abc"')
 
-    def test_encoding_suffix_from_a_proxy_names_the_same_revision(self):
-        api = load_api()
-        request = SimpleNamespace(headers={"If-Match": '"abc-zstd"'})
-        self.assertEqual(api.expected_revision(request), '"abc"')
 
-    def test_strong_etag_is_kept(self):
-        api = load_api()
-        request = SimpleNamespace(headers={"If-Match": '"abc"'})
-        self.assertEqual(api.expected_revision(request), '"abc"')
+class PanelApiTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        native = Section("example.yaml", lambda _: None, external_path=Path(folder.name).resolve() / "example.yaml")
+        self.store = PanelStore(Path(folder.name).resolve() / "data", {"example": native})
+        self.reconciler, self.home = Mock(reconcile=AsyncMock()), Mock()
+        self.api = api.PanelApi(self.home, self.store, {"entity-manager": self.reconciler})
+        self.offers = self.api.offers(None)
+
+    async def call(self, method, path, caller=ALICE, params=None, **request):
+        route, = [offer for offer in self.offers if isinstance(offer, Route) and (offer.method, offer.path) == (method, api.BASE + path)]
+        fields = {"query": {}, "headers": {}} | request
+        return await route.handle(Request(caller, params or {}, **fields))
+
+    def document(self):
+        return {"section": "entity-manager", "filename": "entity-policy.json"}
+
+    async def test_a_repeated_save_gives_the_same_answer(self):
+        read = await self.call("get", "/{section}/{filename}", BOB, self.document())
+        changes = []
+        cancel = self.api.listen(changes.append)
+        save = {"params": self.document(), "headers": {"If-Match": read.headers["ETag"]}}
+        first = await self.call("put", "/{section}/{filename}", content=RULES, **save)
+        self.assertEqual(first.status, 204)
+        self.assertEqual(await self.call("put", "/{section}/{filename}", content=RULES, **save), first)
+        self.assertEqual(changes, [{"section": "entity-manager"}] * 2)
+        self.assertEqual((await self.call("put", "/{section}/{filename}", content=b"[]", **save)).status, 412)
+        cancel()
+        cancel()
+        self.reconciler.reconcile.assert_awaited()
+
+    async def test_refusals_have_their_own_status(self):
+        put = ("put", "/{section}/{filename}")
+        self.assertEqual((await self.call(*put, params=self.document(), content=RULES)).status, 428)
+        version = {"If-Match": (await self.call("get", "/{section}/{filename}", params=self.document())).headers["ETag"]}
+        self.assertEqual((await self.call(*put, params=self.document(), headers=version, content=b"{}")).status, 400)
+        self.assertEqual((await self.call("get", "/{section}/{filename}", params={"section": "none", "filename": "a.json"})).status, 404)
+        native = {"section": "example", "filename": "example.yaml"}
+        self.assertEqual((await self.call("get", "/{section}/{filename}", BOB, native)).status, 403)
+
+    async def test_a_section_save_needs_distinct_named_files(self):
+        for parts in ((), ((None, b""),), (("a.svg", b"1"), ("a.svg", b"2"))):
+            with self.subTest(parts=parts):
+                reply = await self.call("put", "/{section}", params={"section": "environment"}, headers={"If-None-Match": "*"}, parts=parts)
+                self.assertEqual(reply.status, 400)
+
+    async def test_resolving_a_conflict_twice_succeeds(self):
+        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES})
+        version, = self.store.conflict_versions("entity-manager")
+        params = {"section": "entity-manager", "version": version}
+        self.assertEqual((await self.call("get", "/conflicts/{section}/{version}", params=params)).mime, "application/zip")
+        for _ in range(2):
+            self.assertEqual((await self.call("delete", "/conflicts/{section}/{version}", params=params)).status, 204)
+        self.assertEqual((await self.call("get", "/conflicts/{section}/{version}", params=params)).status, 404)
+
+    def test_only_reading_is_open_to_everyone(self):
+        self.assertEqual([offer.path for offer in self.offers if isinstance(offer, Route) and not offer.admin],
+                         [api.BASE + "/{section}/{filename}"])
+
+
+if __name__ == "__main__":
+    unittest.main()

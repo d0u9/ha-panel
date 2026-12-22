@@ -6,6 +6,7 @@ from homeassistant.exceptions import HomeAssistantError
 from ..wanted import APPLIED, FAILED, Outcome
 from . import registries
 from .issues import UNAPPLIED, report_issue
+from .serve import serve, serve_file, serve_page
 
 KINDS = registries.KINDS
 
@@ -36,6 +37,17 @@ class Home:
 
         return cancel
 
-    def report(self, section, failures):
-        """Show the section's failures to administrators; none clears an earlier report."""
-        report_issue(self.hass, UNAPPLIED, section, failures)
+    def report(self, section, failures, kind=UNAPPLIED):
+        """Show the section's failures of one kind to administrators; none clears an earlier report."""
+        report_issue(self.hass, kind, section, failures)
+
+    def serve(self, offers):
+        """Offer each Route, Message and Stream to the panel's frontend."""
+        for offer in offers:
+            serve(self.hass, offer)
+
+    async def serve_file(self, path, file):
+        await serve_file(self.hass, path, file)
+
+    async def serve_page(self, module_url, page):
+        await serve_page(self.hass, module_url, page)
