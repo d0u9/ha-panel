@@ -12,6 +12,7 @@
             "example-alice-id": [
               "environment",
               "app-devices",
+              "automations",
               "entity-manager",
               "settings",
               "distribution"
@@ -46,6 +47,16 @@
       "config": {
         "ha_panel": {
           "entry": "distribution",
+          "title": "Example home"
+        }
+      }
+    },
+    "ha-panel-automations": {
+      "url_path": "ha-panel-automations",
+      "require_admin": true,
+      "config": {
+        "ha_panel": {
+          "entry": "automations",
           "title": "Example home"
         }
       }

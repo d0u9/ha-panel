@@ -144,6 +144,16 @@ export function displayState(
   return stateText(state?.state) ?? (state ? "Invalid" : "Missing");
 }
 
+/** An automation's own facts; undefined for other entities and for one HA only remembers. */
+export function automationState(state?: HassEntityState) {
+  if (entityMetadata(state).domain !== "automation" || state?.attributes.restored === true)
+    return undefined;
+  const time = Date.parse(textAttribute(state?.attributes.last_triggered) ?? "");
+  const status =
+    state?.state === "on" ? "enabled" : state?.state === "off" ? "disabled" : "unavailable";
+  return { status, lastTriggered: Number.isFinite(time) ? time : undefined } as const;
+}
+
 export function entityDetails(state?: HassEntityState) {
   return {
     value: stateText(state?.state),

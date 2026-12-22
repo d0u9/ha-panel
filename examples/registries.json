@@ -1,6 +1,14 @@
 {
   "entities": [
     {
+      "entity_id": "automation.example_evening_lights",
+      "id": "example-registry-automation",
+      "unique_id": "example-evening-lights",
+      "platform": "automation",
+      "area_id": "area-a",
+      "labels": ["comfort"]
+    },
+    {
       "entity_id": "sensor.example_temperature",
       "id": "example-registry-0",
       "unique_id": "example-unique-0",

@@ -46,6 +46,8 @@ something without a row adds the row and its owner in the same change.
 | Report desired configuration that is not fully applied                 | `integration/ha_panel/issues.py`                                                         | per-reconciler Repairs calls or log-only reports                    |
 | Discover and present the complete entity management inventory          | `src/pages/entity-manager/model.ts`                                                      | static entity lists or separate registry joins in components        |
 | Present app device live readings and latest state update               | `src/pages/app-devices/model.ts`                                                         | guessing online or available status from device names or timestamps |
+| Read an automation's status and last run                               | `automationState` in `src/binding/state.ts`                                              | comparing automation states or attributes in a page                 |
+| List automations and link to HA's page for one                         | `src/pages/automations/model.ts`                                                         | HA automation URLs elsewhere                                        |
 | Determine Environment reading group membership and ordering            | `src/pages/environment/list/grouping/registry.ts`                                        | grouping logic in rendering components                              |
 | Build room history cards from live reading groups                      | `src/pages/environment/history/room-model.ts`                                            | separate area resolution, sensor lists or unit inference            |
 | Select shared history chart ranges                                     | `src/core/history.ts` and `src/pages/environment/history/HistoryRangeControl.tsx`        | per-view range presets and durations                                |
@@ -107,6 +109,8 @@ Guarded now:
   independent rules, policy validation, failure decoding and admin navigation.
   `tests/backend/test_store.py` verifies conditional saves and path checks for entity policy,
   first layout saves with their image, pruning of unreferenced images and section export.
+- `tests/automations.test.ts` covers automation discovery, status, last run, links
+  to HA's pages, visibility and administrator-only access.
 - `tests/app-devices.test.ts` covers navigation order, runtime readings,
   missing data and update timestamps. `tests/registries.test.ts` checks
   integration-based discovery including registrations without enabled entities.

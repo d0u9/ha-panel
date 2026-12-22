@@ -286,6 +286,16 @@ does not establish live device connectivity. Registry changes and entity
 state updates refresh the view. The preview supplies invented registrations
 and states through the existing examples and registry collections.
 
+## Automations subpage
+
+Automations is registered at `/ha-panel-automations` with `require_admin: true`,
+because HA's own automation pages are for administrators. It is a live, read-only
+table of every automation HA runs, from `automations.yaml` and from packages, with
+its status, last run, area and labels. The panel visibility rules apply.
+Choosing a name opens HA's own page for it: the editor by unique ID, which HA
+turns into its read-only view for an automation it cannot edit, or that view
+directly for one without an ID. The panel never enables, runs or edits one.
+
 ## Entity management and reproducible deployment
 
 Implementation checklist. Follow the mandatory runtime discovery, transport

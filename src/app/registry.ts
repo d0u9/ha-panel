@@ -1,5 +1,6 @@
 import type { Subpage } from "../core/subpage";
 import { appDevices } from "../pages/app-devices";
+import { automations } from "../pages/automations";
 import { distribution } from "../pages/distribution";
 import { entityManager } from "../pages/entity-manager";
 import { environment } from "../pages/environment";
@@ -13,6 +14,7 @@ function register<T>(page: Subpage<T>): Subpage<unknown> {
 export const subpages: readonly Subpage<unknown>[] = [
   register(environment),
   register(appDevices),
+  register(automations),
   register(entityManager),
   register(distribution),
   register(settings),

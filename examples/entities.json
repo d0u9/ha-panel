@@ -65,5 +65,21 @@
     "attributes": {
       "friendly_name": "Example phone connection"
     }
+  },
+  {
+    "entity_id": "automation.example_evening_lights",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Example evening lights",
+      "last_triggered": "2026-01-01T18:30:00+00:00"
+    }
+  },
+  {
+    "entity_id": "automation.example_low_battery",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Example low battery",
+      "last_triggered": null
+    }
   }
 ]
