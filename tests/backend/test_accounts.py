@@ -154,6 +154,22 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.auth.updates, [])
         self.assertEqual(self.problems()["failures"], [{"account": "bob", "error": "No password in the credentials file."}])
 
+    async def test_without_a_list_no_account_is_managed_but_an_empty_one_closes_them(self):
+        await self.run_policy([user("carol")], None, {})
+        self.assertEqual(self.auth.updates, [])
+        self.issues.async_create_issue.assert_not_called()
+        self.policy.store.read = lambda *args: (b"{}", "", "")
+        await self.policy.reconcile()
+        self.assertEqual(self.auth.updates, [("carol", {"is_active": False})])
+
+    async def test_a_missing_document_reads_as_no_list(self):
+        accounts, _, _ = load(Mock(), Provider({}), True)
+        store = importlib.import_module("test_store").PanelStore
+        with tempfile.TemporaryDirectory() as folder:
+            content, _, _ = store(Path(folder).resolve(), {"accounts": accounts.DEFINITION}).read("accounts", "accounts.json")
+        self.assertIsNone(accounts.decode_accounts(content))
+        self.assertEqual(accounts.required_secrets(content), [])
+
     async def test_unreadable_configuration_is_reported_and_touches_no_account(self):
         await self.run_policy([user("carol")], [], {})
         self.assertEqual(self.auth.updates, [])

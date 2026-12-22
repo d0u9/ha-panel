@@ -24,9 +24,11 @@ def valid_account(username, account):
 
 
 def decode_accounts(content):
-    """Return {username: {"name", "group"}}."""
+    """Return {username: {"name", "group"}}, or None when there is no list, so accounts are not managed."""
     try:
         document = json.loads(content)
+        if document is None:
+            return None
         if isinstance(document, dict) and all(valid_account(name, account) for name, account in document.items()):
             return document
     except (ValueError, TypeError) as error:
@@ -39,10 +41,11 @@ def validate(content):
 
 
 def required_secrets(content):
-    return [f"accounts/{name}" for name in decode_accounts(content)]
+    return [f"accounts/{name}" for name in decode_accounts(content) or ()]
 
 
-DEFINITION = Section(FILE, validate, default=b"{}", required_secrets=required_secrets)
+# An empty list closes every account but the owner's, so a missing one must not read as empty.
+DEFINITION = Section(FILE, validate, default=b"null", required_secrets=required_secrets)
 
 
 class AccountPolicy:
@@ -68,6 +71,9 @@ class AccountPolicy:
             except ValueError as error:
                 # Nothing is known to be undeclared, so no account is touched.
                 self.home.report(SECTION, [{"error": str(error)}])
+                return
+            if declared is None:
+                self.home.report(SECTION, [])
                 return
             failures = []
             wanted = [ClosedAccount(account.username) for account in await self.home.read(Account) if account.managed and account.username not in declared]
