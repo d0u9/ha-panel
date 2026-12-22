@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
 import { listEntities, search } from "../src/pages/environment/entities";
-import { entity } from "./entity-fixtures";
+import { entitiesOf, entity } from "./entity-fixtures";
 
 const rows = listEntities(
-  {
+  entitiesOf({
     "light.example": entity("light.example", "on", { friendly_name: "Desk Light" }),
     "sensor.example_temperature": entity("sensor.example_temperature", "21", {
       friendly_name: "Office",
     }),
-  },
+  }),
   {
     image: { file: "plan.svg", width: 10, height: 10 },
     markers: [
@@ -56,13 +56,10 @@ it("filters and sorts by name", () => {
 
 it("discovers and searches unknown domains without requiring optional sensor attributes", () => {
   const id = "future_device.example";
-  const discovered = listEntities(
-    { [id]: entity(id, "custom state") },
-    {
-      image: { file: "plan.svg", width: 10, height: 10 },
-      markers: [],
-    },
-  );
+  const discovered = listEntities(entitiesOf({ [id]: entity(id, "custom state") }), {
+    image: { file: "plan.svg", width: 10, height: 10 },
+    markers: [],
+  });
   expect(search(discovered, "future_device", "unplaced")).toEqual([
     { id, name: id, state: "custom state", placed: false, missing: false },
   ]);

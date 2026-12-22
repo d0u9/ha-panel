@@ -1,4 +1,5 @@
-import type { BoundHistorySample, StateValue } from "../../binding/state";
+import type { StateValue } from "../../core/entity";
+import type { HistorySample } from "../../core/history";
 
 export interface Interval {
   start: number;
@@ -6,11 +7,7 @@ export interface Interval {
   reading: StateValue;
 }
 
-export function historyIntervals(
-  samples: readonly BoundHistorySample[],
-  start: number,
-  end: number,
-) {
+export function historyIntervals(samples: readonly HistorySample[], start: number, end: number) {
   return samples.flatMap((sample, index): Interval[] => {
     const left = Math.max(start, sample.time);
     const right = Math.min(end, samples[index + 1]?.time ?? end);
@@ -35,7 +32,7 @@ export function numericBounds(intervals: readonly Interval[]) {
 export interface HistorySeries {
   id: string;
   name: string;
-  samples: readonly BoundHistorySample[];
+  samples: readonly HistorySample[];
 }
 
 export interface PlotSeries {

@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { panelNavigation } from "../src/app/navigation";
 import { subpages } from "../src/app/registry";
 import { createRegistryModel } from "../src/data/registry-model";
+import { toAutomation } from "../src/ha/entity";
+import { toMount, toMounts } from "../src/ha/host";
 import { automationRows, sortValue } from "../src/pages/automations/model";
 import { sortBy } from "../src/theme/sort";
 import { entity } from "./entity-fixtures";
@@ -25,7 +27,7 @@ const all = () => true;
 
 function rows(...states: ReturnType<typeof entity>[]) {
   return automationRows(
-    Object.fromEntries(states.map((state) => [state.entity_id, state])),
+    states.flatMap((state) => toAutomation(state) ?? []),
     registry,
     all,
   );
@@ -68,8 +70,14 @@ it("keeps a broken automation, and leaves out deleted and hidden ones", () => {
   const deleted = entity("automation.example_deleted", "unavailable", { restored: true });
   expect(
     rows(broken, deleted).map(({ id, status, lastTriggered }) => [id, status, lastTriggered]),
-  ).toEqual([[broken.entity_id, "unavailable", undefined]]);
-  expect(automationRows({ [broken.entity_id]: broken }, registry, () => false)).toEqual([]);
+  ).toEqual([[broken.entity_id, "broken", undefined]]);
+  expect(
+    automationRows(
+      [toAutomation(broken)].flatMap((item) => item ?? []),
+      registry,
+      () => false,
+    ),
+  ).toEqual([]);
 });
 
 it("sorts by the time an automation last ran, with never-run ones last", () => {
@@ -98,13 +106,13 @@ it("opens for assigned administrators only", () => {
     require_admin: true,
     config: { ha_panel: { entry: "automations" } },
   };
-  const open = (is_admin: boolean) =>
+  const open = (admin: boolean) =>
     panelNavigation(
       subpages,
-      mount,
+      toMount(mount),
       { prefix: "/ha-panel-automations", path: "" },
-      { main, mount },
-      { id, is_admin },
+      toMounts({ main, mount }),
+      { id, admin },
     );
   expect(open(true).selected?.id).toBe("automations");
   expect(open(true).links.map(({ href }) => href)).toEqual(["/ha-panel-automations"]);

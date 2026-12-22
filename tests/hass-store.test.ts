@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { sameAttributes } from "../src/binding/state";
+import { sameAttributes } from "../src/ha/entity";
 import { createHassStore, selectDomain, selectEntities, selectStates } from "../src/ha/hass-store";
 import { entity } from "./entity-fixtures";
 

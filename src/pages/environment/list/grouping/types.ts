@@ -1,5 +1,6 @@
 import type { NamedReference } from "../../../../core/reference";
-import type { RegistryKind, RegistryModel } from "../../../../data/registry-model";
+import type { RegistryKind } from "../../../../core/registry";
+import type { RegistryModel } from "../../../../data/registry-model";
 import type { Layout } from "../../layout/model";
 import type { EntityReading } from "../../usePlacedEntities";
 

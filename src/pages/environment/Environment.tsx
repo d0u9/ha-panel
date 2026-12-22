@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { usePanelFileAccess, usePanelImage } from "../../backend/panel-data";
 import type { PageProps } from "../../core/subpage";
 import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
-import { useUser } from "../../ha/hass-hooks";
+import { useUser } from "../../ha/session";
 import { SaveActions } from "../../theme/SaveActions";
 import { EmptyPlan } from "./EmptyPlan";
 import { EntityPanel } from "./EntityPanel";
@@ -189,7 +189,7 @@ function EnvironmentWorkspace({
   folder: URL;
   narrow: boolean;
 }) {
-  const admin = useUser()?.is_admin === true;
+  const admin = useUser()?.admin === true;
   const editor = useLayoutEditor({ layout: loaded, version }, admin);
   const policy = useEntityPolicyEditor(listLabels.saveHiddenFailed);
   const navigation = usePlanNavigation();

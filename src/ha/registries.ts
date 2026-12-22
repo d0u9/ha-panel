@@ -1,7 +1,9 @@
 import type { Connection } from "home-assistant-js-websocket";
-import { optionalString, records, requiredString } from "../../core/record";
-import type { RegistryEntries, RegistryKind } from "../registry-model";
+import { useMemo } from "react";
+import { optionalString, records, requiredString } from "../core/record";
+import type { RegistryEntries, RegistryKind } from "../core/registry";
 import { listCollection } from "./list";
+import { useCollection } from "./use-collection";
 
 function labelIds(value: unknown): string[] {
   if (value === undefined) return [];
@@ -100,4 +102,13 @@ export const registryDefinitions: {
 export function registryCollection<K extends RegistryKind>(connection: Connection, kind: K) {
   const { command, event, decode } = registryDefinitions[kind];
   return listCollection(connection, `_haPanel/registry/${kind}`, { command, event, decode });
+}
+
+/** What Home Assistant has registered of one kind; without `enabled` it is not asked for. */
+export function useRegistryEntries<K extends RegistryKind>(kind: K, enabled = true) {
+  const open = useMemo(
+    () => (enabled ? (connection: Connection) => registryCollection(connection, kind) : undefined),
+    [enabled, kind],
+  );
+  return useCollection(open);
 }

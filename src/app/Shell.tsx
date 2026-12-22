@@ -1,15 +1,15 @@
 import { House } from "lucide-react";
 import { useState } from "react";
 import { usePanelData } from "../backend/panel-data";
-import type { Panel, Route } from "../core/panel";
+import type { Mount, Route } from "../core/session";
 import type { DataSubpage, Subpage } from "../core/subpage";
-import { usePanels, useUser } from "../ha/hass-hooks";
+import { useMounts, useUser } from "../ha/session";
 import labels from "./en.json";
 import { panelNavigation } from "./navigation";
 import { subpages } from "./registry";
 
 interface ShellProps {
-  panel?: Panel;
+  mount?: Mount;
   route?: Route;
   narrow: boolean;
 }
@@ -46,11 +46,11 @@ function KeptPages({
   ));
 }
 
-export function Shell({ panel, route, narrow }: ShellProps) {
+export function Shell({ mount, route, narrow }: ShellProps) {
   const user = useUser();
-  const panels = usePanels();
-  const title = panel?.config?.ha_panel?.title;
-  const { selected, links } = panelNavigation(subpages, panel, route, panels, user);
+  const mounts = useMounts();
+  const title = mount?.title;
+  const { selected, links } = panelNavigation(subpages, mount, route, mounts, user);
   const [visited, setVisited] = useState<readonly string[]>([]);
   if (selected && !visited.includes(selected.id)) setVisited([...visited, selected.id]);
   const allowed = new Set(links.map(({ id }) => id));

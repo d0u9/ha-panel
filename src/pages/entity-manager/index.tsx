@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import type { RegistryKind } from "../../core/registry";
 import type { Subpage } from "../../core/subpage";
 import {
   createEntityPolicy,
@@ -6,11 +7,11 @@ import {
   type EntitySettings,
   referenceKey,
 } from "../../data/entity-policy";
-import type { RegistryKind, RegistryModel } from "../../data/registry-model";
+import type { RegistryModel } from "../../data/registry-model";
 import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
 import { useRegistries } from "../../data/use-registries";
-import { useAllStates } from "../../ha/hass-hooks";
+import { useAllEntities } from "../../ha/home";
 import { SaveActions } from "../../theme/SaveActions";
 import { ariaSort, SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";
@@ -652,8 +653,8 @@ function Unresolved({
 
 function EntityManager() {
   const { model, loading, error } = useRegistries(registries);
-  const states = useAllStates();
-  const rows = useMemo(() => entityRows(states, model), [states, model]);
+  const entities = useAllEntities();
+  const rows = useMemo(() => entityRows(entities, model), [entities, model]);
   return (
     <section className="min-h-0 min-w-0 flex-1 overflow-auto">
       <h1 className="mb-4 text-2xl font-semibold">{text.title}</h1>

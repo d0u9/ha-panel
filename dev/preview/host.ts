@@ -1,4 +1,4 @@
-import { type HassSnapshot, type PanelRegistry, panelPath } from "../../src/core/panel";
+import { type HassSnapshot, type PanelRegistry, panelPath } from "../../src/ha/host";
 
 /** The only data taken from the official demo at the host boundary. */
 export type PreviewData = Pick<HassSnapshot, "states" | "connection">;

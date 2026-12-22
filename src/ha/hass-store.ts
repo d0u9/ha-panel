@@ -1,5 +1,5 @@
 import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
-import type { HassSnapshot } from "../core/panel";
+import type { HassSnapshot } from "./host";
 
 export function createHassStore() {
   let current: HassSnapshot | undefined;

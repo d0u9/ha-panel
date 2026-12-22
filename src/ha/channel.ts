@@ -1,9 +1,9 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
 import { useMemo, useSyncExternalStore } from "react";
 import type { Channel } from "../core/channel";
-import type { HassSnapshot } from "../core/panel";
+import { useConnection, useHassStore } from "./context";
 import { errorMessage } from "./error";
-import { useHassStore } from "./hass-hooks";
+import type { HassSnapshot } from "./host";
 
 function explained(error: unknown): never {
   throw new Error(errorMessage(error, "The request failed."));
@@ -31,7 +31,7 @@ export function createChannel(
 /** Undefined until Home Assistant is connected. */
 export function useChannel() {
   const store = useHassStore();
-  const connection = useSyncExternalStore(store.subscribe, () => store.get()?.connection);
+  const connection = useConnection();
   const signedIn = useSyncExternalStore(store.subscribe, () => !!store.get()?.fetchWithAuth);
   return useMemo(
     () => (connection && signedIn ? createChannel(connection, store.get) : undefined),

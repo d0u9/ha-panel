@@ -551,9 +551,9 @@ HA configuration or state files directly.
   registry imports a subpage module.
 - **Administrator-only standalone pages use HA’s boundary.** They mount
   only through an integration-registered panel with `require_admin: true`. The shell
-  uses `hass.user.is_admin` for UI visibility and `hass.panels` for registered
-  destinations. `tests/navigation.test.ts` checks both conditions.
-- **Users are matched by ID.** The panel compares `hass.user.id` with the
+  uses `useUser` for UI visibility and `useMounts` for registered
+  destinations (`src/ha/session.ts`). `tests/navigation.test.ts` checks both conditions.
+- **Users are matched by ID.** The panel compares the user's HA ID with the
   IDs in `panel.config`. It never matches by user name.
 - **Mutable state lives in the element instance.** Module-level values are
   constants only, such as the registry.
@@ -580,8 +580,9 @@ registry).
   subpage interface, `defineElement`) and imports no other layer;
   `src/app/` holds the shell and router; `src/pages/<id>/` one
   subpage each; `src/widgets/` the widget registry, the widget host and the
-  widgets; `src/binding/` turning HA state into widget input; `src/data/`
-  collections and joined data; `src/ha/` the compatibility layer;
+  widgets; `src/binding/` turning an entity into widget input; `src/data/`
+  joined data and the entity policy; `src/ha/` the compatibility layer, which
+  alone reads Home Assistant;
   `src/backend/` the panel API client; `src/theme/` shared styles. Pages
   never import each other. `src/widgets/` and `src/binding/` never import
   `src/data/` or a page. `src/data/` imports only `src/core/`, `src/ha/` and
@@ -598,8 +599,8 @@ registry).
   hooks, subscribes or fetches. The widget host resolves the binding, validates the input and
   renders the widget; a widget that throws or gets invalid input shows an
   error in its own place and leaves the page working.
-- **One binding rule.** One function turns an entity's state into a binding
-  result: a value, or an issue (`missing` when the entity does not exist,
+- **One binding rule.** One function (`toEntity` in `src/ha/entity.ts`) turns an
+  entity's state into a binding result: a value, or an issue (`missing` when the entity does not exist,
   `invalid` for `unavailable`, `unknown` or a value that does not parse).
   Numbers parse strictly: JSON numbers as they are, strings only when they
   match a decimal pattern and are finite; never `Number()` or

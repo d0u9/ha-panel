@@ -1,13 +1,13 @@
 import { Upload } from "lucide-react";
 import { useState } from "react";
 import { usePanelFileAccess } from "../../backend/panel-data";
-import { useUser } from "../../ha/hass-hooks";
+import { useUser } from "../../ha/session";
 import labels from "./editor/en.json";
 import { createLayout } from "./transfer";
 
 /** The empty canvas shown before any layout exists; an administrator starts one by uploading a floor plan. */
 export function EmptyPlan({ folder, reload }: { folder: URL; reload?: () => Promise<unknown> }) {
-  const admin = useUser()?.is_admin === true;
+  const admin = useUser()?.admin === true;
   const access = usePanelFileAccess();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();

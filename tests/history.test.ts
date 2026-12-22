@@ -1,13 +1,14 @@
 import type { Connection } from "home-assistant-js-websocket";
 import { expect, it, vi } from "vitest";
-import { bindHistory, type EntityMetadata, entityMetadata } from "../src/binding/state";
-import { type HistoryResult, historyRanges } from "../src/core/history";
+import type { EntityMetadata } from "../src/core/entity";
+import { historyRanges } from "../src/core/history";
+import { bindHistory, entityMetadata } from "../src/ha/entity";
 import {
   decodeHistoryMessage,
   decodeStatistics,
   historyCollection,
   mergeHistory,
-} from "../src/data/collections/history";
+} from "../src/ha/history";
 import {
   historyIntervals,
   intervalAt,
@@ -82,7 +83,7 @@ it.each([id, "future_device.example"])(
       expect(historyCollection(connection, id, "1h")).toBe(collection);
       expect(historyCollection(connection, id, "7d")).not.toBe(collection);
 
-      const hear = vi.fn<(value: HistoryResult) => void>();
+      const hear = vi.fn<(value: unknown) => void>();
       const stopOne = collection.subscribe(hear);
       const stopTwo = collection.subscribe(vi.fn());
       expect(subscribeMessage).toHaveBeenCalledOnce();

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Star, X } from "lucide-react";
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useRef } from "react";
-import { useEntity } from "../../../ha/hass-hooks";
+import { useEntity } from "../../../ha/home";
 import { memberDragType } from "../EntityPanel";
 import { drawOrder, markerForMember, type PlanMarker } from "../layout/model";
 import {

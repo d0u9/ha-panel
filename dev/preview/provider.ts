@@ -1,8 +1,8 @@
 import type { HassEntityState } from "home-assistant-js-websocket";
 import fixtures from "../../examples/registries.json";
 import health from "../../examples/system-health.json";
-import { registryDefinitions } from "../../src/data/collections/registries";
-import type { RegistryKind } from "../../src/data/registry-model";
+import type { RegistryKind } from "../../src/core/registry";
+import { registryDefinitions } from "../../src/ha/registries";
 import type { PreviewData } from "./host";
 
 type DemoEntity = Pick<HassEntityState, "entity_id" | "state" | "attributes">;

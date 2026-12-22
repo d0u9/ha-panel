@@ -17,7 +17,8 @@ import {
   ScanLine,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { type Binding, formatValue } from "../../../binding/state";
+import { formatValue } from "../../../binding/state";
+import type { Binding } from "../../../core/entity";
 import type { EntityReading } from "../usePlacedEntities";
 
 type Bound = Extract<Binding, { ok: true }>;

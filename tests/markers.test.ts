@@ -1,14 +1,19 @@
 import { BatteryFullIcon, DropIcon, GaugeIcon, ThermometerIcon } from "@phosphor-icons/react";
+import type { HassEntityState } from "home-assistant-js-websocket";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { bind } from "../src/binding/state";
+import { bindEntity } from "../src/binding/state";
+import { toEntity } from "../src/ha/entity";
 import {
   markerRenderers,
   renderMarker,
   renderReadings,
 } from "../src/pages/environment/markers/registry";
 import { entity } from "./entity-fixtures";
+
+const bind = (states: Record<string, HassEntityState>, id: string) =>
+  bindEntity(states[id] && toEntity(states[id]));
 
 it.each(Object.keys(markerRenderers))("renders the registered %s domain", (domain) => {
   const id = `${domain}.example`;

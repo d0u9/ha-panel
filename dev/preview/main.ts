@@ -1,6 +1,6 @@
 import "../../src/main.tsx";
 import entities from "../../examples/entities.json";
-import type { PanelHost, PanelRegistry } from "../../src/core/panel";
+import type { PanelHost, PanelRegistry } from "../../src/ha/host";
 import config from "./config.json";
 import { previewMount, previewSnapshot } from "./host";
 import { loadProvider } from "./provider";

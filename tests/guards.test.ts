@@ -103,44 +103,35 @@ it("reserves ha- custom element names for Home Assistant", () => {
   expect(literal.map(({ file }) => file)).toEqual([]);
 });
 
-it("keeps widgets and bindings independent of the HA frontend object", () => {
-  const violations = sources.filter(
-    ({ file, code }) =>
-      /^(widgets|binding)\//.test(file) &&
-      /\b(?:hass|useHassStore|useEntity|useEntityExists|useEntities|useAllStates|useUser|useDarkMode)\b/.test(
-        code,
-      ),
-  );
-  expect(violations.map(({ file }) => file)).toEqual([]);
-});
-
-it("keeps the raw HA store and connection inside the host and data layer", () => {
+it("keeps Home Assistant behind the compatibility layer; only the element HA mounts hands it over", () => {
+  const outside = sources.filter(({ file }) => !file.startsWith("ha/"));
+  const library = /home-assistant-js-websocket|\.\s*connection\b/;
+  const object = /\bhass\b|\bHass[A-Z]\w*|\buseHassStore\b|\bcreateHassStore\b|\bis_admin\b/;
+  const page = /["'`]\/config\//;
   expect(
-    sources
+    outside
       .filter(
         ({ file, code }) =>
-          !/^(?:data|ha)\//.test(file) &&
-          file !== "main.tsx" &&
-          file !== "core/panel.ts" &&
-          /\b(?:HassSnapshot|HassStore|useHassStore|createHassStore)\b|\.\s*connection\b/.test(
-            code,
-          ),
+          library.test(code) || page.test(code) || (file !== "main.tsx" && object.test(code)),
       )
       .map(({ file }) => file),
   ).toEqual([]);
+  expect(
+    violations(/^(?!ha\/|main\.tsx$)/, /^ha\/(?:context|entity|hass-store|host|list)$/),
+  ).toEqual([]);
 });
 
-it("keeps HA state interpretation and raw entity metadata in the binding layer", () => {
+it("keeps HA state interpretation and raw entity metadata in the compatibility layer", () => {
   const protocol =
     /\.\s*(?:attributes|entity_id|device_class|unit_of_measurement|state_class)\b|["'](?:on|off|unknown|unavailable)["']/;
   expect(
     sources
-      .filter(({ file, code }) => !file.startsWith("binding/") && protocol.test(code))
+      .filter(({ file, code }) => !file.startsWith("ha/") && protocol.test(code))
       .map(({ file }) => file),
   ).toEqual([]);
 });
 
-it("resolves entity targets at runtime and keeps device service calls in the data layer", () => {
+it("resolves entity targets at runtime and keeps service calls out of the browser", () => {
   const literalEntity = /(["'`])([a-z0-9_]+\.[a-z0-9_]+)\1/g;
   const rawService = /["']call_service["']/;
   expect(
@@ -151,7 +142,7 @@ it("resolves entity targets at runtime and keeps device service calls in the dat
             (value) => file !== "pages/environment/adapters/homedash.ts" || value !== "layout.json",
           ) ||
           rawService.test(code) ||
-          (!file.startsWith("data/") && /\.\s*callService\s*\(/.test(code)),
+          /\.\s*callService\s*\(/.test(code),
       )
       .map(({ file }) => file),
   ).toEqual([]);
@@ -172,7 +163,7 @@ it("centralizes dark mode in the host and theme instead of per-page overrides", 
       .filter(
         ({ file, code }) =>
           file !== "main.tsx" &&
-          file !== "ha/hass-hooks.ts" &&
+          file !== "ha/session.ts" &&
           !file.startsWith("theme/") &&
           /\buseDarkMode\b|\.\s*darkMode\b|\bdark:/.test(code),
       )
@@ -238,11 +229,10 @@ it("uses only design system palette, typography, radius and elevation utilities 
   ).toEqual([]);
 });
 
-it("only collection modules open HA message subscriptions and requests", () => {
+it("only the compatibility layer opens HA message subscriptions and requests", () => {
   const calls = sources.filter(
     ({ file, code }) =>
-      !file.startsWith("data/collections/") &&
-      file !== "ha/channel.ts" &&
+      !file.startsWith("ha/") &&
       /\.\s*(?:subscribeMessage|subscribeEvents|sendMessagePromise)\s*(?:<[^>]*>)?\s*\(/.test(code),
   );
   expect(calls.map(({ file }) => file)).toEqual([]);
@@ -253,7 +243,7 @@ it("keeps HA registry commands and events in the registry collection", () => {
     /config\/(?:entity|device|area|label)_registry\/list|(?:entity|device|area|label)_registry_updated/;
   expect(
     sources
-      .filter(({ file, code }) => file !== "data/collections/registries.ts" && protocol.test(code))
+      .filter(({ file, code }) => file !== "ha/registries.ts" && protocol.test(code))
       .map(({ file }) => file),
   ).toEqual([]);
 });

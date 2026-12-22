@@ -1,25 +1,16 @@
-import type { Connection } from "home-assistant-js-websocket";
 import { useMemo } from "react";
-import { registryCollection } from "./collections/registries";
-import { createRegistryModel, type RegistryKind } from "./registry-model";
-import { useCollection } from "./use-collection";
+import type { RegistryKind } from "../core/registry";
+import { useRegistryEntries } from "../ha/registries";
+import { createRegistryModel } from "./registry-model";
 
 const empty: readonly never[] = [];
 
-function useRegistry<K extends RegistryKind>(kind: K, enabled: boolean) {
-  const open = useMemo(
-    () => (enabled ? (connection: Connection) => registryCollection(connection, kind) : undefined),
-    [enabled, kind],
-  );
-  return useCollection(open);
-}
-
 export function useRegistries(required: readonly RegistryKind[]) {
-  const entities = useRegistry("entities", required.includes("entities"));
-  const devices = useRegistry("devices", required.includes("devices"));
-  const areas = useRegistry("areas", required.includes("areas"));
-  const floors = useRegistry("floors", required.includes("floors"));
-  const labels = useRegistry("labels", required.includes("labels"));
+  const entities = useRegistryEntries("entities", required.includes("entities"));
+  const devices = useRegistryEntries("devices", required.includes("devices"));
+  const areas = useRegistryEntries("areas", required.includes("areas"));
+  const floors = useRegistryEntries("floors", required.includes("floors"));
+  const labels = useRegistryEntries("labels", required.includes("labels"));
   return useMemo(() => {
     const results = { entities, devices, areas, floors, labels };
     return {

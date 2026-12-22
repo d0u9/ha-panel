@@ -1,7 +1,12 @@
 import type { HassEntityState } from "home-assistant-js-websocket";
 import { expect, it } from "vitest";
-import { bind, bindState, entityName, formatValue } from "../src/binding/state";
+import { bindEntity, formatValue, readingText, valueText } from "../src/binding/state";
+import { toEntity } from "../src/ha/entity";
 import { entity } from "./entity-fixtures";
+
+const bindState = (state: HassEntityState) => toEntity(state).binding;
+const bind = (states: Record<string, HassEntityState>, key: string) =>
+  bindEntity(states[key] && toEntity(states[key]));
 
 const id = "sensor.example_temperature";
 
@@ -101,11 +106,26 @@ it("handles runtime numeric values and ignores malformed optional metadata safel
     state: 12.5,
     attributes: { friendly_name: 42, unit_of_measurement: {}, device_class: {}, options: [{}] },
   } as unknown as HassEntityState;
-  expect(entityName(id, state)).toBe(id);
+  expect(toEntity(state).name).toBe(id);
   expect(bindState(state)).toMatchObject({
     ok: true,
     kind: "numeric",
     value: 12.5,
     metadata: { mode: "inferred", unit: undefined, deviceClass: undefined },
   });
+});
+
+it("says what an entity without a usable value shows", () => {
+  const unavailable = toEntity(entity(id, "unavailable", { unit_of_measurement: "°C" }));
+  expect(unavailable).toMatchObject({ text: "unavailable", unavailable: true });
+  expect(readingText(unavailable)).toBe("unavailable");
+  expect(valueText(undefined)).toBe("Missing");
+  const unreadable = { ...entity(id, ""), state: {} } as unknown as HassEntityState;
+  expect(valueText(toEntity(unreadable))).toBe("Invalid");
+});
+
+it("gives the same entity for the same state, so an unchanged one renders nothing", () => {
+  const state = entity(id, "21");
+  expect(toEntity(state)).toBe(toEntity(state));
+  expect(toEntity({ ...state })).not.toBe(toEntity(state));
 });

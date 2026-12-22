@@ -1,58 +1,48 @@
-import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
 import { useMemo } from "react";
-import {
-  bindState,
-  displayState,
-  entityMetadata,
-  entityName,
-  stateText,
-} from "../../binding/state";
+import { bindEntity, displayText, metadataOf, valueText } from "../../binding/state";
+import type { Entities, Entity } from "../../core/entity";
 import { useEntityPolicy } from "../../data/use-entity-policy";
-import { useAllStates, useEntities, useStateFormatter } from "../../ha/hass-hooks";
+import { useAllEntities, useEntities, useEntityFormatter } from "../../ha/home";
 import { floorPins, type Layout, markerDisplayName, placedPoints } from "./layout/model";
 
 export function usePlacedEntities(layout: Layout, editing = false) {
   const points = useMemo(() => placedPoints(layout), [layout]);
   const ids = useMemo(() => Object.keys(points), [points]);
-  const states = useEntities(ids);
+  const entities = useEntities(ids);
 
   const { policy } = useEntityPolicy();
-  const format = useStateFormatter();
+  const format = useEntityFormatter();
   return ids
-    .map((id, index) => entityReading(id, states[index], format))
+    .map((id, index) => entityReading(id, entities[index], format))
     .filter((reading) => editing || policy.visible(reading.id));
 }
 
-type StateFormatter = (state: HassEntityState) => string;
+type EntityFormatter = Parameters<typeof displayText>[1];
 
-function entityReading(id: string, state?: HassEntityState, format?: StateFormatter) {
-  const binding = bindState(state);
+function entityReading(id: string, entity?: Entity, format?: EntityFormatter) {
   return {
     id,
-    name: entityName(id, state),
-    display: displayState(state, format),
-    stateText: stateText(state?.state) ?? (state ? "Invalid" : "Missing"),
-    metadata: binding.ok ? binding.metadata : entityMetadata(state),
-    binding,
+    name: entity?.name ?? id,
+    display: displayText(entity, format),
+    stateText: valueText(entity),
+    metadata: metadataOf(entity),
+    binding: bindEntity(entity),
   };
 }
 
 export type EntityReading = ReturnType<typeof entityReading>;
 
-export function allEntityReadings(
-  states: HassEntityStates,
-  format?: StateFormatter,
-): EntityReading[] {
-  return Object.entries(states).map(([id, state]) => entityReading(id, state, format));
+export function allEntityReadings(entities: Entities, format?: EntityFormatter): EntityReading[] {
+  return Object.entries(entities).map(([id, entity]) => entityReading(id, entity, format));
 }
 
 /** Every live entity the entity policy shows; `visible` may include an unsaved draft. */
 export function useRoomEntities(visible: (id: string) => boolean) {
-  const states = useAllStates();
-  const format = useStateFormatter();
+  const entities = useAllEntities();
+  const format = useEntityFormatter();
   return useMemo(
-    () => allEntityReadings(states, format).filter((reading) => visible(reading.id)),
-    [states, format, visible],
+    () => allEntityReadings(entities, format).filter((reading) => visible(reading.id)),
+    [entities, format, visible],
   );
 }
 

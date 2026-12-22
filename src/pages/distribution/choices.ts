@@ -1,5 +1,4 @@
-import type { HassEntityStates } from "home-assistant-js-websocket";
-import { entityDetails, entityName } from "../../binding/state";
+import type { Entities } from "../../core/entity";
 import { referenceFor } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 
@@ -8,9 +7,9 @@ export interface Choice {
   label: string;
 }
 
-export function createDistributionChoices(states: HassEntityStates, registry: RegistryModel) {
-  const ids = [...new Set([...registry.entityIds(), ...Object.keys(states)])];
-  const named = (id: string) => registry.entity(id)?.name ?? entityName(id, states[id]);
+export function createDistributionChoices(entities: Entities, registry: RegistryModel) {
+  const ids = [...new Set([...registry.entityIds(), ...Object.keys(entities)])];
+  const named = (id: string) => registry.entity(id)?.name ?? entities[id]?.name ?? id;
   const references = ids.map((id) => ({
     value: referenceFor(id, registry),
     label: `${named(id)} (${id})`,
@@ -21,9 +20,7 @@ export function createDistributionChoices(states: HassEntityStates, registry: Re
     return device ? [{ value: device.id, label: device.name }] : [];
   });
   const attributes = [
-    ...new Set(
-      Object.values(states).flatMap((state) => Object.keys(entityDetails(state).details ?? {})),
-    ),
+    ...new Set(Object.values(entities).flatMap(({ details }) => Object.keys(details ?? {}))),
   ].sort();
   const namedOptions = (items: readonly { id: string; name: string }[]) =>
     items.map((item) => ({ value: item.id, label: item.name }));

@@ -1,21 +1,10 @@
-import { type ReactNode, useId, useMemo } from "react";
+import { type ReactNode, useId } from "react";
+import type { BackupTimes } from "../../core/health";
 import type { Subpage } from "../../core/subpage";
 import { useEntityPolicy } from "../../data/use-entity-policy";
-import { useSystemHealth } from "../../data/use-system-health";
-import { useDomainStates, useEntities } from "../../ha/hass-hooks";
+import { useHealth } from "../../ha/health";
 import text from "./en.json";
-import {
-  type BackupStatus,
-  backupEntityIds,
-  backupPath,
-  backupStatus,
-  discoveredItems,
-  type HealthItem,
-  integrationItems,
-  notificationItems,
-  repairItems,
-  updateItems,
-} from "./model";
+import { discoveredItems, type HealthItem, problemItem, updateItems } from "./model";
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -67,7 +56,7 @@ function Time({ value, empty }: { value?: number | null; empty: string }) {
   return <time dateTime={new Date(value).toISOString()}>{dateTime.format(value)}</time>;
 }
 
-function Backup({ backup }: { backup: NonNullable<BackupStatus> }) {
+function Backup({ backup }: { backup: BackupTimes }) {
   const facts = [
     { label: text.lastSuccess, value: backup.lastSuccess, empty: text.never },
     { label: text.lastAttempt, value: backup.lastAttempt, empty: text.never },
@@ -85,18 +74,16 @@ function Backup({ backup }: { backup: NonNullable<BackupStatus> }) {
           </div>
         ))}
       </dl>
-      <a className="text-sm text-accent hover:underline" href={backupPath}>
+      <a className="text-sm text-accent hover:underline" href={backup.href}>
         {text.openBackup}
       </a>
     </>
   );
 }
 
-function useHealth() {
-  const { policy, registry, loading, error } = useEntityPolicy();
-  const { sources, titles, texts, ...health } = useSystemHealth();
-  const backupIds = useMemo(() => backupEntityIds(registry), [registry]);
-  const backup = backupStatus(useEntities(backupIds));
+function useHealthItems() {
+  const { policy, loading, error } = useEntityPolicy();
+  const health = useHealth();
   return {
     pending: loading || health.loading,
     failed: error || health.error,
@@ -104,19 +91,15 @@ function useHealth() {
       ...(error ? [text.sources.policy] : []),
       ...health.failures.map(({ source, message }) => `${text.sources[source]}: ${message}`),
     ],
-    backup,
-    attention: [
-      ...repairItems(sources.issues, titles, texts),
-      ...integrationItems(sources, titles),
-      ...notificationItems(sources.notifications),
-    ],
-    updates: updateItems(useDomainStates("update"), policy.visible),
-    discovered: discoveredItems(sources.flows, titles),
+    backup: health.backup,
+    attention: health.problems.map(problemItem),
+    updates: updateItems(health.updates, policy.visible),
+    discovered: discoveredItems(health.discovered),
   };
 }
 
 function SystemHealth() {
-  const { pending, failed, failures, backup, attention, updates, discovered } = useHealth();
+  const { pending, failed, failures, backup, attention, updates, discovered } = useHealthItems();
   // An empty list proves nothing until every source has answered.
   const settled = !pending && !failed;
   return (

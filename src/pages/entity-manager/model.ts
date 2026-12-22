@@ -1,5 +1,4 @@
-import type { HassEntityStates } from "home-assistant-js-websocket";
-import { entityDetails, entityName } from "../../binding/state";
+import type { Entities } from "../../core/entity";
 import {
   type EntityRule,
   type EntitySettings,
@@ -9,12 +8,12 @@ import {
 import type { RegistryModel } from "../../data/registry-model";
 import text from "./en.json";
 
-export function entityRows(states: HassEntityStates, registry: RegistryModel) {
-  return Array.from(new Set([...registry.entityIds(), ...Object.keys(states)]), (id) => {
+export function entityRows(entities: Entities, registry: RegistryModel) {
+  return Array.from(new Set([...registry.entityIds(), ...Object.keys(entities)]), (id) => {
     const entry = registry.entity(id);
-    const live = entityDetails(states[id]);
+    const live = entities[id];
     const tags = registry.tags(id).map((label) => label.name);
-    const availability = !states[id]
+    const availability = !live
       ? text.missing
       : live.unavailable
         ? text.unavailable
@@ -23,7 +22,7 @@ export function entityRows(states: HassEntityStates, registry: RegistryModel) {
       id,
       entry,
       ref: referenceFor(id, registry),
-      name: entry?.name ?? (states[id] ? entityName(id, states[id]) : (entry?.originalName ?? id)),
+      name: entry?.name ?? live?.name ?? entry?.originalName ?? id,
       integration: entry?.platform ?? text.unregistered,
       device: registry.device(id)?.name ?? text.none,
       area: registry.area(id)?.name ?? text.none,
@@ -36,8 +35,8 @@ export function entityRows(states: HassEntityStates, registry: RegistryModel) {
       status: [entry?.disabledBy && text.disabled, entry?.hiddenBy && text.hidden, availability]
         .filter(Boolean)
         .join(", "),
-      state: live.value ?? text.none,
-      details: live.details,
+      state: live?.text ?? text.none,
+      details: live?.details,
     };
   });
 }

@@ -13,7 +13,7 @@ import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { referenceFor } from "../../data/entity-policy";
 import type { EntityPolicyEditor } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
-import { useAllStates } from "../../ha/hass-hooks";
+import { useAllEntities } from "../../ha/home";
 import { SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";
 import historyLabels from "./history/en.json";
@@ -224,9 +224,9 @@ export function EnvironmentRoom({
 }) {
   const [presentation, setPresentation] = useState<ReadingLayout>("cards");
   const [showHidden, setShowHidden] = useState(false);
-  const states = useAllStates();
+  const entities = useAllEntities();
   const hiddenCount = policy.source.ready
-    ? Object.keys(states).filter((id) => !policy.visible(id)).length
+    ? Object.keys(entities).filter((id) => !policy.visible(id)).length
     : 0;
   return (
     <ReadingList

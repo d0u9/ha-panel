@@ -1,5 +1,5 @@
 import { Search, Trash2 } from "lucide-react";
-import { useAllStates } from "../../ha/hass-hooks";
+import { useAllEntities } from "../../ha/home";
 import { type EntityRow, type Filter, filters, listEntities, search } from "./entities";
 import type { Layout } from "./layout/model";
 
@@ -62,7 +62,7 @@ function EntityListRow({
 
 export function EntityPanel(props: EntityPanelProps) {
   const { layout, selected, query, filter, onQuery, onFilter, onSelect, onRemove } = props;
-  const rows = listEntities(useAllStates(), layout);
+  const rows = listEntities(useAllEntities(), layout);
   const visible = search(rows, query, filter);
 
   return (

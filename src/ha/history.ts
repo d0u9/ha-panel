@@ -1,14 +1,28 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
-import {
-  type HistoryRange,
-  type HistoryResult,
-  type HistorySample,
-  historyRanges,
-} from "../../core/history";
+import { useMemo, useSyncExternalStore } from "react";
+import { type HistoryRange, type HistoryResult, historyRanges } from "../core/history";
+import { isRecord } from "../core/record";
+import { useConnection } from "./context";
+import { bindHistory, type RecordedState } from "./entity";
+import { useEntities } from "./home";
 
-import { isRecord } from "../../core/record";
+type RecordedHistory =
+  | { status: "loading" }
+  | { status: "ready"; samples: readonly RecordedState[]; end: number }
+  | { status: "error" };
 
-function decodeSample(raw: unknown): HistorySample | undefined {
+/**
+ * The long-term statistics period whose mean a range draws, for entities that have statistics;
+ * other entities and ranges draw recorded states.
+ */
+const statisticsPeriods: Partial<Record<HistoryRange, string>> = {
+  "24h": "5minute",
+  "3d": "hour",
+  "7d": "hour",
+  "30d": "hour",
+};
+
+function decodeSample(raw: unknown): RecordedState | undefined {
   if (!isRecord(raw) || typeof raw.lu !== "number" || !Number.isFinite(raw.lu * 1000)) {
     return undefined;
   }
@@ -29,7 +43,7 @@ export function decodeHistoryMessage(message: unknown, id: string) {
   }
   const raw = Object.hasOwn(message.states, id) ? message.states[id] : [];
   if (!Array.isArray(raw)) return undefined;
-  const samples: HistorySample[] = [];
+  const samples: RecordedState[] = [];
   for (const entry of raw) {
     const sample = decodeSample(entry);
     if (!sample) return undefined;
@@ -39,10 +53,10 @@ export function decodeHistoryMessage(message: unknown, id: string) {
 }
 
 export function mergeHistory(
-  existing: readonly HistorySample[],
-  incoming: readonly HistorySample[],
+  existing: readonly RecordedState[],
+  incoming: readonly RecordedState[],
   start: number,
-): readonly HistorySample[] {
+): readonly RecordedState[] {
   const byTime = new Map(existing.map((sample) => [sample.time, sample]));
   for (const sample of incoming) byTime.set(sample.time, sample);
   const sorted = Array.from(byTime.values()).sort((a, b) => a.time - b.time);
@@ -52,11 +66,11 @@ export function mergeHistory(
 }
 
 /** Statistics rows become samples at each period's midpoint; undefined when a row is unusable. */
-export function decodeStatistics(message: unknown, id: string): HistorySample[] | undefined {
+export function decodeStatistics(message: unknown, id: string): RecordedState[] | undefined {
   if (!isRecord(message)) return undefined;
   const rows = Object.hasOwn(message, id) ? message[id] : [];
   if (!Array.isArray(rows)) return undefined;
-  const samples: HistorySample[] = [];
+  const samples: RecordedState[] = [];
   for (const row of rows) {
     if (!isRecord(row) || typeof row.start !== "number" || typeof row.end !== "number")
       return undefined;
@@ -71,7 +85,7 @@ const statisticsRefresh = 5 * 60 * 1000;
 
 async function fetchStatistics(conn: Connection, id: string, range: HistoryRange) {
   const { duration } = historyRanges[range];
-  const period = "statistics" in historyRanges[range] ? historyRanges[range].statistics : undefined;
+  const period = statisticsPeriods[range];
   if (!period) return undefined;
   const message = await conn.sendMessagePromise<unknown>({
     type: "recorder/statistics_during_period",
@@ -86,7 +100,7 @@ async function fetchStatistics(conn: Connection, id: string, range: HistoryRange
 /** Draws long ranges from HA's statistics means; returns undefined to use recorded states. */
 async function subscribeStatistics(
   conn: Connection,
-  store: { setState(state: HistoryResult, overwrite: boolean): void },
+  store: { setState(state: RecordedHistory, overwrite: boolean): void },
   id: string,
   range: HistoryRange,
 ) {
@@ -103,15 +117,14 @@ async function subscribeStatistics(
 
 export function historyCollection(connection: Connection, id: string, range: HistoryRange) {
   const duration = historyRanges[range].duration;
-  return getCollection<HistoryResult>(
+  return getCollection<RecordedHistory>(
     connection,
     `_haPanel/history/${id}/${range}`,
     undefined,
     async (conn, store) => {
-      const statistics =
-        "statistics" in historyRanges[range]
-          ? await subscribeStatistics(conn, store, id, range)
-          : undefined;
+      const statistics = statisticsPeriods[range]
+        ? await subscribeStatistics(conn, store, id, range)
+        : undefined;
       if (statistics) return statistics;
       const start = Date.now() - duration;
       const publish = (message: unknown) => {
@@ -150,5 +163,53 @@ export function historyCollection(connection: Connection, id: string, range: His
         return () => {};
       }
     },
+  );
+}
+
+const loading: RecordedHistory = { status: "loading" };
+const failed: RecordedHistory = { status: "error" };
+
+function useRecordedHistories(ids: readonly string[], range: HistoryRange) {
+  const connection = useConnection();
+  const selection = useMemo(() => {
+    const collections = connection ? ids.map((id) => historyCollection(connection, id, range)) : [];
+    const read = (index: number) => (connection ? (collections[index].state ?? loading) : failed);
+    let snapshot = ids.map((_, index) => read(index));
+
+    return {
+      subscribe(notify: () => void) {
+        const unsubscribe = collections.map((collection) => collection.subscribe(notify));
+        return () =>
+          unsubscribe.forEach((stop) => {
+            stop();
+          });
+      },
+      snapshot() {
+        if (snapshot.some((entry, index) => entry !== read(index))) {
+          snapshot = ids.map((_, index) => read(index));
+        }
+        return snapshot;
+      },
+    };
+  }, [connection, ids, range]);
+
+  return useSyncExternalStore(selection.subscribe, selection.snapshot);
+}
+
+/** The samples of each entity over the range, in the order of ids, which must keep its identity. */
+export function useHistorySeries(
+  ids: readonly string[],
+  range: HistoryRange,
+): readonly HistoryResult[] {
+  const histories = useRecordedHistories(ids, range);
+  const entities = useEntities(ids);
+  return useMemo(
+    () =>
+      histories.map((history, index) =>
+        history.status === "ready"
+          ? { ...history, samples: bindHistory(history.samples, entities[index]?.metadata) }
+          : history,
+      ),
+    [histories, entities],
   );
 }

@@ -7,7 +7,7 @@
   "labels": "Labels",
   "enabled": "Enabled",
   "disabled": "Disabled",
-  "unavailable": "Unavailable",
+  "broken": "Unavailable",
   "never": "Never",
   "unknown": "Unknown",
   "none": "None",

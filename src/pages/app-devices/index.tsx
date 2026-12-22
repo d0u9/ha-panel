@@ -1,9 +1,9 @@
 import { useMemo } from "react";
+import type { DeviceRegistryEntry, RegistryKind } from "../../core/registry";
 import type { Subpage } from "../../core/subpage";
-import type { DeviceRegistryEntry, RegistryKind } from "../../data/registry-model";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
-import { useEntities } from "../../ha/hass-hooks";
+import { useEntities } from "../../ha/home";
 import labels from "./en.json";
 import { appDeviceReadings } from "./model";
 
@@ -18,10 +18,10 @@ function DeviceCard({
   device: DeviceRegistryEntry;
   entityIds: readonly string[];
 }) {
-  const states = useEntities(entityIds);
+  const entities = useEntities(entityIds);
   const { otherReadings, batteries, updatedAt } = useMemo(
-    () => appDeviceReadings(entityIds, states),
-    [entityIds, states],
+    () => appDeviceReadings(entityIds, entities),
+    [entityIds, entities],
   );
   const description = [
     device.manufacturer,

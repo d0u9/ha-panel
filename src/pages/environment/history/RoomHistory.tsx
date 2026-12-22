@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { bindHistory } from "../../../binding/state";
 import { type HistoryRange, historyRanges, latestHistoryEnd } from "../../../core/history";
-import { useHistorySeries } from "../../../data/use-history";
 import { useRegistries } from "../../../data/use-registries";
+import { useHistorySeries } from "../../../ha/history";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
 import type { Layout } from "../layout/model";
 import groupingLabels from "../list/en.json";
@@ -21,11 +20,9 @@ function RoomHistoryPlot({ card, range }: { card: RoomHistoryCard; range: Histor
   const start = end - historyRanges[range].duration;
   const ready = useMemo(
     () =>
-      card.readings.flatMap(({ id, name, metadata }, index) => {
+      card.readings.flatMap(({ id, name }, index) => {
         const history = histories[index];
-        return history.status === "ready"
-          ? [{ id, name, samples: bindHistory(history.samples, metadata) }]
-          : [];
+        return history.status === "ready" ? [{ id, name, samples: history.samples }] : [];
       }),
     [card.readings, histories],
   );

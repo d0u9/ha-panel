@@ -1,20 +1,14 @@
 import { useMemo, useState } from "react";
+import type { RegistryKind } from "../../core/registry";
 import type { Subpage } from "../../core/subpage";
-import type { RegistryKind } from "../../data/registry-model";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
-import { useDomainStates } from "../../ha/hass-hooks";
+import { automationsPath } from "../../ha/automations";
+import { useAutomations } from "../../ha/home";
 import { ariaSort, SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";
 import text from "./en.json";
-import {
-  type AutomationRow,
-  automationRows,
-  automationsPath,
-  type Column,
-  columns,
-  sortValue,
-} from "./model";
+import { type AutomationRow, automationRows, type Column, columns, sortValue } from "./model";
 
 const requiredRegistries: readonly RegistryKind[] = ["entities", "devices", "areas", "labels"];
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -72,10 +66,10 @@ function AutomationTable({ rows }: { rows: readonly AutomationRow[] }) {
 function Automations() {
   const registry = useRegistries(requiredRegistries);
   const { policy, loading, error } = useEntityPolicy();
-  const states = useDomainStates("automation");
+  const automations = useAutomations();
   const rows = useMemo(
-    () => automationRows(states, registry.model, policy.visible),
-    [states, registry.model, policy],
+    () => automationRows(automations, registry.model, policy.visible),
+    [automations, registry.model, policy],
   );
   const pending = registry.loading || loading;
   const failed = registry.error || error;

@@ -6,10 +6,9 @@ import {
   type ValidationResult,
 } from "../../backend/distribution";
 import { distributionError, useDistribution } from "../../backend/use-distribution";
-import { sameAttributes } from "../../binding/state";
 import type { Subpage } from "../../core/subpage";
 import { useRegistries } from "../../data/use-registries";
-import { useStatesBy } from "../../ha/hass-hooks";
+import { useEntityDetails } from "../../ha/home";
 import { createDistributionChoices, type DistributionChoices } from "./choices";
 import { EntryEditor } from "./EntryEditor";
 import text from "./en.json";
@@ -139,9 +138,9 @@ function DraftEditor({
   catalog: DistributionCatalog;
   n8n: ReturnType<typeof useDistribution>;
 }) {
-  const states = useStatesBy(sameAttributes);
+  const entities = useEntityDetails();
   const { model } = useRegistries(registries);
-  const choices = useMemo(() => createDistributionChoices(states, model), [states, model]);
+  const choices = useMemo(() => createDistributionChoices(entities, model), [entities, model]);
   const [result, setResult] = useState<{
     block: NativeDistribution;
     catalog: DistributionCatalog;

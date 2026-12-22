@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { historyRanges, latestHistoryEnd } from "../../../core/history";
-import { useHistorySeries } from "../../../data/use-history";
+import { useHistorySeries } from "../../../ha/history";
 import {
   HistoryContent,
   HistoryReadouts,
@@ -69,7 +69,6 @@ export function HistoryPreview({
       start={start}
       end={end}
       unit={readings[index].metadata.unit}
-      metadata={readings[index].metadata}
       compact
       sparkline={sparkline}
     />

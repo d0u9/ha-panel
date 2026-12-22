@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type HistoryRange, historyRanges, latestHistoryEnd } from "../../../core/history";
-import { useHistorySeries } from "../../../data/use-history";
+import { useHistorySeries } from "../../../ha/history";
 import {
   HistoryContent,
   HistoryReadouts,
@@ -32,7 +32,6 @@ export function HistoryPlots({ target, range }: { target: HistoryTarget; range: 
               start={start}
               end={end}
               unit={metadata.unit}
-              metadata={metadata}
               cursor={cursor}
               onCursor={setCursor}
               aligned={grouped}

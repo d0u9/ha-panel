@@ -1,0 +1,167 @@
+import type { HassEntityState } from "home-assistant-js-websocket";
+import type { Automation, Binding, Entity, EntityMetadata, StateValue } from "../core/entity";
+import type { HistorySample } from "../core/history";
+
+const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+// Scientific notation is numeric input but is outside the decimal grammar.
+const exponent = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+$/;
+
+function numericState(raw: unknown): number | undefined {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined;
+  if (typeof raw !== "string" || !decimal.test(raw)) return undefined;
+  const value = +raw;
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function textAttribute(value: unknown): string | undefined {
+  return typeof value === "string" && value.length ? value : undefined;
+}
+
+function stateText(raw: unknown): string | undefined {
+  return typeof raw === "string" || (typeof raw === "number" && Number.isFinite(raw))
+    ? String(raw)
+    : undefined;
+}
+
+export function entityMetadata(state?: HassEntityState): EntityMetadata {
+  const attributes = state?.attributes;
+  const domain = textAttribute(state?.entity_id)?.split(".", 1)[0];
+  const deviceClass = textAttribute(attributes?.device_class);
+  const unit = textAttribute(attributes?.unit_of_measurement);
+  const stateClass = attributes?.state_class;
+  const numeric =
+    (domain === "sensor" && Boolean(unit)) ||
+    stateClass === "measurement" ||
+    stateClass === "total" ||
+    stateClass === "total_increasing";
+  const options = attributes?.options;
+  const categorical =
+    deviceClass === "enum" ||
+    (Array.isArray(options) && options.every((option) => typeof option === "string"));
+  const mode =
+    domain === "binary_sensor"
+      ? "binary"
+      : categorical
+        ? "categorical"
+        : numeric
+          ? "numeric"
+          : "inferred";
+  return { domain, deviceClass, unit, mode };
+}
+
+function unavailableState(raw: unknown): boolean {
+  return raw === "unknown" || raw === "unavailable";
+}
+
+function readValue(
+  raw: unknown,
+  metadata: EntityMetadata,
+  history: boolean,
+): StateValue | undefined {
+  const text = stateText(raw);
+  if (text === undefined || unavailableState(raw)) return undefined;
+  if (metadata.mode === "binary" && (text === "on" || text === "off")) {
+    return { kind: "binary", value: text === "on" };
+  }
+  if (metadata.mode === "categorical" || metadata.mode === "binary") {
+    return { kind: "categorical", value: text };
+  }
+  const value = numericState(raw);
+  if (value !== undefined) return { kind: "numeric", value };
+  if (history || (metadata.mode === "inferred" && !decimal.test(text) && !exponent.test(text))) {
+    return { kind: "categorical", value: text };
+  }
+  return undefined;
+}
+
+function bindState(state: HassEntityState, metadata: EntityMetadata): Binding {
+  const reading = readValue(state.state, metadata, false);
+  return reading ? { ok: true, metadata, ...reading } : { ok: false, issue: "invalid" };
+}
+
+function readTime(value: unknown) {
+  const time = Date.parse(textAttribute(value) ?? "");
+  return Number.isFinite(time) ? time : undefined;
+}
+
+const entities = new WeakMap<HassEntityState, Entity>();
+const origins = new WeakMap<Entity, HassEntityState>();
+
+/** The panel's view of a state; the same object for the same state, which HA never changes. */
+export function toEntity(state: HassEntityState): Entity {
+  const known = entities.get(state);
+  if (known) return known;
+  const metadata = entityMetadata(state);
+  const entity: Entity = {
+    id: state.entity_id,
+    name: textAttribute(state.attributes?.friendly_name) ?? state.entity_id,
+    metadata,
+    binding: bindState(state, metadata),
+    text: stateText(state.state),
+    unavailable: unavailableState(state.state),
+    details: state.attributes,
+    updatedAt: readTime(state.last_updated),
+  };
+  entities.set(state, entity);
+  origins.set(entity, state);
+  return entity;
+}
+
+/** HA's own display of an entity: translated, with the user's number, date and time settings. */
+export function entityFormatter(format?: (state: HassEntityState) => string) {
+  return (
+    format &&
+    ((entity: Entity) => {
+      const state = origins.get(entity);
+      return state && format(state);
+    })
+  );
+}
+
+export interface RecordedState {
+  time: number;
+  state: string | number;
+}
+
+export function bindHistory(
+  samples: readonly RecordedState[],
+  metadata: EntityMetadata = entityMetadata(),
+): HistorySample[] {
+  return samples.map(({ time, state }) => ({ time, reading: readValue(state, metadata, true) }));
+}
+
+/** Undefined for other entities and for an automation HA only remembers. */
+export function toAutomation(state: HassEntityState): Automation | undefined {
+  if (entityMetadata(state).domain !== "automation" || state.attributes.restored === true)
+    return undefined;
+  const { id, name } = toEntity(state);
+  const raw = state.attributes.last_triggered;
+  return {
+    id,
+    name,
+    status: state.state === "on" ? "enabled" : state.state === "off" ? "disabled" : "broken",
+    // HA reports null for one that never ran, and nothing for one it could not load.
+    lastTriggered: raw === null ? null : readTime(raw),
+  };
+}
+
+/** An available update's facts; undefined for other entities and when nothing is to install. */
+export function updateState(state: HassEntityState) {
+  if (entityMetadata(state).domain !== "update" || state.state !== "on") return undefined;
+  const { title, installed_version, latest_version } = state.attributes;
+  return {
+    title: textAttribute(title),
+    installed: textAttribute(installed_version),
+    latest: textAttribute(latest_version),
+  };
+}
+
+/** A timestamp entity's time in milliseconds; null when HA has none, undefined when unreadable. */
+export function timeState(state?: HassEntityState) {
+  return readTime(state?.state) ?? (state?.state === "unknown" ? null : undefined);
+}
+
+/** Whether only the state value may differ, so names and attributes are the same. */
+export function sameAttributes(next: HassEntityState, previous: HassEntityState) {
+  return next.attributes === previous.attributes;
+}

@@ -1,14 +1,45 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
-import { isRecord, optionalString, records, requiredString } from "../../core/record";
-import { errorMessage } from "../../ha/error";
-import type {
-  ConfigEntry,
-  ConfigFlow,
-  HaNotification,
-  RepairIssue,
-  Translations,
-} from "../system-health";
+import { isRecord, optionalString, records, requiredString } from "../core/record";
+import { errorMessage } from "./error";
 import { type CollectionResult, listCollection } from "./list";
+
+export interface ConfigEntry {
+  id: string;
+  domain: string;
+  title: string;
+  state: string;
+  reason?: string;
+  disabled: boolean;
+}
+
+export interface ConfigFlow {
+  id: string;
+  domain: string;
+  source: string;
+  /** The configured integration the flow is for, when it is not a new one. */
+  entryId?: string;
+  name?: string;
+}
+
+export interface RepairIssue {
+  id: string;
+  domain: string;
+  /** The integration the issue is about, which may differ from the one reporting it. */
+  subject: string;
+  translationKey: string;
+  placeholders: Readonly<Record<string, string>>;
+  severity: string;
+  ignored: boolean;
+}
+
+export interface HaNotification {
+  id: string;
+  message: string;
+  createdAt: string;
+}
+
+/** HA's own backend texts, by their full key. */
+export type Translations = Readonly<Record<string, string>>;
 
 type Row = Record<string, unknown>;
 

@@ -104,7 +104,9 @@ one place, so a change in one part stays there.
 
 The panel states what it needs in its own terms, and one compatibility layer
 on each side gets it from the running Home Assistant: `src/ha/` in the browser
-and `integration/ha_panel/ha/` in the backend. The layers know the panel's
+and `integration/ha_panel/ha/` in the backend. Beside them only the entry
+points Home Assistant itself calls know it: `src/main.tsx` and
+`integration/ha_panel/__init__.py`. The layers know the panel's
 terms; nothing else knows Home Assistant. No Home Assistant field, event,
 command, exception or object crosses the boundary. When Home Assistant changes
 how a capability works, only the layer changes.
@@ -123,15 +125,16 @@ how a capability works, only the layer changes.
 | Backend | `serve`   | pages and API handlers; a handler gets the user ID, the administrator flag and the content    |
 
 - Browser results are loading, ready or failed with a reason. The browser
-  interfaces only read.
+  interfaces only read. Their types are in `src/core/`: `session.ts`,
+  `entity.ts`, `registry.ts`, `history.ts`, `health.ts` and `channel.ts`.
 - Backend kinds are area, label, device, entity, account, connected device, broker, proxy
   and YAML document. `wanted.py` declares them, and `serving.py` what `serve` offers; each has one entry in the
   layer's registry of kinds.
 - The layer uses Home Assistant's documented interfaces. A capability without
   one is listed here for a decision before it is used:
   - Proxy settings (`ha/proxy.py`): Home Assistant documents only its settings
-    page. The panel used the store behind that page before this rule and still
-    does. Undecided.
+    page. The panel uses the store behind that page. Accepted on 2026-12-22:
+    without it every reinstall needs the setting made by hand.
 - Every operation is idempotent: repeating it reaches the same result, and an
   object already as wanted is not written. This holds for the panel API too.
 - Reasons and logs never contain a password or key.
@@ -143,7 +146,7 @@ Moved so far, each step deleting the old code and tightening the guards:
 - [x] Backend areas, labels, devices, entities, accounts, integrations, proxy, YAML documents and the tested-release check.
 - [x] Backend `serve`: the panel API and pages.
 - [x] Browser `channel` and `src/backend/`.
-- [ ] Browser `session`, `home`, `history` and `health`.
+- [x] Browser `session`, `home`, `history` and `health`.
 
 ## Data
 
@@ -686,7 +689,7 @@ used in production. It reloads source and fixture changes during development.
 
 ### Host contract
 
-`src/core/panel.ts` declares the finite boundary used by HA and the preview:
+`src/ha/host.ts` declares the finite boundary used by HA and the preview:
 
 | Host property     | Data owner and purpose                                        |
 | ----------------- | ------------------------------------------------------------- |

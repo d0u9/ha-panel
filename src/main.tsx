@@ -2,10 +2,12 @@ import { type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Shell } from "./app/Shell";
 import { defineElement } from "./core/elements";
-import type { HassSnapshot, Panel, PanelHost, Route } from "./core/panel";
 import { PortalContainer } from "./core/portal";
-import { HassStoreContext, useDarkMode } from "./ha/hass-hooks";
+import type { Route } from "./core/session";
+import { HassStoreContext } from "./ha/context";
 import { createHassStore } from "./ha/hass-store";
+import { type HassSnapshot, type Panel, type PanelHost, toMount } from "./ha/host";
+import { useDarkMode } from "./ha/session";
 import { ThemeModeContext } from "./theme/mode";
 import { mountTheme } from "./theme/mount";
 
@@ -74,7 +76,11 @@ class HaPanelRoot extends HTMLElement implements PanelHost {
     this.root?.render(
       <HassStoreContext.Provider value={this.store}>
         <PanelRoot>
-          <Shell panel={this.panelValue} route={this.routeValue} narrow={this.narrowValue} />
+          <Shell
+            mount={toMount(this.panelValue)}
+            route={this.routeValue}
+            narrow={this.narrowValue}
+          />
         </PanelRoot>
       </HassStoreContext.Provider>,
     );

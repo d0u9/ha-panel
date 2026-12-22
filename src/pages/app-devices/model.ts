@@ -1,28 +1,21 @@
-import type { HassEntityState } from "home-assistant-js-websocket";
-import { bindState, entityMetadata, entityName, formatValue, stateText } from "../../binding/state";
+import { metadataOf, readingText } from "../../binding/state";
+import type { Entity } from "../../core/entity";
 import labels from "./en.json";
 
 export function appDeviceReadings(
   ids: readonly string[],
-  states: readonly (HassEntityState | undefined)[],
+  entities: readonly (Entity | undefined)[],
 ) {
   const readings = ids.map((id, index) => {
-    const state = states[index];
-    const binding = bindState(state);
-    const metadata = binding.ok ? binding.metadata : entityMetadata(state);
+    const entity = entities[index];
     return {
       id,
-      name: entityName(id, state),
-      value: binding.ok
-        ? formatValue(binding.value, metadata.unit)
-        : (stateText(state?.state) ?? labels.noState),
-      battery: metadata.deviceClass === "battery",
+      name: entity?.name ?? id,
+      value: readingText(entity, entity?.text ?? labels.noState),
+      battery: metadataOf(entity).deviceClass === "battery",
     };
   });
-  const updatedAt = states.reduce((latest, state) => {
-    const time = typeof state?.last_updated === "string" ? Date.parse(state.last_updated) : NaN;
-    return Number.isFinite(time) ? Math.max(latest, time) : latest;
-  }, -Infinity);
+  const updatedAt = Math.max(...entities.map((entity) => entity?.updatedAt ?? -Infinity));
   return {
     otherReadings: readings.filter((reading) => !reading.battery),
     batteries: readings.filter((reading) => reading.battery),

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { usePanelData, usePanelFileAccess } from "../backend/panel-data";
+import type { RegistryKind } from "../core/registry";
 import {
   createEntityPolicy,
   type EntityReference,
@@ -8,7 +9,6 @@ import {
   entityPolicySource,
   updateRules,
 } from "./entity-policy";
-import type { RegistryKind } from "./registry-model";
 import { useRegistries } from "./use-registries";
 
 const required: readonly RegistryKind[] = ["entities"];

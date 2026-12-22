@@ -1,15 +1,7 @@
 import { type ReactNode, useMemo } from "react";
-import {
-  bindHistory,
-  bindState,
-  type EntityMetadata,
-  entityMetadata,
-  entityName,
-  formatValue,
-  stateText,
-} from "../../../binding/state";
+import { metadataOf, readingText } from "../../../binding/state";
 import type { HistoryResult } from "../../../core/history";
-import { useEntities } from "../../../ha/hass-hooks";
+import { useEntities } from "../../../ha/home";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
 
 import labels from "./en.json";
@@ -20,23 +12,19 @@ export interface HistoryTarget {
 }
 
 export function useHistoryReadings(ids: readonly string[]) {
-  const states = useEntities(ids);
+  const entities = useEntities(ids);
   return useMemo(
     () =>
       ids.map((id, index) => {
-        const state = states[index];
-        const binding = bindState(state);
-        const metadata = binding.ok ? binding.metadata : entityMetadata(state);
+        const entity = entities[index];
         return {
           id,
-          name: entityName(id, state),
-          metadata,
-          value: binding.ok
-            ? formatValue(binding.value, metadata.unit)
-            : (stateText(state?.state) ?? (state ? "Invalid" : "Missing")),
+          name: entity?.name ?? id,
+          metadata: metadataOf(entity),
+          value: readingText(entity),
         };
       }),
-    [ids, states],
+    [ids, entities],
   );
 }
 
@@ -62,17 +50,12 @@ export function HistoryReadouts({
 
 export function HistoryContent({
   history,
-  metadata,
   ...plot
 }: {
   history: HistoryResult;
-  metadata: EntityMetadata;
 } & Omit<Parameters<typeof HistoryChart>[0], "series">) {
   const samples = history.status === "ready" ? history.samples : undefined;
-  const series = useMemo(
-    () => [{ id: "", name: "", samples: samples ? bindHistory(samples, metadata) : [] }],
-    [samples, metadata],
-  );
+  const series = useMemo(() => [{ id: "", name: "", samples: samples ?? [] }], [samples]);
   switch (history.status) {
     case "loading":
       return (

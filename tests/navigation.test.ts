@@ -1,7 +1,16 @@
 import { expect, it } from "vitest";
-import { panelNavigation } from "../src/app/navigation";
-import type { PanelRegistry, Route } from "../src/core/panel";
+import { panelNavigation as navigate } from "../src/app/navigation";
+import type { Route, User } from "../src/core/session";
 import type { Subpage } from "../src/core/subpage";
+import { type Panel, type PanelRegistry, toMount, toMounts } from "../src/ha/host";
+
+const panelNavigation = (
+  pages: Subpage<unknown>[],
+  panel: Panel,
+  route: Route,
+  registry: PanelRegistry,
+  user?: User,
+) => navigate(pages, toMount(panel), route, toMounts(registry), user);
 
 const overview = { id: "overview", title: "Overview", Component: () => null };
 const readings = { id: "readings", title: "Readings", Component: () => null };
@@ -13,8 +22,8 @@ const adminPage = {
   standalone: true,
 };
 const pages = [overview, readings, adminPage] satisfies Subpage<unknown>[];
-const alice = { id: "alice-id", is_admin: true };
-const bob = { id: "bob-id", is_admin: false };
+const alice = { id: "alice-id", admin: true };
+const bob = { id: "bob-id", admin: false };
 const panels = {
   example: {
     url_path: "example",
@@ -81,7 +90,7 @@ it("does not mount a privileged page through an unprotected entry or a nested ro
 });
 
 it("provides no links or page to an unassigned user even if they are an administrator", () => {
-  const unknown = { id: "unknown-id", name: "alice", is_admin: true };
+  const unknown = { id: "unknown-id", name: "alice", admin: true };
   expect(panelNavigation(pages, panels.example, home, panels, unknown)).toEqual({
     selected: undefined,
     links: [],
@@ -97,7 +106,7 @@ it("provides no links or page to an unassigned user even if they are an administ
 });
 
 it("does not grant an assigned administrator access to an unassigned standalone page", () => {
-  const assignedAdmin = { ...bob, is_admin: true };
+  const assignedAdmin = { ...bob, admin: true };
   const main = { ...panels.example, config: { ha_panel: { users: { [bob.id]: ["readings"] } } } };
   const registry = { ...panels, example: main };
   expect(

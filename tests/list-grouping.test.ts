@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { bindState, entityMetadata } from "../src/binding/state";
 import { createRegistryModel } from "../src/data/registry-model";
+import { toEntity } from "../src/ha/entity";
 import { roomHistoryGroups } from "../src/pages/environment/history/room-model";
 import type { Layout } from "../src/pages/environment/layout/model";
 import {
@@ -10,7 +10,7 @@ import {
 } from "../src/pages/environment/list/grouping/registry";
 import type { GroupContext } from "../src/pages/environment/list/grouping/types";
 import { allEntityReadings } from "../src/pages/environment/usePlacedEntities";
-import { entity } from "./entity-fixtures";
+import { entitiesOf, entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
 const second = "future_device.example";
@@ -33,8 +33,8 @@ const readings = [
   name: state.entity_id === id ? "Example temperature" : "Future entity",
   stateText: state.state,
   display: state.state,
-  binding: bindState(state),
-  metadata: entityMetadata(state),
+  binding: toEntity(state).binding,
+  metadata: toEntity(state).metadata,
 }));
 const context: GroupContext = {
   layout,
@@ -118,7 +118,7 @@ it("includes live entities outside the authored floor plan in the Room view", ()
     [id]: entity(id, "21"),
     [unplaced]: entity(unplaced, "unavailable"),
   };
-  const groups = groupReadings(allEntityReadings(states), groupings.room, context, "");
+  const groups = groupReadings(allEntityReadings(entitiesOf(states)), groupings.room, context, "");
   expect(groups.map(({ name, readings }) => [name, readings.map(({ id }) => id)])).toEqual([
     ["Example room", [id]],
     ["Unassigned", [unplaced]],
@@ -144,7 +144,7 @@ it("builds room history cards from all current types and separates different uni
       entity("future_device.example_state", "unavailable"),
     ].map((state) => [state.entity_id, state]),
   );
-  const cards = roomHistoryGroups(allEntityReadings(states), context);
+  const cards = roomHistoryGroups(allEntityReadings(entitiesOf(states)), context);
   expect(cards).toHaveLength(1);
   expect(cards[0].name).toBe("Unassigned");
   expect(cards[0].cards.map(({ name, unit, readings }) => [name, unit, readings.length])).toEqual([

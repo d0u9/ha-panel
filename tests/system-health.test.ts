@@ -3,26 +3,26 @@ import { expect, it, vi } from "vitest";
 import entities from "../examples/entities.json";
 import registries from "../examples/registries.json";
 import health from "../examples/system-health.json";
-import { registryDefinitions } from "../src/data/collections/registries";
+import { errorMessage } from "../src/ha/error";
+import {
+  availableUpdates,
+  backupEntityIds,
+  backupTimes,
+  discoveries,
+  integrationProblems,
+  notificationProblems,
+  repairProblems,
+} from "../src/ha/health";
 import {
   configFlowCollection,
   decodeConfigEntries,
   decodeConfigFlows,
   decodeNotifications,
   decodeRepairs,
-} from "../src/data/collections/system-health";
-import { createRegistryModel } from "../src/data/registry-model";
-import { errorMessage } from "../src/ha/error";
+} from "../src/ha/health-sources";
+import { registryDefinitions } from "../src/ha/registries";
 import { systemHealth } from "../src/pages/system-health";
-import {
-  backupEntityIds,
-  backupStatus,
-  discoveredItems,
-  integrationItems,
-  notificationItems,
-  repairItems,
-  updateItems,
-} from "../src/pages/system-health/model";
+import { discoveredItems, problemItem, updateItems } from "../src/pages/system-health/model";
 import { entity } from "./entity-fixtures";
 
 const sent = health.subscriptions;
@@ -39,8 +39,8 @@ it("is a standalone page for administrators", () => {
 });
 
 it("lists failed integrations, except disabled ones and those HA raises a sign-in repair for", () => {
-  expect(integrationItems({ entries, flows: [] }, texts)).toHaveLength(2);
-  expect(integrationItems({ entries, flows }, texts)).toEqual([
+  expect(integrationProblems(entries, [], texts)).toHaveLength(2);
+  expect(integrationProblems(entries, flows, texts).map(problemItem)).toEqual([
     {
       id: "entry/example-entry-b",
       title: "Example weather",
@@ -53,10 +53,9 @@ it("lists failed integrations, except disabled ones and those HA raises a sign-i
 it("lists what HA discovered from any source, not sign-ins or flows a user started", () => {
   const user = { id: "u", domain: "example_hub", source: "user" };
   const future = { id: "f", domain: "example_new", source: "future_protocol" };
-  expect(discoveredItems([...flows, user, future], texts).map(({ title }) => title)).toEqual([
-    "Example kitchen speaker",
-    "example_new",
-  ]);
+  expect(
+    discoveredItems(discoveries([...flows, user, future], texts)).map(({ title }) => title),
+  ).toEqual(["Example kitchen speaker", "example_new"]);
 });
 
 it("titles repairs from HA's texts, most severe first, and leaves out ignored ones", () => {
@@ -66,16 +65,22 @@ it("titles repairs from HA's texts, most severe first, and leaves out ignored on
     { ...issue, id: "untranslated", translationKey: "x", severity: "critical" },
     { ...issue, id: "ignored", ignored: true },
   ];
-  expect(repairItems(list, texts, texts).map(({ title }) => title)).toEqual([
+  expect(repairProblems(list, texts, texts).map(({ title }) => title)).toEqual([
     "untranslated",
     "Example hub runs outdated firmware",
+  ]);
+});
+
+it("says what a repair is about", () => {
+  expect(repairProblems(issues.slice(0, 1), texts, texts).map(problemItem)).toEqual([
+    expect.objectContaining({ detail: "Repair · Example Hub", href: "/config/repairs" }),
   ]);
 });
 
 it("reports only HA notifications about a problem, without their Markdown links", () => {
   const { set } = decodeNotifications(sent["persistent_notification/subscribe"]);
   const other = { id: "example", message: "", createdAt: "" };
-  expect(notificationItems([...set, other])).toEqual([
+  expect(notificationProblems([...set, other]).map(problemItem)).toEqual([
     expect.objectContaining({
       title: "Failed sign-in attempt",
       time: Date.parse("2026-01-02T08:00:00Z"),
@@ -86,7 +91,9 @@ it("reports only HA notifications about a problem, without their Markdown links"
 it("reports integrations set up from YAML that failed", () => {
   const message =
     "Could not be set up:\n\n - [example](/x) ([Show logs](/config/logs?filter=example))";
-  expect(notificationItems([{ id: "invalid_config", message, createdAt: "" }])).toEqual([
+  expect(
+    notificationProblems([{ id: "invalid_config", message, createdAt: "" }]).map(problemItem),
+  ).toEqual([
     expect.objectContaining({
       title: "Integrations could not be set up",
       detail: "Could not be set up:\n\n - example",
@@ -97,33 +104,29 @@ it("reports integrations set up from YAML that failed", () => {
 
 it("lists available updates the panel shows", () => {
   const all = { ...states, "update.example_done": entity("update.example_done", "off") };
-  expect(updateItems(all, () => true)).toEqual([
+  expect(updateItems(availableUpdates(all), () => true)).toEqual([
     expect.objectContaining({ title: "Example hub", detail: "1.0.0 → 1.1.0" }),
   ]);
-  expect(updateItems(all, () => false)).toEqual([]);
+  expect(updateItems(availableUpdates(all), () => false)).toEqual([]);
 });
 
 it("finds backup entities by unique ID and reads their times", () => {
-  const model = createRegistryModel({
-    entities: registryDefinitions.entities.decode(registries.entities),
-    devices: [],
-    areas: [],
-    floors: [],
-    labels: [],
-  });
-  expect(backupStatus(backupEntityIds(model).map((id) => states[id]))).toEqual({
+  const registered = registryDefinitions.entities.decode(registries.entities);
+  expect(backupTimes(backupEntityIds(registered).map((id) => states[id]))).toEqual({
     lastSuccess: Date.parse("2026-01-01T04:45:00Z"),
     lastAttempt: Date.parse("2026-01-02T04:45:00Z"),
     next: Date.parse("2026-01-03T04:45:00Z"),
+    href: "/config/backup",
   });
-  expect(backupStatus([undefined, undefined])).toBeUndefined();
+  expect(backupTimes([undefined, undefined])).toBeUndefined();
   const [unknown, unavailable] = ["unknown", "unavailable"].map((state) =>
     entity("sensor.example_backup", state),
   );
-  expect(backupStatus([unknown, unavailable, undefined])).toEqual({
+  expect(backupTimes([unknown, unavailable, undefined])).toEqual({
     lastSuccess: null,
     lastAttempt: undefined,
     next: undefined,
+    href: "/config/backup",
   });
 });
 

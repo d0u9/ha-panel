@@ -1,8 +1,8 @@
 import type { Connection } from "home-assistant-js-websocket";
 import { expect, it, vi } from "vitest";
 import fixtures from "../examples/registries.json";
-import { registryCollection, registryDefinitions } from "../src/data/collections/registries";
 import { createRegistryModel } from "../src/data/registry-model";
+import { registryCollection, registryDefinitions } from "../src/ha/registries";
 
 function exampleModel() {
   return createRegistryModel({

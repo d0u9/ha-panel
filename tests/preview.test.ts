@@ -3,7 +3,7 @@ import config from "../dev/preview/config.json";
 import { previewMount, previewSnapshot } from "../dev/preview/host";
 import layout from "../examples/data/layout.json";
 import entities from "../examples/entities.json";
-import type { HassSnapshot, PanelHost } from "../src/core/panel";
+import type { HassSnapshot, PanelHost } from "../src/ha/host";
 import { entity } from "./entity-fixtures";
 
 it("keeps the panel's accepted host properties and HA data contract explicit", () => {

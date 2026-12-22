@@ -12,13 +12,14 @@ import {
 } from "../src/data/entity-policy";
 import { createRegistryModel } from "../src/data/registry-model";
 import { decodePolicyStatus } from "../src/data/use-entity-policy-status";
+import { toMount, toMounts } from "../src/ha/host";
 import {
   entityRows,
   facetValues,
   pendingSettings,
   unresolvedRules,
 } from "../src/pages/entity-manager/model";
-import { entity } from "./entity-fixtures";
+import { entitiesOf, entity } from "./entity-fixtures";
 
 function registry(id = "sensor.example_temperature") {
   return createRegistryModel({
@@ -43,7 +44,7 @@ const runtimeId = "future_kind.example";
 
 it("discovers disabled, hidden, runtime-only and unavailable entities together", () => {
   const model = registry();
-  const rows = entityRows({ [runtimeId]: entity(runtimeId, "unavailable") }, model);
+  const rows = entityRows(entitiesOf({ [runtimeId]: entity(runtimeId, "unavailable") }), model);
   expect(rows.map((row) => row.id)).toEqual(["sensor.example_temperature", runtimeId]);
   expect(facetValues(rows[0], "status")).toEqual(["No live state", "Disabled", "Hidden in HA"]);
   expect(facetValues(rows[0], "labels")).toEqual(["Example label"]);
@@ -91,7 +92,7 @@ it("preserves independent authored settings, validates malformed and duplicate r
 });
 
 it("mounts entity management only through the assigned admin standalone destination", () => {
-  const user = { id: "alice", is_admin: true };
+  const user = { id: "alice", admin: true };
   const main = {
     url_path: "ha-panel",
     config: { ha_panel: { users: { alice: ["entity-manager"], bob: ["entity-manager"] } } },
@@ -101,14 +102,17 @@ it("mounts entity management only through the assigned admin standalone destinat
     require_admin: true,
     config: { ha_panel: { entry: "entity-manager" } },
   };
-  const panels = { main, admin };
+  const mounts = toMounts({ main, admin });
   const route = { prefix: "/ha-panel-entity-manager", path: "" };
-  expect(panelNavigation(subpages, admin, route, panels, user).selected?.id).toBe("entity-manager");
+  expect(panelNavigation(subpages, toMount(admin), route, mounts, user).selected?.id).toBe(
+    "entity-manager",
+  );
   expect(
-    panelNavigation(subpages, admin, route, panels, { id: "bob", is_admin: false }).selected,
+    panelNavigation(subpages, toMount(admin), route, mounts, { id: "bob", admin: false }).selected,
   ).toBeUndefined();
   expect(
-    panelNavigation(subpages, { ...admin, require_admin: false }, route, panels, user).selected,
+    panelNavigation(subpages, toMount({ ...admin, require_admin: false }), route, mounts, user)
+      .selected,
   ).toBeUndefined();
 });
 
