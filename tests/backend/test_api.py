@@ -13,7 +13,7 @@ package = ModuleType("ha_panel_api_test")
 package.__path__ = [str(ROOT)]
 sys.modules[package.__name__] = package
 
-from ha_panel_api_test import api  # noqa: E402
+from ha_panel_api_test import api, entity_policy  # noqa: E402
 from ha_panel_api_test.serving import Caller, Request, Route  # noqa: E402
 from ha_panel_api_test.store import PanelStore, Section  # noqa: E402
 
@@ -33,7 +33,7 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         native = Section("example.yaml", lambda _: None, external_path=Path(folder.name).resolve() / "example.yaml")
-        self.store = PanelStore(Path(folder.name).resolve() / "data", {"example": native})
+        self.store = PanelStore(Path(folder.name).resolve() / "data", {"example": native, entity_policy.SECTION: entity_policy.DEFINITION})
         self.reconciler, self.home = Mock(reconcile=AsyncMock()), Mock()
         self.api = api.PanelApi(self.home, self.store, {"entity-manager": self.reconciler})
         self.offers = self.api.offers(None)

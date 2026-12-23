@@ -1,9 +1,61 @@
 """Apply administrator-authored areas, labels and device placement."""
 
 import asyncio
+import json
 
-from .store import InvalidData, REGISTRY_FILE, REGISTRY_SECTION, decode_registry
+from .store import InvalidData, Section, valid_string
 from .wanted import FAILED, WAITING, Area, Device, Label
+
+SECTION = "registry"
+FILE = "registry.json"
+EMPTY = b'{"areas": {}, "labels": {}, "devices": []}'
+DEVICE_REFS = {"identifier", "connection"}
+
+
+def decode_registry(content):
+    try:
+        document = json.loads(content)
+        if set(document) != {"areas", "labels", "devices"}:
+            raise ValueError()
+        for entries in (document["areas"], document["labels"]):
+            for key, entry in entries.items():
+                if not valid_string(key, r"[a-z0-9_]+") or not valid_named(entry):
+                    raise ValueError()
+        seen = set()
+        for device in document["devices"]:
+            validate_device(device, seen)
+        return document
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise InvalidData("Invalid registry configuration.") from error
+
+
+def valid_named(entry):
+    return (
+        set(entry) <= {"name", "icon"}
+        and isinstance(entry["name"], str) and entry["name"].strip() != ""
+        and isinstance(entry.get("icon", ""), str)
+    )
+
+
+def validate_device(device, seen):
+    ref = device["ref"]
+    (kind, pair), = ref.items()
+    if kind not in DEVICE_REFS or len(pair) != 2 or not all(isinstance(part, str) and part for part in pair):
+        raise ValueError()
+    if (kind, *pair) in seen or set(device) - {"ref", "name", "area_id"} or set(device) == {"ref"}:
+        raise ValueError()
+    seen.add((kind, *pair))
+    if "name" in device and not (isinstance(device["name"], str) and device["name"].strip()):
+        raise ValueError()
+    if "area_id" in device and device["area_id"] is not None and not valid_string(device["area_id"], r"[a-z0-9_]+"):
+        raise ValueError()
+
+
+def validate_registry(content):
+    decode_registry(content)
+
+
+DEFINITION = Section(FILE, validate_registry, default=EMPTY)
 
 
 def declared(document):
@@ -28,7 +80,7 @@ class RegistryPolicy:
 
     async def reconcile(self):
         async with self.lock:
-            content, _, _ = await asyncio.to_thread(self.store.read, REGISTRY_SECTION, REGISTRY_FILE)
+            content, _, _ = await asyncio.to_thread(self.store.read, SECTION, FILE)
             try:
                 document = decode_registry(content)
             except InvalidData as error:
@@ -45,7 +97,7 @@ class RegistryPolicy:
 
     def report(self, status):
         # Every run reports: an issue stored by an earlier HA run clears on the first clean run.
-        self.home.report(REGISTRY_SECTION, status["failures"])
+        self.home.report(SECTION, status["failures"])
         if status == self.status:
             return
         self.status = status

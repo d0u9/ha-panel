@@ -1,23 +1,31 @@
 """Storage and contract tests with invented data."""
 
 from concurrent.futures import ThreadPoolExecutor
-import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
+from types import ModuleType
 from unittest.mock import patch
 import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("panel_store", ROOT / "integration/ha_panel/store.py")
-store_module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(store_module)
-PanelStore = store_module.PanelStore
+package = ModuleType("store_ha_panel")
+package.__path__ = [str(ROOT / "integration/ha_panel")]
+sys.modules[package.__name__] = package
+
+from store_ha_panel import entity_policy, environment, http_policy, registry_policy, store as store_module  # noqa: E402
+
+SECTIONS = {module.SECTION: module.DEFINITION for module in (environment, entity_policy, registry_policy, http_policy)}
 Conflict = store_module.Conflict
 InvalidData = store_module.InvalidData
 SAMPLES = ROOT / "contracts/homedash/layout"
+
+
+def PanelStore(root, sections=None):
+    return store_module.PanelStore(root, SECTIONS | (sections or {}))
 
 
 class StoreTest(unittest.TestCase):
@@ -125,7 +133,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.layout.read_bytes(), self.initial)
 
     def test_policy_defaults_without_writing_and_saves_conditionally(self):
-        section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
+        section, filename = entity_policy.SECTION, entity_policy.FILE
         content, version, _ = self.store.read(section, filename)
         self.assertEqual(content, b"[]")
         self.assertFalse((self.section.parent / section).exists())
@@ -140,7 +148,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.store.read(section, filename)[0], saved)
 
     def test_policy_rejects_invalid_settings_and_symlinks(self):
-        section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
+        section, filename = entity_policy.SECTION, entity_policy.FILE
         _, version, _ = self.store.read(section, filename)
         for rule in (
             {"ref": {"entityId": "future.example"}, "settings": {"name": "Example"}},
@@ -154,7 +162,7 @@ class StoreTest(unittest.TestCase):
             self.store.save(section, filename, b"[]", version)
 
     def test_registry_accepts_its_contract_and_rejects_the_rest(self):
-        section, filename = store_module.REGISTRY_SECTION, store_module.REGISTRY_FILE
+        section, filename = registry_policy.SECTION, registry_policy.FILE
         _, version, _ = self.store.read(section, filename)
         device = {"ref": {"identifier": ["example", "node-1"]}, "area_id": "area_a"}
         valid = {"areas": {"area_a": {"name": "Area A"}}, "labels": {}, "devices": [device]}
@@ -171,7 +179,7 @@ class StoreTest(unittest.TestCase):
                 self.store.save(section, filename, json.dumps(document).encode(), version)
 
     def test_http_accepts_its_contract_and_rejects_the_rest(self):
-        section, filename = store_module.HTTP_SECTION, store_module.HTTP_FILE
+        section, filename = http_policy.SECTION, http_policy.FILE
         _, version, _ = self.store.read(section, filename)
         valid = {"use_x_forwarded_for": True, "trusted_proxies": ["10.0.0.0/24", "fd00::1/128"]}
         version = self.store.save(section, filename, json.dumps(valid).encode(), version)
@@ -186,7 +194,7 @@ class StoreTest(unittest.TestCase):
                 self.store.save(section, filename, json.dumps(document).encode(), version)
 
     def test_legacy_mqtt_policy_requires_migration(self):
-        section, filename = store_module.POLICY_SECTION, store_module.POLICY_FILE
+        section, filename = entity_policy.SECTION, entity_policy.FILE
         _, version, _ = self.store.read(section, filename)
         rule = {"ref": {"entityId": "sensor.example"}, "mqtt": {"enabled": True}}
         with self.assertRaisesRegex(InvalidData, "Legacy MQTT rules must be migrated"):
@@ -196,10 +204,10 @@ class StoreTest(unittest.TestCase):
     def test_shared_layout_contract(self):
         for path in (SAMPLES / "valid").glob("*.json"):
             with self.subTest(path=path.name):
-                store_module.validate_layout(path.read_bytes())
+                environment.validate_layout(path.read_bytes())
         for path in (SAMPLES / "invalid").glob("*.json"):
             with self.subTest(path=path.name), self.assertRaises(InvalidData):
-                store_module.validate_layout(path.read_bytes())
+                environment.validate_layout(path.read_bytes())
 
 
 if __name__ == "__main__":
@@ -333,8 +341,8 @@ class DesiredPackageTest(unittest.TestCase):
         (self.desired / "layout.json").write_bytes(b"{}")
         policy = self.desired.parent / "entity-manager"
         policy.mkdir()
-        policy_file = store_module.POLICY_FILE
-        (policy / policy_file).write_bytes(store_module.EMPTY_POLICY)
+        policy_file = entity_policy.FILE
+        (policy / policy_file).write_bytes(entity_policy.EMPTY)
         report = self.store.apply_desired(self.desired.parent)
         self.assertTrue(report["environment"].startswith("failed"))
         self.assertEqual(report["entity-manager"], "applied")
@@ -358,6 +366,15 @@ class DesiredPackageTest(unittest.TestCase):
         (self.desired / "layout.json").write_bytes(b"{}")
         self.store.apply_desired(self.desired.parent)
         self.assertIsNone(self.store.current_revision("environment", "floorplan.svg"))
+
+    def test_record_in_an_older_format_is_refused_and_kept(self):
+        self.store.apply_desired(self.desired.parent)
+        record = self.store.root / store_module.APPLIED_FILE
+        record.write_text('{"environment": "0123"}')
+        report = self.store.apply_desired(self.desired.parent)
+        self.assertIn("unsupported format", report["environment"])
+        self.assertEqual(record.read_text(), '{"environment": "0123"}')
+        self.assertIn("unsupported format", self.store.statuses()["environment"]["error"])
 
     def test_corrupt_applied_record_reapplies(self):
         self.store.apply_desired(self.desired.parent)

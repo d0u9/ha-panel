@@ -9,7 +9,6 @@ import re
 import tempfile
 import zipfile
 from io import BytesIO
-import ipaddress
 from threading import RLock
 from typing import NamedTuple, Callable
 
@@ -30,183 +29,6 @@ def valid_string(value, pattern):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
-def valid_size(value):
-    return type(value) in (int, float) and value >= 1 and value % 1 == 0
-
-
-def validate_layout(content):
-    try:
-        document = json.loads(content, parse_constant=lambda value: float("nan"))
-        image = document["floorplan"]
-        if not valid_string(image["file"], r"[A-Za-z0-9_-][A-Za-z0-9._-]*\.[A-Za-z0-9]+"):
-            raise InvalidData("Invalid image filename.")
-        if any(not valid_size(image[key]) for key in ("width", "height")):
-            raise InvalidData("Invalid image dimensions.")
-        items = document["items"]
-        if not isinstance(items, list):
-            raise InvalidData("Invalid markers.")
-        ids, refs = set(), set()
-        for item in items:
-            validate_marker(item, ids, refs)
-        json.dumps(document, allow_nan=False)
-    except (KeyError, TypeError, ValueError) as error:
-        raise InvalidData("Invalid layout.") from error
-    return image["file"]
-
-
-def validate_marker(item, ids, refs):
-    marker = item["id"]
-    if not valid_string(marker, r"[a-z0-9-]+") or marker in ids:
-        raise InvalidData("Invalid or duplicate marker ID.")
-    ids.add(marker)
-    name = item["name"]
-    if name is not None and (not isinstance(name, str) or not name.strip()):
-        raise InvalidData("Invalid marker name.")
-    if any(type(item[key]) not in (int, float) or not 0 <= item[key] <= 1 for key in ("x", "y")):
-        raise InvalidData("Invalid marker coordinates.")
-    members = item["refs"]
-    if not isinstance(members, list) or not members:
-        raise InvalidData("Missing marker references.")
-    for member in members:
-        if not valid_string(member, r"[a-z0-9_]+\.[a-z0-9_]+") or len(member) > 255 or member in refs:
-            raise InvalidData("Invalid or duplicate entity reference.")
-        refs.add(member)
-
-
-POLICY_SECTION = "entity-manager"
-POLICY_FILE = "entity-policy.json"
-EMPTY_POLICY = b"[]"
-
-
-def decode_policy(content):
-    try:
-        rules = json.loads(content)
-        if not isinstance(rules, list):
-            raise ValueError()
-        seen = set()
-        for rule in rules:
-            if isinstance(rule, dict) and "mqtt" in rule:
-                raise InvalidData("Legacy MQTT rules must be migrated before loading.")
-            validate_rule(rule, seen)
-        return rules
-    except InvalidData:
-        raise
-    except (ValueError, TypeError, KeyError, AttributeError) as error:
-        raise InvalidData("Invalid entity policy.") from error
-
-
-def validate_policy(content):
-    decode_policy(content)
-
-
-def validate_rule(rule, seen):
-    ref = rule["ref"]
-    keys = set(ref)
-    if keys not in ({"entityId"}, {"domain", "platform", "uniqueId"}):
-        raise ValueError()
-    if any(not isinstance(value, str) or not value for value in ref.values()):
-        raise ValueError()
-    if "entityId" in ref and not valid_string(ref["entityId"], r"[a-z0-9_]+\.[a-z0-9_]+"):
-        raise ValueError()
-    if "domain" in ref and not valid_string(ref["domain"], r"[a-z0-9_]+"):
-        raise ValueError()
-    identity = tuple(sorted(ref.items()))
-    if identity in seen or set(rule) - {"ref", "hidden", "settings"}:
-        raise ValueError()
-    seen.add(identity)
-    if "hidden" in rule and rule["hidden"] is not True:
-        raise ValueError()
-    settings = rule.get("settings", {})
-    if "entityId" in ref and settings:
-        raise ValueError()
-    for key, value in settings.items():
-        if key in {"name", "icon", "area_id"} and (value is None or isinstance(value, str)):
-            continue
-        if key == "new_entity_id" and valid_string(value, r"[a-z0-9_]+\.[a-z0-9_]+") and value.split(".", 1)[0] == ref["domain"]:
-            continue
-        if key in {"hidden_by", "disabled_by"} and value in (None, "user"):
-            continue
-        if key == "labels" and isinstance(value, list) and all(isinstance(label, str) and label for label in value):
-            continue
-        raise ValueError()
-
-
-REGISTRY_SECTION = "registry"
-REGISTRY_FILE = "registry.json"
-EMPTY_REGISTRY = b'{"areas": {}, "labels": {}, "devices": []}'
-DEVICE_REFS = {"identifier", "connection"}
-
-
-def decode_registry(content):
-    try:
-        document = json.loads(content)
-        if set(document) != {"areas", "labels", "devices"}:
-            raise ValueError()
-        for entries in (document["areas"], document["labels"]):
-            for key, entry in entries.items():
-                if not valid_string(key, r"[a-z0-9_]+") or not valid_named(entry):
-                    raise ValueError()
-        seen = set()
-        for device in document["devices"]:
-            validate_device(device, seen)
-        return document
-    except (ValueError, TypeError, KeyError, AttributeError) as error:
-        raise InvalidData("Invalid registry configuration.") from error
-
-
-def valid_named(entry):
-    return (
-        set(entry) <= {"name", "icon"}
-        and isinstance(entry["name"], str) and entry["name"].strip() != ""
-        and isinstance(entry.get("icon", ""), str)
-    )
-
-
-def validate_device(device, seen):
-    ref = device["ref"]
-    (kind, pair), = ref.items()
-    if kind not in DEVICE_REFS or len(pair) != 2 or not all(isinstance(part, str) and part for part in pair):
-        raise ValueError()
-    if (kind, *pair) in seen or set(device) - {"ref", "name", "area_id"} or set(device) == {"ref"}:
-        raise ValueError()
-    seen.add((kind, *pair))
-    if "name" in device and not (isinstance(device["name"], str) and device["name"].strip()):
-        raise ValueError()
-    if "area_id" in device and device["area_id"] is not None and not valid_string(device["area_id"], r"[a-z0-9_]+"):
-        raise ValueError()
-
-
-def validate_registry(content):
-    decode_registry(content)
-
-
-HTTP_SECTION = "http"
-HTTP_FILE = "http.json"
-EMPTY_HTTP = b"{}"
-HTTP_FIELDS = {"use_x_forwarded_for", "trusted_proxies"}
-
-
-def decode_http(content):
-    """Return the declared proxy settings; an empty object leaves HA's HTTP settings alone."""
-    try:
-        document = json.loads(content)
-        if document == {}:
-            return document
-        proxies = document["trusted_proxies"]
-        if set(document) != HTTP_FIELDS or not isinstance(document["use_x_forwarded_for"], bool):
-            raise ValueError()
-        # HA stores each network in this canonical form, so declared and stored values compare exactly.
-        if not isinstance(proxies, list) or any(str(ipaddress.ip_network(proxy)) != proxy for proxy in proxies):
-            raise ValueError()
-        return document
-    except (ValueError, TypeError, KeyError, AttributeError) as error:
-        raise InvalidData("Invalid HTTP configuration.") from error
-
-
-def validate_http(content):
-    decode_http(content)
-
-
 class Section(NamedTuple):
     document: str
     validate: Callable
@@ -217,14 +39,6 @@ class Section(NamedTuple):
     project_actual: Callable | None = None
     normalize: Callable | None = None
     export_document: Callable | None = None
-
-
-SECTIONS = {
-    "environment": Section("layout.json", validate_layout, asset_mime="image/"),
-    POLICY_SECTION: Section(POLICY_FILE, validate_policy, default=EMPTY_POLICY),
-    REGISTRY_SECTION: Section(REGISTRY_FILE, validate_registry, default=EMPTY_REGISTRY),
-    HTTP_SECTION: Section(HTTP_FILE, validate_http, default=EMPTY_HTTP),
-}
 
 
 APPLIED_FILE = ".applied-desired.json"
@@ -238,10 +52,10 @@ def package_revision(files):
 
 
 class PanelStore:
-    def __init__(self, root, sections=None):
-        """Sections a feature contributes (sections) join the store's own."""
+    def __init__(self, root, sections):
+        """Each feature declares its own section; the store knows only the mechanism."""
         self.root = Path(root).absolute()
-        self.sections = SECTIONS | (sections or {})
+        self.sections = sections
         self.lock = RLock()
 
     def path(self, section, filename):
@@ -348,6 +162,14 @@ class PanelStore:
             raise InvalidData("Invalid applied configuration record.")
         return applied
 
+    @staticmethod
+    def applied_record(applied, section):
+        """The section's record, or None before anything was applied; one in an older format is refused."""
+        record = applied.get(section)
+        if record is not None and not isinstance(record, dict):
+            raise InvalidData("The applied configuration record has an unsupported format.")
+        return record
+
     def conflict_folder(self, section):
         if section not in self.sections:
             raise FileNotFoundError(section)
@@ -358,9 +180,9 @@ class PanelStore:
 
     def section_status(self, section, applied, files, desired=None, include_conflicts=True):
         """Compute configuration status from the last applied and actual revisions."""
-        record = applied.get(section)
+        record = self.applied_record(applied, section)
         actual = package_revision(files)
-        baseline = record.get("actual") if isinstance(record, dict) else record
+        baseline = record and record["actual"]
         if include_conflicts and self.conflict_versions(section):
             return "conflict"
         if desired is not None and actual == desired:
@@ -369,13 +191,13 @@ class PanelStore:
             return "modified" if files else "consistent"
         if baseline == actual:
             return "consistent"
-        if desired is not None and desired != (record.get("desired") if isinstance(record, dict) else record):
+        if desired is not None and desired != record["desired"]:
             return "conflict"
         return "modified"
 
     def effective_files(self, section, record):
         definition = self.sections[section]
-        if definition.project_actual and isinstance(record, dict) and record.get("pending"):
+        if definition.project_actual and record and record["pending"]:
             return self.normalized(section, self.section_files(section, projected=False))
         return self.section_files(section)
 
@@ -390,7 +212,7 @@ class PanelStore:
     def status(self, section, applied):
         conflicts = self.conflict_versions(section)
         try:
-            files = self.effective_files(section, applied.get(section))
+            files = self.effective_files(section, self.applied_record(applied, section))
             return {"status": self.section_status(section, applied, files), "conflicts": conflicts}
         except (OSError, ValueError) as error:
             return {"status": "conflict" if conflicts else "modified", "conflicts": conflicts,
@@ -458,16 +280,15 @@ class PanelStore:
             return None
         files = {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
         digest = package_revision(files)
-        record = applied.get(section)
-        previous = record.get("desired") if isinstance(record, dict) else record
-        if previous == digest:
+        record = self.applied_record(applied, section)
+        if record and record["desired"] == digest:
             return "unchanged"
         document = definition.document
         if document not in files:
             raise InvalidData("Package has no document.")
         referenced = self.check_document(section, files[document], files)
         raw = self.section_files(section, projected=False)
-        if definition.project_actual and isinstance(record, dict) and record.get("pending"):
+        if definition.project_actual and record and record["pending"]:
             self.preserve_pending_edits(section, record)
         actual = self.effective_files(section, record) if definition.project_actual else raw
         target = self.normalized(section, {name: value for name, value in files.items() if name in (document, referenced)})
@@ -486,8 +307,7 @@ class PanelStore:
 
     def schedule(self, section, files):
         applied = self.applied()
-        previous = applied.get(section)
-        record = previous if isinstance(previous, dict) else {"desired": previous, "actual": previous}
+        record = self.applied_record(applied, section) or {"desired": None, "actual": None}
         record["pending"] = package_revision(self.normalized(section, files))
         record["observed"] = package_revision(self.section_files(section))
         applied[section] = record
@@ -495,8 +315,8 @@ class PanelStore:
 
     def pending(self, section):
         with self.lock:
-            record = self.applied().get(section)
-            return record.get("pending") if isinstance(record, dict) else None
+            record = self.applied_record(self.applied(), section)
+            return record and record["pending"]
 
     def preserve_pending_edits(self, section, record):
         actual = self.section_files(section)
@@ -508,8 +328,8 @@ class PanelStore:
     def prepare_pending(self, section):
         with self.lock:
             applied = self.applied()
-            record = applied.get(section)
-            if isinstance(record, dict) and record.get("pending") and self.sections[section].project_actual:
+            record = self.applied_record(applied, section)
+            if record and record["pending"] and self.sections[section].project_actual:
                 self.preserve_pending_edits(section, record)
                 self.write_applied(applied)
                 return record["pending"]
@@ -518,8 +338,8 @@ class PanelStore:
     def complete(self, section, pending):
         with self.lock:
             applied = self.applied()
-            record = applied.get(section)
-            if pending and isinstance(record, dict) and record.get("pending") == pending:
+            record = self.applied_record(applied, section)
+            if pending and record and record["pending"] == pending:
                 record["pending"] = None
                 record.pop("observed", None)
                 self.write_applied(applied)
@@ -532,7 +352,7 @@ class PanelStore:
             sections, errors = {}, {}
             for name in self.sections if section is None else (section,):
                 try:
-                    sections[name] = self.export_section(name, self.effective_files(name, applied.get(name)))
+                    sections[name] = self.export_section(name, self.effective_files(name, self.applied_record(applied, name)))
                 except (OSError, ValueError) as error:
                     if section is not None:
                         raise

@@ -1,9 +1,70 @@
 """Apply administrator-authored entity settings."""
 
 import asyncio
+import json
 
-from .store import InvalidData, POLICY_FILE, POLICY_SECTION, decode_policy
+from .store import InvalidData, Section, valid_string
 from .wanted import FAILED, WAITING, Area, EntitySetting, Label
+
+SECTION = "entity-manager"
+FILE = "entity-policy.json"
+EMPTY = b"[]"
+
+
+def decode_policy(content):
+    try:
+        rules = json.loads(content)
+        if not isinstance(rules, list):
+            raise ValueError()
+        seen = set()
+        for rule in rules:
+            if isinstance(rule, dict) and "mqtt" in rule:
+                raise InvalidData("Legacy MQTT rules must be migrated before loading.")
+            validate_rule(rule, seen)
+        return rules
+    except InvalidData:
+        raise
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise InvalidData("Invalid entity policy.") from error
+
+
+def validate_policy(content):
+    decode_policy(content)
+
+
+def validate_rule(rule, seen):
+    ref = rule["ref"]
+    keys = set(ref)
+    if keys not in ({"entityId"}, {"domain", "platform", "uniqueId"}):
+        raise ValueError()
+    if any(not isinstance(value, str) or not value for value in ref.values()):
+        raise ValueError()
+    if "entityId" in ref and not valid_string(ref["entityId"], r"[a-z0-9_]+\.[a-z0-9_]+"):
+        raise ValueError()
+    if "domain" in ref and not valid_string(ref["domain"], r"[a-z0-9_]+"):
+        raise ValueError()
+    identity = tuple(sorted(ref.items()))
+    if identity in seen or set(rule) - {"ref", "hidden", "settings"}:
+        raise ValueError()
+    seen.add(identity)
+    if "hidden" in rule and rule["hidden"] is not True:
+        raise ValueError()
+    settings = rule.get("settings", {})
+    if "entityId" in ref and settings:
+        raise ValueError()
+    for key, value in settings.items():
+        if key in {"name", "icon", "area_id"} and (value is None or isinstance(value, str)):
+            continue
+        if key == "new_entity_id" and valid_string(value, r"[a-z0-9_]+\.[a-z0-9_]+") and value.split(".", 1)[0] == ref["domain"]:
+            continue
+        if key in {"hidden_by", "disabled_by"} and value in (None, "user"):
+            continue
+        if key == "labels" and isinstance(value, list) and all(isinstance(label, str) and label for label in value):
+            continue
+        raise ValueError()
+
+
+DEFINITION = Section(FILE, validate_policy, default=EMPTY)
 
 
 class EntityPolicy:
@@ -19,7 +80,7 @@ class EntityPolicy:
 
     async def reconcile(self):
         async with self.lock:
-            content, _, _ = await asyncio.to_thread(self.store.read, POLICY_SECTION, POLICY_FILE)
+            content, _, _ = await asyncio.to_thread(self.store.read, SECTION, FILE)
             try:
                 rules = decode_policy(content)
             except InvalidData as error:
@@ -38,7 +99,7 @@ class EntityPolicy:
 
     def publish(self, status):
         # Every run reports: an issue stored by an earlier HA run clears on the first clean run.
-        self.home.report(POLICY_SECTION, status["failures"])
+        self.home.report(SECTION, status["failures"])
         if status == self.status:
             return
         self.status = status

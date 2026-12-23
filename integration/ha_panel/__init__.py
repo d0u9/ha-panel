@@ -6,18 +6,15 @@ from pathlib import Path
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import accounts, devices, integrations, native_yaml
+from . import accounts, devices, entity_policy, environment, http_policy, integrations, native_yaml, registry_policy
 from .api import PanelApi
 from .conflicts import report_conflicts
 from .distribution import DistributionGateway
-from .entity_policy import EntityPolicy
 from .ha.config import CONFIG_SCHEMA  # noqa: F401 - Home Assistant reads it from here
 from .ha.home import Home
 from .ha.issues import DOMAIN
-from .http_policy import HttpPolicy
-from .registry_policy import RegistryPolicy
 from .serving import Page
-from .store import APPLIED_FILE, HTTP_SECTION, POLICY_SECTION, REGISTRY_SECTION, PanelStore
+from .store import APPLIED_FILE, PanelStore
 from .users import track_users
 
 LOGGER = logging.getLogger(__name__)
@@ -32,8 +29,9 @@ async def async_setup(hass, config):
     await home.check_release()
     await home.serve_file("/ha_panel/ha-panel.js", module)
     native = native_yaml.sections(home)
-    sections = {accounts.SECTION: accounts.DEFINITION, devices.SECTION: devices.definition(home),
-                integrations.SECTION: integrations.definition(home)} | native
+    static = (environment, entity_policy, registry_policy, http_policy, accounts)
+    sections = {module.SECTION: module.DEFINITION for module in static} | {
+        devices.SECTION: devices.definition(home), integrations.SECTION: integrations.definition(home)} | native
     store = PanelStore(Path(hass.config.path(DOMAIN, "data")), sections)
     report = {}
     desired = config[DOMAIN].get("desired")
@@ -48,11 +46,11 @@ async def async_setup(hass, config):
             LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
             home.report(section, [{"error": "Desired package could not be applied."}] if status.startswith("failed") else [], "desired")
     report_conflicts(home, await hass.async_add_executor_job(store.statuses))
-    policy = EntityPolicy(home, store)
+    policy = entity_policy.EntityPolicy(home, store)
     reconcilers = {
-        REGISTRY_SECTION: RegistryPolicy(home, store, LOGGER),
-        POLICY_SECTION: policy,
-        HTTP_SECTION: HttpPolicy(home, store, LOGGER),
+        registry_policy.SECTION: registry_policy.RegistryPolicy(home, store, LOGGER),
+        entity_policy.SECTION: policy,
+        http_policy.SECTION: http_policy.HttpPolicy(home, store, LOGGER),
         accounts.SECTION: accounts.AccountPolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
         devices.SECTION: devices.DevicePolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
     }
