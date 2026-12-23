@@ -127,7 +127,7 @@ class DevicePolicyTest(unittest.IsolatedAsyncioTestCase):
         store = SimpleNamespace(read=lambda *args: (json.dumps({integration: devices}).encode(), "", ""))
         self.issues = Mock()
         devices_module, home = load(self.issues)
-        policy = devices_module.DevicePolicy(home(hass), store, Mock(), str(credentials))
+        policy = devices_module.DevicePolicy(home(hass), store, Mock(), str(credentials), 60)
         self.addCleanup(policy.retry_timer.update, False)
         return policy
 

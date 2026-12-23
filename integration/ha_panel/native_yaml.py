@@ -26,12 +26,12 @@ def sections(home):
 
 
 class NativeYamlPolicy:
-    def __init__(self, home, store, section):
+    def __init__(self, home, store, section, retry_seconds):
         self.home = home
         self.store = store
         self.section = section
         self.lock = asyncio.Lock()
-        self.retry_timer = PendingRetry(self.reconcile)
+        self.retry_timer = PendingRetry(retry_seconds, self.reconcile)
 
     def register(self):
         self.home.watch((LoadedDocument,), self.reconcile)

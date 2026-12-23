@@ -72,14 +72,14 @@ def definition(home):
 class DevicePolicy:
     """Reconcile every declared device on startup, discovery, connection changes and saves."""
 
-    def __init__(self, home, store, logger, credentials):
+    def __init__(self, home, store, logger, credentials, retry_seconds):
         self.home = home
         self.store = store
         self.logger = logger
         self.credentials = credentials
         self.lock = asyncio.Lock()
         # Nothing reports a device added by address coming online, so a waiting device is retried.
-        self.retry_timer = PendingRetry(self.reconcile)
+        self.retry_timer = PendingRetry(retry_seconds, self.reconcile)
 
     def register(self):
         self.home.watch((ConnectedDevice,), self.reconcile)

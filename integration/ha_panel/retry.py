@@ -2,11 +2,9 @@
 
 import asyncio
 
-DELAY_SECONDS = 60
-
-
 class PendingRetry:
-    def __init__(self, retry):
+    def __init__(self, delay, retry):
+        self.delay = delay
         self.retry = retry
         self.task = None
 
@@ -18,7 +16,7 @@ class PendingRetry:
             self.task = None
 
     async def run(self):
-        await asyncio.sleep(DELAY_SECONDS)
+        await asyncio.sleep(self.delay)
         # From here the retry itself decides about the next one.
         self.task = None
         await self.retry()

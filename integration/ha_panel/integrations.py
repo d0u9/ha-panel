@@ -50,14 +50,14 @@ def decode_document(content):
 
 
 class IntegrationPolicy:
-    def __init__(self, home, store, logger, credentials, changed):
+    def __init__(self, home, store, logger, credentials, changed, retry_seconds):
         self.home = home
         self.store = store
         self.logger = logger
         self.credentials = credentials
         self.changed = changed
         self.lock = asyncio.Lock()
-        self.retry_timer = PendingRetry(self.retry)
+        self.retry_timer = PendingRetry(retry_seconds, self.retry)
 
     def register(self):
         self.home.watch((), self.start)

@@ -1,6 +1,7 @@
 """Register the HA Panel integration."""
 
 from hashlib import sha256
+import json
 import logging
 from pathlib import Path
 
@@ -25,6 +26,8 @@ async def async_setup(hass, config):
     code = Path(__file__).resolve().parent
     module = code / "ha-panel.js"
     digest = await hass.async_add_executor_job(lambda: sha256(module.read_bytes()).hexdigest())
+    timing = await hass.async_add_executor_job(lambda: json.loads((code / "timing.json").read_text()))
+    retry_seconds = timing["retry_seconds"]
     home = Home(hass)
     await home.check_release()
     await home.serve_file("/ha_panel/ha-panel.js", module)
@@ -54,14 +57,14 @@ async def async_setup(hass, config):
         entity_policy.SECTION: policy,
         http_policy.SECTION: http_policy.HttpPolicy(home, store, LOGGER),
         accounts.SECTION: accounts.AccountPolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
-        devices.SECTION: devices.DevicePolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
+        devices.SECTION: devices.DevicePolicy(home, store, LOGGER, config[DOMAIN].get("credentials"), retry_seconds),
     }
-    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, LOGGER, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == SectionResult("applied"))
-    reconcilers.update({name: native_yaml.NativeYamlPolicy(home, store, name) for name in native})
+    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, LOGGER, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == SectionResult("applied"), retry_seconds)
+    reconcilers.update({name: native_yaml.NativeYamlPolicy(home, store, name, retry_seconds) for name in native})
     for reconciler in reconcilers.values():
         reconciler.register()
     home.serve(PanelApi(home, store, reconcilers).offers(policy.subscribe))
-    home.serve(DistributionGateway(async_get_clientsession(hass), config[DOMAIN].get("n8n")).offers())
+    home.serve(DistributionGateway(async_get_clientsession(hass), config[DOMAIN].get("n8n"), timing["n8n_timeout_seconds"]).offers())
     title = config[DOMAIN]["title"]
     module_url = f"/ha_panel/ha-panel.js?v={digest}"
 

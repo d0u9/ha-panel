@@ -12,9 +12,10 @@ class N8nUnavailable(Exception):
 
 
 class DistributionGateway:
-    def __init__(self, session, settings):
+    def __init__(self, session, settings, timeout_seconds):
         self.session = session
         self.settings = settings
+        self.timeout_seconds = timeout_seconds
 
     async def request(self, operation, block=None):
         if not self.settings:
@@ -25,7 +26,7 @@ class DistributionGateway:
                 "GET" if block is None else "POST",
                 self.settings["base_url"] + path,
                 headers={"Authorization": f"Bearer {self.settings['token']}"},
-                json=block, allow_redirects=False, timeout=ClientTimeout(total=10),
+                json=block, allow_redirects=False, timeout=ClientTimeout(total=self.timeout_seconds),
             ) as response:
                 if response.status != 200 and not (operation == "validate" and response.status == 422):
                     raise N8nUnavailable("n8n refused the request.")

@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock
 
 from test_devices import Hass, InvalidData, MAC, load
 from test_store import PanelStore
@@ -50,7 +50,7 @@ class PendingRetryTest(unittest.IsolatedAsyncioTestCase):
     async def test_failure_schedules_once_and_success_cancels(self):
         module, _ = load(Mock(), "retry")
         retry = AsyncMock()
-        timer = module.PendingRetry(retry)
+        timer = module.PendingRetry(60, retry)
         timer.update(False)
         self.assertIsNone(timer.task)
         timer.update(True)
@@ -66,12 +66,11 @@ class PendingRetryTest(unittest.IsolatedAsyncioTestCase):
     async def test_fired_retry_can_schedule_another_attempt(self):
         module, _ = load(Mock(), "retry")
         retry = AsyncMock()
-        timer = module.PendingRetry(retry)
+        timer = module.PendingRetry(0, retry)
         retry.side_effect = lambda: timer.update(True)
-        with patch.object(module, "DELAY_SECONDS", 0):
-            timer.update(True)
-            first = timer.task
-            await first
+        timer.update(True)
+        first = timer.task
+        await first
         retry.assert_awaited_once_with()
         self.assertIsNot(timer.task, first)
         timer.update(False)
@@ -129,7 +128,7 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         declaration = {"mqtt": {"steps": {"broker": {"broker": "example.invalid"}}, "secrets": ["password"]}}
         store = SimpleNamespace(read=lambda *_: (json.dumps(declaration).encode(), "", ""),
                                 prepare_pending=lambda _: "revision", statuses=lambda: {})
-        policy = integrations.IntegrationPolicy(home(hass), store, Mock(), None, True)
+        policy = integrations.IntegrationPolicy(home(hass), store, Mock(), None, True, 60)
         self.addCleanup(policy.retry_timer.update, False)
         await policy.reconcile()
         details = json.loads(issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
@@ -143,7 +142,7 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         store = SimpleNamespace(read=lambda *_: (b"{}", "", ""))
         with TemporaryDirectory() as folder:
             # A directory cannot be read as a file, also not by root.
-            policy = devices.DevicePolicy(home(Hass(None)), store, Mock(), folder)
+            policy = devices.DevicePolicy(home(Hass(None)), store, Mock(), folder, 60)
             await policy.reconcile()
             details = issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"]
             self.assertIn("cannot be read: IsADirectoryError", details)
@@ -164,7 +163,7 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as folder:
             credentials = Path(folder, "credentials.json")
             credentials.write_text(json.dumps({"mqtt": {"password": "invented-secret"}}))
-            policy = integrations.IntegrationPolicy(home(hass), store, Mock(), str(credentials), False)
+            policy = integrations.IntegrationPolicy(home(hass), store, Mock(), str(credentials), False, 60)
             await policy.edited()
             self.assertEqual(flow.answers, [])
             exported = integrations.definition(home(hass)).project_actual(json.dumps(declaration).encode())
@@ -189,7 +188,7 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
             desired.mkdir(parents=True)
             (desired / "automations.yaml").write_bytes(b"[]")
             store.apply_desired(desired.parent)
-            policy = native.NativeYamlPolicy(home_class(hass), store, "automations")
+            policy = native.NativeYamlPolicy(home_class(hass), store, "automations", 60)
             policy.register()
             registered = dict(call.args for call in hass.bus.async_listen.call_args_list)["service_registered"]
             await policy.reconcile()

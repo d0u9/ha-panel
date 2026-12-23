@@ -1,0 +1,4 @@
+{
+  "retry_seconds": 60,
+  "n8n_timeout_seconds": 10
+}
