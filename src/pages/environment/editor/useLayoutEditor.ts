@@ -78,6 +78,25 @@ function useDraft(loaded: LayoutVersion, admin: boolean) {
   };
 }
 
+function markerEdits(
+  edit: (operation: Edit, gesture?: object) => void,
+  selection: ReturnType<typeof useSelection>,
+  clear: () => void,
+) {
+  return {
+    move: (id: string, position: Point, gesture?: object) =>
+      edit((l) => moveMarker(l, id, position), gesture),
+    remove: (id: string) => {
+      edit((l) => removeMarker(l, id));
+      clear();
+    },
+    removeMember: (id: string) => {
+      edit((l) => removeMember(l, id));
+      selection.clearMember();
+    },
+  };
+}
+
 export function useLayoutEditor(loaded: LayoutVersion, admin: boolean) {
   const entityExists = useEntityExists();
   const draft = useDraft(loaded, admin);
@@ -120,22 +139,13 @@ export function useLayoutEditor(loaded: LayoutVersion, admin: boolean) {
     notice: [notice, sizeNotice].filter(Boolean).join(" "),
     setNotice,
     ...selection,
+    ...markerEdits(edit, selection, clear),
     edit,
+    editEntity: (id: string, operation: Edit) =>
+      editing && applyEntityEdit(entityExists, id, operation, edit, setNotice),
     saved: draft.saved,
     loadLatest,
     cancel: (gesture: object) => setDraft((current) => cancelGesture(current, gesture)),
-    editEntity: (id: string, operation: Edit) =>
-      editing && applyEntityEdit(entityExists, id, operation, edit, setNotice),
-    move: (id: string, position: Point, gesture?: object) =>
-      edit((l) => moveMarker(l, id, position), gesture),
-    remove: (id: string) => {
-      edit((l) => removeMarker(l, id));
-      clear();
-    },
-    removeMember: (id: string) => {
-      edit((l) => removeMember(l, id));
-      selection.clearMember();
-    },
     reset: () => loadLatest(loaded),
     toggle: () => {
       setMode(!mode);

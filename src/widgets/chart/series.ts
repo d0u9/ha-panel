@@ -123,3 +123,9 @@ export function plotLeft(numeric: boolean, compact: boolean, labels: readonly st
   const width = longest * labelCharWidth[compact ? "compact" : "full"] + 10;
   return Math.ceil(Math.max(compact ? 28 : 56, width));
 }
+
+/** How many time labels fit side by side: the outer ones sit inside the plot, the others are centred. */
+export function timeTicks(plotWidth: number, labelWidth: number) {
+  const gap = 8;
+  return Math.min(5, Math.max(2, 1 + Math.floor(plotWidth / (labelWidth * 1.5 + gap))));
+}

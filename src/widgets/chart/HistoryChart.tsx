@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { type PointerEvent, useLayoutEffect, useMemo, useRef } from "react";
 import { formatValue } from "../../binding/state";
 import { ErrorBoundary } from "../../core/ErrorBoundary";
 import { messageOf } from "../../core/error";
@@ -18,6 +18,7 @@ import {
   position,
   prepareSeries,
   type seriesBounds,
+  timeTicks,
 } from "./series";
 import { drawTimeline } from "./timeline";
 
@@ -51,11 +52,14 @@ function drawTimeScale(frame: ChartFrame) {
   const { left } = frame;
   const right = width - plotInsets.right;
   const bottom = height - plotInsets.bottom;
-  const ticks = compact ? 2 : width < 430 ? 3 : 5;
   context.fillStyle = colors.muted;
   context.strokeStyle = colors.divider;
   context.lineWidth = 1;
   context.font = compact ? frame.fonts.micro : frame.fonts.caption;
+  const label = Math.max(
+    ...[start, end].map((time) => context.measureText(date.format(time)).width),
+  );
+  const ticks = compact ? 2 : timeTicks(right - left, label);
   context.textBaseline = "bottom";
   context.beginPath();
   context.moveTo(left, bottom);
@@ -71,10 +75,9 @@ function drawTimeScale(frame: ChartFrame) {
   context.stroke();
 }
 
-function draw(
-  canvas: HTMLCanvasElement,
-  input: Omit<ChartFrame, "context" | "width" | "height" | "colors" | "fonts">,
-) {
+type Drawing = Omit<ChartFrame, "context" | "width" | "height" | "colors" | "fonts">;
+
+function draw(canvas: HTMLCanvasElement, input: Drawing) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;
@@ -206,6 +209,72 @@ function chartLeft({
   return plotLeft(Boolean(bounds) || aligned, compact, labels);
 }
 
+/** A canvas that shows the plot, drawn again when an input, its size or the theme changes. */
+function useDrawing({
+  series,
+  start,
+  end,
+  unit,
+  compact,
+  bounds,
+  left,
+  timeLabels,
+  sparkline,
+}: Drawing) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const themeMode = useThemeMode();
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const render = () =>
+      draw(element, { series, start, end, unit, compact, bounds, left, timeLabels, sparkline });
+    render();
+    const resize = new ResizeObserver(render);
+    resize.observe(element);
+    return () => resize.disconnect();
+  }, [series, start, end, unit, compact, bounds, left, timeLabels, sparkline, themeMode]);
+  return canvas;
+}
+
+/** The plot in words: the latest reading of each series and the scale. */
+function describe(
+  series: readonly PlotSeries[],
+  bounds: ReturnType<typeof seriesBounds>,
+  unit?: string,
+) {
+  const scale =
+    bounds &&
+    `${labels.minimum} ${formatValue(bounds.min, unit)}, ${labels.maximum} ${formatValue(bounds.max, unit)}.`;
+  const recent = series
+    .map(({ name, intervals }) => {
+      const last = intervals.at(-1)?.reading;
+      return `${name ? `${name}: ` : ""}${last ? formatValue(last.value, last.kind === "numeric" ? unit : undefined) : labels.noHistory}`;
+    })
+    .join("; ");
+  return `${labels.latestRecordedState} ${recent}. ${scale ?? ""}`;
+}
+
+/** Where the pointer is across the plot, from 0 to 1; undefined while the plot has no width. */
+function pointerShare(event: PointerEvent<HTMLElement>, left: number) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const width = rect.width - left - plotInsets.right;
+  return width > 0
+    ? Math.min(1, Math.max(0, (event.clientX - rect.left - left) / width))
+    : undefined;
+}
+
+function cursorHandlers(left: number, onCursor: ChartOptions["onCursor"]) {
+  const clear = () => onCursor?.(undefined);
+  return {
+    onPointerMove: (event: PointerEvent<HTMLElement>) => {
+      const share = pointerShare(event, left);
+      if (share !== undefined) onCursor?.(share);
+    },
+    onPointerLeave: clear,
+    onPointerCancel: clear,
+  };
+}
+
 function ChartPlot({
   series,
   bounds,
@@ -219,20 +288,18 @@ function ChartPlot({
   cursor,
   onCursor,
 }: ChartOptions & { series: readonly PlotSeries[]; bounds: ReturnType<typeof seriesBounds> }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const themeMode = useThemeMode();
   const left = chartLeft({ sparkline, bounds, aligned, compact, unit });
-
-  useLayoutEffect(() => {
-    const element = canvas.current;
-    if (!element) return;
-    const render = () =>
-      draw(element, { series, start, end, unit, compact, bounds, left, timeLabels, sparkline });
-    render();
-    const resize = new ResizeObserver(render);
-    resize.observe(element);
-    return () => resize.disconnect();
-  }, [series, start, end, unit, compact, bounds, left, timeLabels, sparkline, themeMode]);
+  const canvas = useDrawing({
+    series,
+    start,
+    end,
+    unit,
+    compact,
+    bounds,
+    left,
+    timeLabels,
+    sparkline,
+  });
 
   if (!series.some(({ intervals }) => intervals.length))
     return (
@@ -240,35 +307,12 @@ function ChartPlot({
         {labels.noHistoryForRange}
       </p>
     );
-  const scale =
-    bounds &&
-    `${labels.minimum} ${formatValue(bounds.min, unit)}, ${labels.maximum} ${formatValue(bounds.max, unit)}.`;
-  const recent = series
-    .map(({ name, intervals }) => {
-      const last = intervals.at(-1)?.reading;
-      return `${name ? `${name}: ` : ""}${last ? formatValue(last.value, last.kind === "numeric" ? unit : undefined) : labels.noHistory}`;
-    })
-    .join("; ");
   return (
-    <div
-      className="relative"
-      onPointerMove={
-        compact
-          ? undefined
-          : (event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              const width = rect.width - left - plotInsets.right;
-              if (width > 0)
-                onCursor?.(Math.min(1, Math.max(0, (event.clientX - rect.left - left) / width)));
-            }
-      }
-      onPointerLeave={compact ? undefined : () => onCursor?.(undefined)}
-      onPointerCancel={compact ? undefined : () => onCursor?.(undefined)}
-    >
+    <div className="relative" {...(!compact && cursorHandlers(left, onCursor))}>
       <canvas
         ref={canvas}
         role="img"
-        aria-label={`${labels.latestRecordedState} ${recent}. ${scale ?? ""}`}
+        aria-label={describe(series, bounds, unit)}
         className={`block w-full ${sparkline ? "h-10" : compact ? "h-24" : aligned ? "h-32 sm:h-36" : "h-52 sm:h-64"}`}
       />
       {!compact && cursor !== undefined && (

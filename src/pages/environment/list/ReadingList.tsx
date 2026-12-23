@@ -14,7 +14,6 @@ import {
   readingGroupContext,
 } from "./grouping/registry";
 import type { GroupContext } from "./grouping/types";
-
 import {
   type EntityVisibility,
   ReadingCards,
@@ -22,6 +21,7 @@ import {
   ReadingRows,
   readingValue,
 } from "./Readings";
+import { RegistryNotice } from "./RegistryNotice";
 
 export type ReadingLayout = "table" | "cards";
 
@@ -167,6 +167,51 @@ function ReadingHeader({
   );
 }
 
+function ReadingTable({
+  groups,
+  visibility,
+  sort,
+  onSort,
+}: {
+  groups: readonly ReadingGroup[];
+  visibility?: EntityVisibility;
+  sort: SortState<ReadingColumn>;
+  onSort: (next: SortState<ReadingColumn>) => void;
+}) {
+  return (
+    <div className="reading-list__table">
+      <ReadingHeader sort={sort} onSort={onSort} />
+      {groups.map((group) => (
+        <section key={group.id} className="reading-list__group" data-grouped={Boolean(group.name)}>
+          {group.name && (
+            <h2 className="reading-list__group-heading">
+              {group.name}
+              <span>{group.readings.length}</span>
+            </h2>
+          )}
+          <ReadingRows
+            readings={sortBy(group.readings, sort, readingValue)}
+            visibility={visibility}
+          />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+interface ReadingListProps {
+  visibility?: EntityVisibility;
+  hidden?: ReactNode;
+  presentation?: ReadingLayout;
+  onPresentationChange?: (value: ReadingLayout) => void;
+  readings: readonly EntityReading[];
+  layout: Layout;
+  admin: boolean;
+  grouping: GroupingId;
+  onGroupingChange?: (grouping: GroupingId) => void;
+  emptyMessage: string;
+}
+
 export function ReadingList({
   readings,
   layout,
@@ -178,18 +223,7 @@ export function ReadingList({
   visibility,
   hidden,
   emptyMessage,
-}: {
-  visibility?: EntityVisibility;
-  hidden?: ReactNode;
-  presentation?: ReadingLayout;
-  onPresentationChange?: (value: ReadingLayout) => void;
-  readings: readonly EntityReading[];
-  layout: Layout;
-  admin: boolean;
-  grouping: GroupingId;
-  onGroupingChange?: (grouping: GroupingId) => void;
-  emptyMessage: string;
-}) {
+}: ReadingListProps) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState<ReadingColumn>>({
     key: "name",
@@ -211,16 +245,7 @@ export function ReadingList({
         search={search}
         onSearch={setSearch}
       />
-      {registry.loading && (
-        <p role="status" className="text-sm text-muted">
-          {labels.loading}
-        </p>
-      )}
-      {registry.error && (
-        <p role="status" className="text-sm text-muted">
-          {labels.error}
-        </p>
-      )}
+      <RegistryNotice loading={registry.loading} error={registry.error} />
       {groups.length === 0 ? (
         <p className="reading-list__empty">{entities.length ? labels.noMatches : emptyMessage}</p>
       ) : presentation === "cards" ? (
@@ -231,27 +256,7 @@ export function ReadingList({
           order={(readings) => sortBy(readings, sort, readingValue)}
         />
       ) : (
-        <div className="reading-list__table">
-          <ReadingHeader sort={sort} onSort={setSort} />
-          {groups.map((group) => (
-            <section
-              key={group.id}
-              className="reading-list__group"
-              data-grouped={Boolean(group.name)}
-            >
-              {group.name && (
-                <h2 className="reading-list__group-heading">
-                  {group.name}
-                  <span>{group.readings.length}</span>
-                </h2>
-              )}
-              <ReadingRows
-                readings={sortBy(group.readings, sort, readingValue)}
-                visibility={visibility}
-              />
-            </section>
-          ))}
-        </div>
+        <ReadingTable {...{ groups, visibility, sort, onSort: setSort }} />
       )}
     </div>
   );

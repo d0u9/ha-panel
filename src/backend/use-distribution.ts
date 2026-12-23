@@ -13,6 +13,7 @@ import {
 } from "./distribution";
 import text from "./en.json";
 
+const publicationRefresh = 60_000;
 const loading = { status: "loading" } as const;
 const disconnected = { status: "error", message: notConnected } as const;
 
@@ -42,7 +43,7 @@ function sharedPublication(channel: Channel) {
       .then((value) => ({ status: "ready" as const, publication: decodePublicationStatus(value) }))
       .catch(failed);
   return channel.shared("distribution/status", load, async (publish) => {
-    const timer = setInterval(() => void load().then(publish), 60_000);
+    const timer = setInterval(() => void load().then(publish), publicationRefresh);
     return () => clearInterval(timer);
   });
 }

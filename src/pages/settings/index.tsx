@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { SectionStatus } from "../../backend/api";
 import { usePanelFileAccess } from "../../backend/panel-data";
 import { downloadBlob } from "../../core/download";
 import { messageOf } from "../../core/error";
@@ -7,6 +8,8 @@ import type { Subpage } from "../../core/subpage";
 import { fill } from "../../core/text";
 import { panelVersion } from "../../core/version";
 import text from "./en.json";
+
+const statusRefresh = 5_000;
 
 function useExport() {
   const access = usePanelFileAccess();
@@ -26,12 +29,10 @@ function useExport() {
   return { busy, error, run };
 }
 
-function ConfigurationSections() {
+function useSections() {
   const access = usePanelFileAccess();
   const logger = useLogger();
-  const [sections, setSections] = useState<Awaited<ReturnType<typeof access.configurationStatus>>>(
-    {},
-  );
+  const [sections, setSections] = useState<Readonly<Record<string, SectionStatus>>>({});
   const [error, setError] = useState<string>();
   useEffect(() => {
     let active = true;
@@ -48,7 +49,7 @@ function ConfigurationSections() {
       }
     }
     void refresh();
-    const interval = setInterval(() => void refresh(), 5000);
+    const interval = setInterval(() => void refresh(), statusRefresh);
     return () => {
       active = false;
       clearInterval(interval);
@@ -66,45 +67,64 @@ function ConfigurationSections() {
       setError(text.conflictError);
     }
   }
+  return { sections, error, handle };
+}
+
+function SectionState({
+  section,
+  state,
+  handle,
+}: {
+  section: string;
+  state: SectionStatus;
+  handle: ReturnType<typeof useSections>["handle"];
+}) {
+  return (
+    <div className="py-2">
+      <div className="flex justify-between gap-4">
+        <span>{section}</span>
+        <span className="text-sm text-muted">{text[state.status]}</span>
+      </div>
+      {state.error && (
+        <p role="alert" className="text-sm">
+          {state.error}
+        </p>
+      )}
+      {state.conflicts.length > 0 && (
+        <p className="text-sm text-muted">
+          {fill(text.pendingConflicts, { count: state.conflicts.length })}
+        </p>
+      )}
+      {state.conflicts.map((version) => (
+        <div key={version} className="flex items-center justify-between gap-2 py-1">
+          <span className="text-sm text-muted">{version.slice(0, 12)}</span>
+          <button
+            type="button"
+            className="panel-control"
+            onClick={() => void handle(section, version, false)}
+          >
+            {text.export}
+          </button>
+          <button
+            type="button"
+            className="panel-control"
+            onClick={() => void handle(section, version, true)}
+          >
+            {text.resolve}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ConfigurationSections() {
+  const { sections, error, handle } = useSections();
   return (
     <section className="panel-card mt-4 max-w-lg">
       <h2 className="mb-2 font-semibold">{text.sections}</h2>
       {Object.entries(sections).map(([section, state]) => (
-        <div key={section} className="py-2">
-          <div className="flex justify-between gap-4">
-            <span>{section}</span>
-            <span className="text-sm text-muted">{text[state.status]}</span>
-          </div>
-          {state.error && (
-            <p role="alert" className="text-sm">
-              {state.error}
-            </p>
-          )}
-          {state.conflicts.length > 0 && (
-            <p className="text-sm text-muted">
-              {fill(text.pendingConflicts, { count: state.conflicts.length })}
-            </p>
-          )}
-          {state.conflicts.map((version) => (
-            <div key={version} className="flex items-center justify-between gap-2 py-1">
-              <span className="text-sm text-muted">{version.slice(0, 12)}</span>
-              <button
-                type="button"
-                className="panel-control"
-                onClick={() => void handle(section, version, false)}
-              >
-                {text.export}
-              </button>
-              <button
-                type="button"
-                className="panel-control"
-                onClick={() => void handle(section, version, true)}
-              >
-                {text.resolve}
-              </button>
-            </div>
-          ))}
-        </div>
+        <SectionState key={section} {...{ section, state, handle }} />
       ))}
       {error && <p role="alert">{error}</p>}
     </section>

@@ -17,15 +17,14 @@ export async function reloadLayout(
   return true;
 }
 
-function PersistenceActions({
-  editor,
-  save,
-  reload,
-}: {
+interface Persistence {
   editor: Editor;
   save: (layout: Layout, version: string) => Promise<string>;
   reload: () => Promise<LayoutVersion>;
-}) {
+}
+
+/** Saving the draft and loading the saved layout, one at a time. */
+function usePersistence({ editor, save, reload }: Persistence) {
   const logger = useLogger();
   const latest = useRef(editor);
   latest.current = editor;
@@ -67,6 +66,12 @@ function PersistenceActions({
       setBusy(false);
     }
   }
+  return { busy, failed, commit, loadLatest };
+}
+
+function PersistenceActions(props: Persistence) {
+  const { editor } = props;
+  const { busy, failed, commit, loadLatest } = usePersistence(props);
   return (
     <>
       <SaveActions

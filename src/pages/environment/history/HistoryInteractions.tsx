@@ -15,6 +15,8 @@ import type { HistoryTarget } from "./HistoryContent";
 import { HistoryDialog } from "./HistoryDialog";
 import { HistoryPreview } from "./HistoryPreview";
 
+const previewDelay = 150;
+
 type Trigger = (target: HistoryTarget) => ButtonHTMLAttributes<HTMLButtonElement>;
 const HistoryTrigger = createContext<Trigger>(() => ({}));
 
@@ -39,7 +41,7 @@ export function HistoryInteractions({ children }: { children: ReactNode }) {
   function openPreview(anchor: HTMLElement, target: HistoryTarget) {
     if (dialog) return;
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setPreview({ anchor, target }), 150);
+    timer.current = setTimeout(() => setPreview({ anchor, target }), previewDelay);
   }
 
   function closePreview() {

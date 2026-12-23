@@ -1,9 +1,11 @@
+import { parseSync } from "vite";
 import { expect, it } from "vitest";
 import preview from "../dev/preview/config.json";
 import integration from "../integration/ha_panel/__init__.py?raw";
 import backendApi from "../integration/ha_panel/api.py?raw";
 import backendDistribution from "../integration/ha_panel/distribution.py?raw";
 import { subpages } from "../src/app/registry";
+import { groupBy } from "../src/core/group";
 
 // Source text of every module under src/, keyed by its path inside src/.
 const raw = import.meta.glob<string>("../src/**/*.{ts,tsx,js,jsx,css}", {
@@ -349,39 +351,64 @@ it("computes shared facts only in their owner", () => {
     expect(sources.filter(({ code }) => fact.test(code)).map(({ file }) => file)).toEqual([owner]);
 });
 
-// Biome's limit does not count JSX lines. These functions predate this check: the list and its
-// numbers only shrink, and "Known violations" in AGENTS.md names it.
-it("keeps top-level functions within 60 lines, markup included", () => {
-  const known: Readonly<Record<string, number>> = {
-    "data/registry-model.ts:createRegistryModel": 66,
-    "pages/app-devices/index.tsx:DeviceCard": 64,
-    "pages/distribution/ConditionEditor.tsx:FieldCondition": 61,
-    "pages/distribution/EntryEditor.tsx:RuleEditor": 62,
-    "pages/distribution/index.tsx:CollectionEditor": 98,
-    "pages/distribution/index.tsx:Distribution": 81,
-    "pages/distribution/index.tsx:DraftEditor": 112,
-    "pages/entity-manager/EntityRow.tsx:Detail": 94,
-    "pages/entity-manager/EntityRow.tsx:Row": 63,
-    "pages/entity-manager/index.tsx:Controls": 66,
-    "pages/environment/Environment.tsx:EnvironmentWorkspace": 101,
-    "pages/environment/Environment.tsx:FloorView": 61,
-    "pages/environment/FloorPlan.tsx:FloorPlan": 87,
-    "pages/environment/editor/MarkerInspector.tsx:Member": 81,
-    "pages/environment/editor/Toolbar.tsx:PersistenceActions": 71,
-    "pages/environment/editor/useLayoutEditor.ts:useLayoutEditor": 69,
-    "pages/environment/list/ReadingList.tsx:ReadingList": 89,
-    "pages/environment/usePlanNavigation.ts:usePlanZoom": 64,
-    "pages/settings/index.tsx:ConfigurationSections": 84,
-    "widgets/chart/ChartCursor.tsx:ChartCursor": 73,
-    "widgets/chart/HistoryChart.tsx:ChartPlot": 79,
-  };
-  const long = Object.fromEntries(
-    sources.flatMap(({ file, code }) =>
-      Array.from(
-        code.matchAll(/^(?:export )?(?:async )?function (\w+)[\s\S]*?^\}$/gm),
-        ([body, name]) => [`${file}:${name}`, body.split("\n").length] as const,
-      ).filter(([, lines]) => lines > 60),
-    ),
+type Node = Record<string, unknown> & { type: string; start: number; end: number };
+
+/** Every node below a value, itself included. */
+function nodes(value: unknown): Node[] {
+  if (Array.isArray(value)) return value.flatMap(nodes);
+  if (typeof value !== "object" || value === null) return [];
+  const below = Object.values(value).flatMap(nodes);
+  return "type" in value ? [value as Node, ...below] : below;
+}
+
+/** A node without its positions and names of its own, so equal code compares equal. */
+function shape(node: unknown) {
+  return JSON.stringify(node, (key, value) =>
+    ["start", "end", "range", "loc"].includes(key) ? undefined : value,
   );
-  expect(long).toEqual(known);
+}
+
+const parsed = sources
+  .filter(({ file }) => /\.tsx?$/.test(file))
+  .map(({ file, code }) => ({ file, code, nodes: nodes(parseSync(file, code).program) }));
+
+function repeated(entries: readonly (readonly [string, string])[]) {
+  return Array.from(groupBy(entries, ([body]) => body).values())
+    .filter((group) => group.length > 1)
+    .map((group) => group.map(([, place]) => place));
+}
+
+const line = (code: string, node: Node) => code.slice(0, node.start).split("\n").length;
+
+// Biome's limit leaves out JSX lines, so every function is measured here.
+it("keeps functions within 60 lines, markup included", () => {
+  const long = parsed.flatMap(({ file, code, nodes }) =>
+    nodes
+      .filter(({ type }) => /^(?:Function|ArrowFunction)/.test(type))
+      .filter(({ start, end }) => code.slice(start, end).split("\n").length > 60)
+      .map((node) => `${file}:${line(code, node)}`),
+  );
+  expect(parsed.length).toBeGreaterThan(100);
+  expect(long).toEqual([]);
+});
+
+it("writes no function body and no record shape twice", () => {
+  const bodies = parsed.flatMap(({ file, code, nodes }) =>
+    nodes
+      .filter(({ type }) => type === "BlockStatement")
+      .filter((node) => (node.body as unknown[]).length > 1)
+      .map((node) => [shape(node), `${file}:${line(code, node)}`] as const),
+  );
+  const records = parsed.flatMap(({ file, code, nodes }) =>
+    nodes
+      .filter(({ type }) => type === "TSInterfaceBody" || type === "TSTypeLiteral")
+      .map((node) => ({ node, members: (node.body ?? node.members) as unknown[] }))
+      .filter(({ members }) => members.length > 2)
+      .map(
+        ({ node, members }) =>
+          [JSON.stringify(members.map(shape).sort()), `${file}:${line(code, node)}`] as const,
+      ),
+  );
+  expect(repeated(bodies)).toEqual([]);
+  expect(repeated(records)).toEqual([]);
 });

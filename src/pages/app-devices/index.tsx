@@ -12,6 +12,33 @@ const requiredRegistries: readonly RegistryKind[] = ["devices", "entities"];
 // The registration namespace documented by HA's Mobile App integration.
 const appIntegration = "mobile_app";
 
+function OtherReadings({
+  readings,
+}: {
+  readings: ReturnType<typeof appDeviceReadings>["otherReadings"];
+}) {
+  return (
+    <details className="border-t border-divider pt-2">
+      <summary className="cursor-pointer py-1 text-control font-medium text-accent">
+        {labels.readings} ({readings.length})
+      </summary>
+      <dl className="mt-2">
+        {readings.map(({ id, name, value }) => (
+          <div
+            key={id}
+            className="flex items-baseline justify-between gap-3 border-t border-divider py-2"
+          >
+            <dt className="min-w-0 wrap-anywhere text-control">{name}</dt>
+            <dd className="min-w-0 wrap-anywhere text-end text-control font-medium tabular-nums">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 function DeviceCard({
   device,
   entityIds,
@@ -52,24 +79,7 @@ function DeviceCard({
         </div>
       </dl>
       {otherReadings.length ? (
-        <details className="border-t border-divider pt-2">
-          <summary className="cursor-pointer py-1 text-control font-medium text-accent">
-            {labels.readings} ({otherReadings.length})
-          </summary>
-          <dl className="mt-2">
-            {otherReadings.map(({ id, name, value }) => (
-              <div
-                key={id}
-                className="flex items-baseline justify-between gap-3 border-t border-divider py-2"
-              >
-                <dt className="min-w-0 wrap-anywhere text-control">{name}</dt>
-                <dd className="min-w-0 wrap-anywhere text-end text-control font-medium tabular-nums">
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </details>
+        <OtherReadings readings={otherReadings} />
       ) : !batteries.length ? (
         <p className="border-t border-divider pt-2 text-control text-muted">{labels.noReadings}</p>
       ) : null}

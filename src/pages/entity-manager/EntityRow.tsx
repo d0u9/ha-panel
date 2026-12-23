@@ -4,6 +4,120 @@ import type { RegistryModel } from "../../data/registry-model";
 import text from "./en.json";
 import { type EntityRow, fields, pendingSettings } from "./model";
 
+type RegisteredEntity = NonNullable<EntityRow["entry"]>;
+
+function TextSetting({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        className="panel-control w-full"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  );
+}
+
+function LabelSettings({
+  active,
+  registry,
+  onChange,
+}: {
+  active: readonly string[];
+  registry: RegistryModel;
+  onChange: (change: EntitySettings) => void;
+}) {
+  return (
+    <fieldset>
+      <legend>{text.labels}</legend>
+      {registry.labelOptions().map((label) => (
+        <label className="block" key={label.id}>
+          <input
+            type="checkbox"
+            checked={active.includes(label.id)}
+            onChange={(e) =>
+              onChange({
+                labels: e.target.checked
+                  ? [...active, label.id]
+                  : active.filter((id) => id !== label.id),
+              })
+            }
+          />{" "}
+          {label.name}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The value a field shows: the draft's, where null means none, else the registry's. */
+function shown(requested: string | null | undefined, current: string | undefined) {
+  return (requested === undefined ? current : requested) ?? "";
+}
+
+function SettingsForm({
+  id,
+  entry,
+  settings,
+  registry,
+  onChange,
+}: {
+  id: string;
+  entry: RegisteredEntity;
+  settings?: EntitySettings;
+  registry: RegistryModel;
+  onChange: (change: EntitySettings) => void;
+}) {
+  return (
+    <div className="grid gap-2 py-2">
+      <TextSetting
+        label={text.name}
+        value={shown(settings?.name, entry.name)}
+        onChange={(name) => onChange({ name: name || null })}
+      />
+      <TextSetting
+        label={text.id}
+        value={shown(settings?.new_entity_id, id)}
+        onChange={(new_entity_id) => onChange({ new_entity_id })}
+      />
+      <TextSetting
+        label={text.icon}
+        value={shown(settings?.icon, entry.icon)}
+        onChange={(icon) => onChange({ icon: icon || null })}
+      />
+      <label>
+        {text.area}
+        <select
+          className="panel-control w-full"
+          value={shown(settings?.area_id, entry.areaId)}
+          onChange={(e) => onChange({ area_id: e.target.value || null })}
+        >
+          <option value="">{text.default}</option>
+          {registry.areaOptions().map((area) => (
+            <option key={area.id} value={area.id}>
+              {area.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <LabelSettings
+        active={settings?.labels ?? entry.labels}
+        registry={registry}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
 function Detail({
   row,
   registry,
@@ -15,77 +129,14 @@ function Detail({
   rule?: EntityRule;
   onChange: (change: EntitySettings) => void;
 }) {
-  const entry = row.entry;
-  const settings = rule?.settings;
+  const { id, entry } = row;
   const [expanded, setExpanded] = useState(false);
   return (
     <details className="min-w-0" onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">{row.name}</summary>
-      <p className="wrap-anywhere font-mono text-caption text-muted">{row.id}</p>
+      <p className="wrap-anywhere font-mono text-caption text-muted">{id}</p>
       {expanded && entry && (
-        <div className="grid gap-2 py-2">
-          <label>
-            {text.name}
-            <input
-              className="panel-control w-full"
-              value={settings?.name === null ? "" : (settings?.name ?? entry.name ?? "")}
-              onChange={(event) => onChange({ name: event.target.value || null })}
-            />
-          </label>
-          <label>
-            {text.id}
-            <input
-              className="panel-control w-full"
-              value={settings?.new_entity_id ?? row.id}
-              onChange={(event) => onChange({ new_entity_id: event.target.value })}
-            />
-          </label>
-          <label>
-            {text.icon}
-            <input
-              className="panel-control w-full"
-              value={settings?.icon === null ? "" : (settings?.icon ?? entry.icon ?? "")}
-              onChange={(event) => onChange({ icon: event.target.value || null })}
-            />
-          </label>
-          <label>
-            {text.area}
-            <select
-              className="panel-control w-full"
-              value={settings?.area_id === null ? "" : (settings?.area_id ?? entry.areaId ?? "")}
-              onChange={(e) => onChange({ area_id: e.target.value || null })}
-            >
-              <option value="">{text.default}</option>
-              {registry.areaOptions().map((area) => (
-                <option key={area.id} value={area.id}>
-                  {area.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset>
-            <legend>{text.labels}</legend>
-            {registry.labelOptions().map((label) => {
-              const active = settings?.labels ?? entry.labels;
-              return (
-                <label className="block" key={label.id}>
-                  <input
-                    type="checkbox"
-                    checked={active.includes(label.id)}
-                    onChange={(e) =>
-                      onChange({
-                        labels: e.target.checked
-                          ? [...active, label.id]
-                          : active.filter((id) => id !== label.id),
-                      })
-                    }
-                  />{" "}
-                  {label.name}
-                </label>
-              );
-            })}
-          </fieldset>
-        </div>
+        <SettingsForm {...{ id, entry, registry, onChange }} settings={rule?.settings} />
       )}
       {expanded && row.details && (
         <>
@@ -96,6 +147,30 @@ function Detail({
         </>
       )}
     </details>
+  );
+}
+
+function RequestedSettings({
+  row,
+  settings,
+  clear,
+}: {
+  row: EntityRow;
+  settings: EntitySettings;
+  clear: () => void;
+}) {
+  const pending = pendingSettings(row, settings);
+  return (
+    <>
+      {pending.length > 0 && (
+        <p className="text-xs text-muted">
+          {text.pending}: {pending.join(", ")}
+        </p>
+      )}
+      <button type="button" className="panel-control" onClick={clear}>
+        {text.clearSettings}
+      </button>
+    </>
   );
 }
 
@@ -117,7 +192,6 @@ export function Row({
   change: (update: (rule: EntityRule) => EntityRule) => void;
 }) {
   const settings = rule?.settings;
-  const pending = pendingSettings(row, settings);
   const edit = (patch: EntitySettings) =>
     change((current) => ({ ...current, settings: { ...current.settings, ...patch } }));
   return (
@@ -137,19 +211,12 @@ export function Row({
             {message}
           </p>
         ))}
-        {pending.length > 0 && (
-          <p className="text-xs text-muted">
-            {text.pending}: {pending.join(", ")}
-          </p>
-        )}
         {settings && (
-          <button
-            type="button"
-            className="panel-control"
-            onClick={() => change((current) => ({ ...current, settings: undefined }))}
-          >
-            {text.clearSettings}
-          </button>
+          <RequestedSettings
+            row={row}
+            settings={settings}
+            clear={() => change((current) => ({ ...current, settings: undefined }))}
+          />
         )}
       </td>
       {fields.slice(1).map((field) => (

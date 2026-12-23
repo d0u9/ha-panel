@@ -1,34 +1,20 @@
+import { groupBy } from "../core/group";
 import { compareNamed, type NamedReference } from "../core/reference";
-import type { EntityRegistryEntry, RegistryEntries } from "../core/registry";
+import type { DeviceRegistryEntry, EntityRegistryEntry, RegistryEntries } from "../core/registry";
 
 function index<T extends { id: string }>(records: readonly T[]) {
   return new Map(records.map((record) => [record.id, record]));
-}
-
-function deviceMembers(entities: readonly EntityRegistryEntry[]) {
-  const entitiesByDevice = new Map<string, string[]>();
-  for (const entity of entities) {
-    if (!entity.deviceId) continue;
-    const members = entitiesByDevice.get(entity.deviceId);
-    if (members) members.push(entity.id);
-    else entitiesByDevice.set(entity.deviceId, [entity.id]);
-  }
-
-  return entitiesByDevice;
 }
 
 function named(id: string, entries: ReadonlyMap<string, NamedReference>) {
   return { id, name: entries.get(id)?.name ?? id };
 }
 
-export function createRegistryModel(entries: RegistryEntries) {
-  const entities = index(entries.entities);
-  const devices = index(entries.devices);
-  const areas = index(entries.areas);
-  const floors = index(entries.floors);
-  const labels = index(entries.labels);
-  const entitiesByDevice = deviceMembers(entries.entities);
-
+/** The area of an entity: its own, else that of its device or the nearest parent device with one. */
+function areaResolver(
+  entities: ReadonlyMap<string, EntityRegistryEntry>,
+  devices: ReadonlyMap<string, DeviceRegistryEntry>,
+) {
   function deviceArea(deviceId?: string) {
     const visited = new Set<string>();
     while (deviceId && !visited.has(deviceId)) {
@@ -39,11 +25,20 @@ export function createRegistryModel(entries: RegistryEntries) {
     }
     return undefined;
   }
-
-  function areaId(entityId: string) {
+  return (entityId: string) => {
     const entity = entities.get(entityId);
     return entity?.areaId ?? deviceArea(entity?.deviceId);
-  }
+  };
+}
+
+export function createRegistryModel(entries: RegistryEntries) {
+  const entities = index(entries.entities);
+  const devices = index(entries.devices);
+  const areas = index(entries.areas);
+  const floors = index(entries.floors);
+  const labels = index(entries.labels);
+  const byDevice = groupBy(entries.entities, ({ deviceId }) => deviceId);
+  const areaId = areaResolver(entities, devices);
 
   return {
     entity: (id: string) => entities.get(id),
@@ -55,9 +50,9 @@ export function createRegistryModel(entries: RegistryEntries) {
         .filter((device) => device.integrationDomains.includes(integration))
         .map((device) => ({
           device,
-          entityIds: (entitiesByDevice.get(device.id) ?? []).filter(
-            (id) => !entities.get(id)?.disabledBy,
-          ),
+          entityIds: (byDevice.get(device.id) ?? [])
+            .filter(({ disabledBy }) => !disabledBy)
+            .map(({ id }) => id),
         }))
         .sort((left, right) => compareNamed(left.device, right.device));
     },

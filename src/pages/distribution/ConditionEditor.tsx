@@ -31,6 +31,35 @@ function pointerToken(value: string) {
   return value.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
+function OperatorSelect({
+  value,
+  operators,
+  change,
+}: {
+  value: string;
+  operators: readonly string[];
+  change(value: string): void;
+}) {
+  return (
+    <label className="grid gap-1">
+      {text.operator}
+      <select
+        className="panel-control"
+        value={value}
+        onChange={(event) => change(event.target.value)}
+      >
+        <option value="">{text.choose}</option>
+        {value && !operators.includes(value) && <option value={value}>{value}</option>}
+        {operators.map((operator) => (
+          <option key={operator} value={operator}>
+            {operator}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function FieldCondition({ catalog, choices, value, change }: Props) {
   const id = useId();
   const condition = isRecord(value) ? value : {};
@@ -61,22 +90,11 @@ function FieldCondition({ catalog, choices, value, change }: Props) {
           ))}
         </datalist>
       </label>
-      <label className="grid gap-1">
-        {text.operator}
-        <select
-          className="panel-control"
-          value={op}
-          onChange={(event) => change({ field: path, op: event.target.value })}
-        >
-          <option value="">{text.choose}</option>
-          {op && !field?.operators.includes(op) && <option value={op}>{op}</option>}
-          {field?.operators.map((operator) => (
-            <option key={operator} value={operator}>
-              {operator}
-            </option>
-          ))}
-        </select>
-      </label>
+      <OperatorSelect
+        value={op}
+        operators={field?.operators ?? []}
+        change={(next) => change({ field: path, op: next })}
+      />
       {schema && input && op !== "exists" && op && (
         <SchemaInput
           name={text.value}

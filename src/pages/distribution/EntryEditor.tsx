@@ -1,4 +1,8 @@
-import type { DistributionCatalog, NativeDistribution } from "../../backend/distribution";
+import type {
+  DistributionCatalog,
+  NativeDistribution,
+  OutputContract,
+} from "../../backend/distribution";
 import { isRecord, ownEntry } from "../../core/record";
 import { schemaInitial } from "../../data/schema";
 import { ConditionEditor } from "./ConditionEditor";
@@ -140,6 +144,49 @@ function ReferenceSelect({
   );
 }
 
+function ContractEditor({
+  contracts,
+  available,
+  choices,
+  value,
+  change,
+}: {
+  contracts: Readonly<Record<string, OutputContract>>;
+  available: readonly string[];
+  choices: DistributionChoices;
+  value: Entry;
+  change(value: Entry): void;
+}) {
+  const contract = ownEntry(contracts, asText(value.contract));
+  return (
+    <>
+      <ReferenceSelect
+        label={text.contract}
+        value={value.contract}
+        values={available}
+        change={(id) => {
+          const schema = contracts[id]?.settings;
+          if (schema) {
+            const initial = schemaInitial(schema, schema);
+            change({ ...(isRecord(initial) ? initial : {}), contract: id });
+          }
+        }}
+      />
+      {contract && (
+        <SchemaInput
+          root={contract.settings}
+          schema={contract.settings}
+          value={value}
+          optionsFor={(name) => (name === "attributes" ? choices.attributeChoices : [])}
+          change={(next) => {
+            if (isRecord(next)) change(next);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 function RuleEditor({
   catalog,
   choices,
@@ -150,10 +197,6 @@ function RuleEditor({
 }: Props & { model: DistributionModel; block: NativeDistribution }) {
   const output = entryAt(block.outputs, value.output);
   const definition = ownEntry(catalog.outputs, asText(output?.type));
-  const settings = isRecord(value.settings) ? value.settings : {};
-  const contracts = definition?.contracts ?? {};
-  const contract = ownEntry(contracts, asText(settings.contract));
-  const available = usableContracts(catalog, output?.type);
   return (
     <div className="grid gap-3">
       <label className="flex gap-2 items-center">
@@ -178,27 +221,13 @@ function RuleEditor({
         values={model.entries("outputs")}
         change={(output) => change({ ...value, output })}
       />
-      <ReferenceSelect
-        label={text.contract}
-        value={settings.contract}
-        values={available}
-        change={(id) => {
-          const schema = contracts[id]?.settings;
-          if (schema) {
-            const initial = schemaInitial(schema, schema);
-            change({ ...value, settings: { ...(isRecord(initial) ? initial : {}), contract: id } });
-          }
-        }}
+      <ContractEditor
+        contracts={definition?.contracts ?? {}}
+        available={usableContracts(catalog, output?.type)}
+        choices={choices}
+        value={isRecord(value.settings) ? value.settings : {}}
+        change={(settings) => change({ ...value, settings })}
       />
-      {contract && (
-        <SchemaInput
-          root={contract.settings}
-          schema={contract.settings}
-          value={settings}
-          optionsFor={(name) => (name === "attributes" ? choices.attributeChoices : [])}
-          change={(settings) => change({ ...value, settings })}
-        />
-      )}
     </div>
   );
 }

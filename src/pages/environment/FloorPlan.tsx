@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { type DragEvent, useCallback, useState } from "react";
+import { type DragEvent, type MouseEvent, useCallback, useState } from "react";
 import { entityDragType, memberDragType } from "./EntityPanel";
 import labels from "./en.json";
 import { imageRect, type Point, type Size } from "./layout/geometry";
@@ -35,6 +35,52 @@ function acceptsEntity(event: DragEvent, editing: boolean) {
   );
 }
 
+function dropEntity(event: DragEvent, drop: FloorPlanProps["drop"]) {
+  event.preventDefault();
+  const member = event.dataTransfer.getData(memberDragType);
+  const target = (event.target as Element).closest<HTMLElement>("[data-marker]")?.dataset.marker;
+  drop(
+    member || event.dataTransfer.getData(entityDragType),
+    event.clientX,
+    event.clientY,
+    target,
+    !!member,
+  );
+}
+
+function PlanImage({
+  url,
+  imageRef,
+  target,
+  onClick,
+  onSize,
+  onError,
+}: {
+  url: URL;
+  imageRef: Navigation["imageRef"];
+  target: boolean;
+  onClick: (event: MouseEvent) => void;
+  onSize: (width: number, height: number) => void;
+  onError: () => void;
+}) {
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Placing a new marker uses the clicked position. Placed markers support arrow keys.
+    <img
+      src={url.href}
+      alt={labels.floorPlan}
+      draggable={false}
+      ref={imageRef}
+      className={`floor-plan-image block size-full ${target ? "cursor-crosshair" : ""}`}
+      onClick={onClick}
+      onLoad={(event) => {
+        const { naturalWidth, naturalHeight } = event.currentTarget;
+        if (naturalWidth && naturalHeight) onSize(naturalWidth, naturalHeight);
+      }}
+      onError={onError}
+    />
+  );
+}
+
 function useViewport(ref: Navigation["viewportRef"], setBox: (box: Size) => void) {
   return useCallback(
     (element: HTMLElement | null) => {
@@ -52,21 +98,8 @@ function useViewport(ref: Navigation["viewportRef"], setBox: (box: Size) => void
   );
 }
 
-export function FloorPlan({
-  labelSize,
-  imageUrl,
-  layout,
-  navigation,
-  onError,
-  onImageSize,
-  admin,
-  editing,
-  selected,
-  select,
-  drop,
-  move,
-  remove,
-}: FloorPlanProps) {
+export function FloorPlan(props: FloorPlanProps) {
+  const { layout, navigation, editing, selected, drop } = props;
   const [box, setBox] = useState<Size>();
   const { zoom, startPan, movePan, endPan, viewportRef, imageRef, consumePanClick, pointAt } =
     navigation;
@@ -77,7 +110,7 @@ export function FloorPlan({
     <section
       className="floor-plan-canvas grid size-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-clip [container-type:size] [place-items:safe_center] data-[zoomed=true]:cursor-grab data-[zoomed=true]:overflow-auto data-[zoomed=true]:overscroll-contain data-[zoomed=true]:select-none data-[zoomed=true]:[scrollbar-width:none] data-[zoomed=true]:active:cursor-grabbing"
       data-zoomed={zoomed}
-      data-label-size={labelSize}
+      data-label-size={props.labelSize}
       aria-label={labels.floorPlan}
       tabIndex={zoomed ? 0 : -1}
       ref={useViewport(viewportRef, setBox)}
@@ -95,45 +128,28 @@ export function FloorPlan({
           if (acceptsEntity(event, editing)) event.preventDefault();
         }}
         onDrop={(event) => {
-          if (!acceptsEntity(event, editing)) return;
-          event.preventDefault();
-          const member = event.dataTransfer.getData(memberDragType);
-          const target = (event.target as Element).closest<HTMLElement>("[data-marker]")?.dataset
-            .marker;
-          drop(
-            member || event.dataTransfer.getData(entityDragType),
-            event.clientX,
-            event.clientY,
-            target,
-            !!member,
-          );
+          if (acceptsEntity(event, editing)) dropEntity(event, drop);
         }}
       >
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: Placing a new marker uses the clicked position. Placed markers support arrow keys. */}
-        <img
-          src={imageUrl.href}
-          alt={labels.floorPlan}
-          draggable={false}
-          ref={imageRef}
-          className={`floor-plan-image block size-full ${editing && selected ? "cursor-crosshair" : ""}`}
+        <PlanImage
+          url={props.imageUrl}
+          imageRef={imageRef}
+          target={editing && !!selected}
           onClick={(event) => {
             if (!consumePanClick()) drop(undefined, event.clientX, event.clientY);
           }}
-          onLoad={(event) => {
-            const { naturalWidth, naturalHeight } = event.currentTarget;
-            if (naturalWidth && naturalHeight) onImageSize(naturalWidth, naturalHeight);
-          }}
-          onError={onError}
+          onSize={props.onImageSize}
+          onError={props.onError}
         />
         <PlanMarkers
           layout={layout}
-          admin={admin}
+          admin={props.admin}
           editing={editing}
           selected={selected}
           pointAt={pointAt}
-          select={select}
-          move={move}
-          remove={remove}
+          select={props.select}
+          move={props.move}
+          remove={props.remove}
         />
       </div>
     </section>

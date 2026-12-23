@@ -1,7 +1,7 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
 import { isRecord, optionalString, records, requiredString } from "../core/record";
 import { errorMessage } from "./error";
-import { type CollectionResult, listCollection } from "./list";
+import { type CollectionResult, listCollection, openOrFail } from "./list";
 
 export interface ConfigEntry {
   id: string;
@@ -91,12 +91,7 @@ function streamCollection<T extends { id: string }>(
           store.setState({ status: "error", message: errorMessage(error) }, true);
         }
       };
-      try {
-        return await conn.subscribeMessage<unknown>(receive, { type: command });
-      } catch (error) {
-        store.setState({ status: "error", message: errorMessage(error) }, true);
-        return () => {};
-      }
+      return openOrFail(store, () => conn.subscribeMessage<unknown>(receive, { type: command }));
     },
   );
 }

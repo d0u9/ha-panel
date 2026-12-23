@@ -16,15 +16,52 @@ import type { Editor } from "./useLayoutEditor";
 
 type Props = { editor: Editor; marker: PlanMarker };
 
+function MemberOrder({ editor, marker, index }: { index: number } & Props) {
+  const member = marker.members[index];
+  const about = (label: string) => fill(label, { member });
+  function order(to: number) {
+    editor.edit((l) => reorderMembers(l, member, to));
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="panel-control"
+        aria-label={about(labels.memberPrimary)}
+        aria-pressed={index === 0}
+        disabled={index === 0}
+        onClick={() => order(0)}
+      >
+        <Star size={13} />
+        {index === 0 ? labels.primary : labels.makePrimary}
+      </button>
+      <button
+        type="button"
+        className="panel-control"
+        aria-label={about(labels.memberUp)}
+        disabled={index === 0}
+        onClick={() => order(index - 1)}
+      >
+        <ArrowUp size={14} />
+      </button>
+      <button
+        type="button"
+        className="panel-control"
+        aria-label={about(labels.memberDown)}
+        disabled={index === marker.members.length - 1}
+        onClick={() => order(index + 1)}
+      >
+        <ArrowDown size={14} />
+      </button>
+    </>
+  );
+}
+
 function Member({ editor, marker, index }: { index: number } & Props) {
   const member = marker.members[index];
   const missing = !useEntity(member);
   const next = editor.entity;
   const canReplace = next && !markerForMember(editor.layout, next);
-  const about = (label: string) => fill(label, { member });
-  function order(to: number) {
-    editor.edit((l) => reorderMembers(l, member, to));
-  }
   return (
     <li className="grid gap-1 py-1">
       <button
@@ -39,35 +76,7 @@ function Member({ editor, marker, index }: { index: number } & Props) {
         {missing && ` · ${labels.memberMissing}`}
       </button>
       <div className="flex flex-wrap gap-1">
-        <button
-          type="button"
-          className="panel-control"
-          aria-label={about(labels.memberPrimary)}
-          aria-pressed={index === 0}
-          disabled={index === 0}
-          onClick={() => order(0)}
-        >
-          <Star size={13} />
-          {index === 0 ? labels.primary : labels.makePrimary}
-        </button>
-        <button
-          type="button"
-          className="panel-control"
-          aria-label={about(labels.memberUp)}
-          disabled={index === 0}
-          onClick={() => order(index - 1)}
-        >
-          <ArrowUp size={14} />
-        </button>
-        <button
-          type="button"
-          className="panel-control"
-          aria-label={about(labels.memberDown)}
-          disabled={index === marker.members.length - 1}
-          onClick={() => order(index + 1)}
-        >
-          <ArrowDown size={14} />
-        </button>
+        <MemberOrder editor={editor} marker={marker} index={index} />
         {!missing && marker.members.length > 1 && (
           <button className="panel-control" type="button" onClick={() => editor.split(member)}>
             {labels.split}
@@ -88,7 +97,7 @@ function Member({ editor, marker, index }: { index: number } & Props) {
         <button
           type="button"
           className="panel-control"
-          aria-label={about(labels.memberRemove)}
+          aria-label={fill(labels.memberRemove, { member })}
           onClick={() => editor.removeMember(member)}
         >
           <X size={14} />

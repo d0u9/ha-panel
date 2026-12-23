@@ -9,8 +9,8 @@ import { useRegistries } from "../../../data/use-registries";
 import { useHistorySeries } from "../../../ha/history";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
 import type { Layout } from "../layout/model";
-import groupingLabels from "../list/en.json";
 import { groupings, readingGroupContext } from "../list/grouping/registry";
+import { RegistryNotice } from "../list/RegistryNotice";
 import { useRoomEntities } from "../usePlacedEntities";
 import labels from "./en.json";
 import { HistoryRangeControl } from "./HistoryRangeControl";
@@ -96,16 +96,7 @@ export function RoomHistory({
   return (
     <div className="room-history">
       <HistoryRangeControl range={range} onChange={setRange} short />
-      {registry.loading && (
-        <p role="status" className="text-sm text-muted">
-          {groupingLabels.loading}
-        </p>
-      )}
-      {registry.error && (
-        <p role="status" className="text-sm text-muted">
-          {groupingLabels.error}
-        </p>
-      )}
+      <RegistryNotice loading={registry.loading} error={registry.error} />
       {!rooms.length && <p className="text-sm text-muted">{labels.noEntities}</p>}
       <div className="room-history-grid">
         {rooms.map(({ id, name, cards }) => (

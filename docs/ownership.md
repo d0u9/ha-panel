@@ -78,6 +78,10 @@ something without a row adds the row and its owner in the same change.
 | Prepare chart intervals and compatible series                           | `src/widgets/chart/series.ts`                                                                                                                              | reclassifying history in page components                            |
 | Look up an entry by a key from outside                                  | `ownEntry` in `src/core/record.ts`                                                                                                                         | indexing a record with typed or received text                       |
 | Read what applying a deployed section did                               | `SectionResult` in `integration/ha_panel/store.py`                                                                                                         | parsing a status text                                               |
+| Group items by a key                                                    | `groupBy` in `src/core/group.ts`                                                                                                                           | a map filled in a loop                                              |
+| Open a stream and show a failure as the collection's state              | `openOrFail` in `src/ha/list.ts`                                                                                                                           | `try` around each subscription                                      |
+| Say that Environment grouping information loads or is incomplete        | `src/pages/environment/list/RegistryNotice.tsx`                                                                                                            | per-view notices                                                    |
+| Set how long the backend waits or retries                               | `integration/ha_panel/timing.json`, read in `integration/ha_panel/__init__.py`                                                                             | seconds in the code                                                 |
 | Validate a runtime object envelope                                      | `src/core/record.ts`                                                                                                                                       | repeated record-shape checks in collections                         |
 | Sort table rows by a column                                             | `src/theme/sort.ts` and `src/theme/SortButton.tsx`                                                                                                         | per-table comparators, sort selects or header click handlers        |
 | Save or discard a page draft                                            | `src/theme/SaveActions.tsx`                                                                                                                                | per-page save or discard buttons                                    |
@@ -103,8 +107,8 @@ Guarded now:
   `src/backend/api.ts`, keeps Home Assistant out of `src/backend/`, and checks that the frontend and backend name the same messages.
 
 - Function length: Biome rule `noExcessiveLinesPerFunction` with
-  `maxLines: 60` in `biome.json`, which leaves out JSX lines; `tests/guards.test.ts` counts them,
-  with a list of older functions that only shrinks. Never raise the limit; a flat table gets a
+  `maxLines: 60` in `biome.json`, which leaves out JSX lines;
+  `tests/guards.test.ts` counts them too. Never raise the limit; a flat table gets a
   per-file override there.
 
 - `tests/guards.test.ts` checks unique subpage IDs, reserves
@@ -175,6 +179,7 @@ Guarded now:
   IDs, date formats and error boundaries stay with their owners. `tests/error-boundary.test.ts`
   covers how a failure is shown and retried.
 - `tests/backend/test_api.py` checks that only `environment` and `entity-manager` are public.
+- `tests/guards.test.ts` rejects a function body or a record shape written twice in `src/`.
 - `tests/guards.test.ts` confines `console` to `src/app/console-logger.ts`, rejects a
   `catch` handler that ignores its error, and keeps interface text out of components.
 
@@ -187,8 +192,6 @@ Deliberate duplication, not to be merged:
 
 Rules no test can see, kept by review:
 
-- Duplicate function bodies and record shapes in TypeScript: the installed tools offer the
-  tests no parser, and text matching would need constant patches.
 - Whether a logged field or an error text carries a secret: a statement about values.
 - One reason to change per module: a judgement about concerns.
 - Hiding is not access control: a statement about wording, not code shape.

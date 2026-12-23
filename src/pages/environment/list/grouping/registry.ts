@@ -1,3 +1,4 @@
+import { groupBy } from "../../../../core/group";
 import { compareNamed, type NamedReference } from "../../../../core/reference";
 import type { RegistryModel } from "../../../../data/registry-model";
 import type { Layout } from "../../layout/model";
@@ -36,26 +37,28 @@ export function groupReadings(
   context: GroupContext,
   search: string,
 ) {
-  const groups = new Map<string, ReadingGroup>();
   const query = search.trim().toLocaleLowerCase();
   const unassigned = { id: "", name: grouping.unassigned };
-  for (const entity of entities) {
-    const memberships = grouping.keys(entity, context);
-    const keys = memberships.length ? memberships : [unassigned];
-    for (const key of keys) {
-      if (
-        query &&
-        ![entity.name, entity.id, key.name].some((value) =>
-          value.toLocaleLowerCase().includes(query),
-        )
+  const memberships = entities.flatMap((entity) => {
+    const keys = grouping.keys(entity, context);
+    return (keys.length ? keys : [unassigned])
+      .filter(
+        (key) =>
+          !query ||
+          [entity.name, entity.id, key.name].some((value) =>
+            value.toLocaleLowerCase().includes(query),
+          ),
       )
-        continue;
-      const existing = groups.get(key.id);
-      if (existing) existing.readings.push(entity);
-      else groups.set(key.id, { ...key, readings: [entity] });
-    }
-  }
-  return Array.from(groups.values()).sort((left, right) => {
+      .map((key) => ({ key, entity }));
+  });
+  const groups = Array.from(
+    groupBy(memberships, ({ key }) => key.id).values(),
+    (members): ReadingGroup => ({
+      ...members[0].key,
+      readings: members.map(({ entity }) => entity),
+    }),
+  );
+  return groups.sort((left, right) => {
     if (!left.id) return 1;
     if (!right.id) return -1;
     return compareNamed(left, right);

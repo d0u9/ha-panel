@@ -68,6 +68,32 @@ function usePlanPan() {
   return { startPan, movePan, endPan, consumePanClick };
 }
 
+/** A ref for the viewport that zooms it around the pointer on each wheel turn. */
+function useWheelZoom(
+  viewport: RefObject<HTMLElement | null>,
+  zoomBy: (factor: number, clientX: number, clientY: number) => void,
+) {
+  return useCallback(
+    (element: HTMLElement | null) => {
+      viewport.current = element;
+      if (!element) return;
+      const onWheel = (event: WheelEvent) => {
+        const mode = event.deltaMode;
+        const delta = event.deltaY;
+        if (!delta) return;
+        event.preventDefault();
+        zoomBy(wheelZoomFactor(delta, mode, element.clientHeight), event.clientX, event.clientY);
+      };
+      element.addEventListener("wheel", onWheel, { passive: false });
+      return () => {
+        viewport.current = null;
+        element.removeEventListener("wheel", onWheel);
+      };
+    },
+    [viewport, zoomBy],
+  );
+}
+
 function usePlanZoom(image: RefObject<HTMLImageElement | null>) {
   const viewport = useRef<HTMLElement>(null);
   const pending = useRef<{ x: number; y: number; anchor: Point }>(null);
@@ -95,25 +121,7 @@ function usePlanZoom(image: RefObject<HTMLImageElement | null>) {
     [pointAt],
   );
 
-  const viewportRef = useCallback(
-    (element: HTMLElement | null) => {
-      viewport.current = element;
-      if (!element) return;
-      const onWheel = (event: WheelEvent) => {
-        const mode = event.deltaMode;
-        const delta = event.deltaY;
-        if (!delta) return;
-        event.preventDefault();
-        zoomBy(wheelZoomFactor(delta, mode, element.clientHeight), event.clientX, event.clientY);
-      };
-      element.addEventListener("wheel", onWheel, { passive: false });
-      return () => {
-        viewport.current = null;
-        element.removeEventListener("wheel", onWheel);
-      };
-    },
-    [zoomBy],
-  );
+  const viewportRef = useWheelZoom(viewport, zoomBy);
 
   useLayoutEffect(() => {
     const input = pending.current;

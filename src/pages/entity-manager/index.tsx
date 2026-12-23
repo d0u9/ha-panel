@@ -16,6 +16,36 @@ import { Unresolved } from "./Unresolved";
 
 const registries: readonly RegistryKind[] = ["entities", "devices", "areas", "floors", "labels"];
 
+function FacetFilter({
+  rows,
+  filter,
+  setFilter,
+}: {
+  rows: EntityRow[];
+  filter: string;
+  setFilter: (v: string) => void;
+}) {
+  return (
+    <label>
+      {text.filter}{" "}
+      <select className="panel-control" value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <option value="">{text.all}</option>
+        {fields.slice(1).map((field) => (
+          <optgroup key={field} label={text[field]}>
+            {Array.from(new Set(rows.flatMap((row) => facetValues(row, field))))
+              .sort()
+              .map((value) => (
+                <option key={value} value={JSON.stringify([field, value])}>
+                  {value}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function Controls({
   rows,
   search,
@@ -58,27 +88,7 @@ function Controls({
           ))}
         </select>
       </label>
-      <label>
-        {text.filter}{" "}
-        <select
-          className="panel-control"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="">{text.all}</option>
-          {fields.slice(1).map((field) => (
-            <optgroup key={field} label={text[field]}>
-              {Array.from(new Set(rows.flatMap((row) => facetValues(row, field))))
-                .sort()
-                .map((value) => (
-                  <option key={value} value={JSON.stringify([field, value])}>
-                    {value}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      <FacetFilter {...{ rows, filter, setFilter }} />
     </div>
   );
 }

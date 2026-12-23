@@ -24,6 +24,83 @@ import {
 const registries = ["entities", "devices", "areas", "labels"] as const;
 const collections = ["selections", "outputs", "rules"] as const;
 
+function NewEntry({ taken, add }: { taken(id: string): boolean; add(id: string): void }) {
+  const [draft, setDraft] = useState("");
+  const id = draft.trim();
+  return (
+    <div className="flex gap-2">
+      <input
+        className="panel-control min-w-0 flex-1"
+        aria-label={text.newId}
+        placeholder={text.newId}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button
+        className="panel-control"
+        type="button"
+        disabled={!id || taken(id)}
+        onClick={() => {
+          add(id);
+          setDraft("");
+        }}
+      >
+        {text.add}
+      </button>
+    </div>
+  );
+}
+
+/** Applies an operation to the block, or keeps the block and says why it was refused. */
+function useBlockUpdate(change: (block: NativeDistribution) => void) {
+  const [error, setError] = useState("");
+  function update(operation: () => NativeDistribution) {
+    try {
+      change(operation());
+      setError("");
+    } catch (failure) {
+      setError(distributionError(failure));
+    }
+  }
+  return { error, update };
+}
+
+function SelectedEntry({
+  id,
+  update,
+  ...entry
+}: Omit<Parameters<typeof EntryEditor>[0], "change"> & {
+  id: string;
+  update(operation: () => NativeDistribution): void;
+}) {
+  const { kind, model } = entry;
+  const editable = model.editable(kind, id);
+  const affected = kind === "rules" ? [] : model.affected(kind, id);
+  return (
+    <>
+      {!editable && <p>{text.locked}</p>}
+      {affected.length > 0 && (
+        <p className="text-sm">
+          {text.affected}: {affected.join(", ")}
+        </p>
+      )}
+      {editable && (
+        <>
+          <EntryEditor {...entry} change={(next) => update(() => model.set(kind, id, next))} />
+          <button
+            className="panel-control w-fit"
+            type="button"
+            disabled={affected.length > 0}
+            onClick={() => update(() => model.remove(kind, id))}
+          >
+            {text.remove}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
 function CollectionEditor({
   kind,
   block,
@@ -39,21 +116,10 @@ function CollectionEditor({
 }) {
   const model = createDistributionModel(block, catalog);
   const [selected, select] = useState("");
-  const [newId, setNewId] = useState("");
-  const [error, setError] = useState("");
+  const { error, update } = useBlockUpdate(change);
   const value = entryAt(block[kind], selected);
-  const editable = !!value && model.editable(kind, selected);
-  const affected = kind === "rules" ? [] : model.affected(kind, selected);
-  function update(operation: () => NativeDistribution) {
-    try {
-      change(operation());
-      setError("");
-    } catch (failure) {
-      setError(distributionError(failure));
-    }
-  }
   return (
-    <section className="grid gap-3 rounded-surface border border-divider p-4">
+    <section className="grid content-start gap-3 rounded-surface border border-divider p-4">
       <h2 className="text-base font-medium">{text[kind]}</h2>
       <select
         className="panel-control"
@@ -66,57 +132,23 @@ function CollectionEditor({
           <option key={id}>{id}</option>
         ))}
       </select>
-      <div className="flex gap-2">
-        <input
-          className="panel-control min-w-0 flex-1"
-          aria-label={text.newId}
-          placeholder={text.newId}
-          value={newId}
-          onChange={(event) => setNewId(event.target.value)}
+      <NewEntry
+        taken={(id) => Object.hasOwn(block[kind], id)}
+        add={(id) =>
+          update(() => {
+            const next = model.add(kind, id);
+            select(id);
+            return next;
+          })
+        }
+      />
+      {value && (
+        <SelectedEntry
+          key={selected}
+          {...{ kind, model, block, catalog, choices, value }}
+          id={selected}
+          update={update}
         />
-        <button
-          className="panel-control"
-          type="button"
-          disabled={!newId.trim() || Object.hasOwn(block[kind], newId.trim())}
-          onClick={() =>
-            update(() => {
-              const id = newId.trim();
-              const next = model.add(kind, id);
-              select(id);
-              setNewId("");
-              return next;
-            })
-          }
-        >
-          {text.add}
-        </button>
-      </div>
-      {value && !editable && <p>{text.locked}</p>}
-      {affected.length > 0 && (
-        <p className="text-sm">
-          {text.affected}: {affected.join(", ")}
-        </p>
-      )}
-      {value && editable && (
-        <>
-          <EntryEditor
-            kind={kind}
-            model={model}
-            block={block}
-            catalog={catalog}
-            choices={choices}
-            value={value}
-            change={(next) => update(() => model.set(kind, selected, next))}
-          />
-          <button
-            className="panel-control w-fit"
-            type="button"
-            disabled={affected.length > 0}
-            onClick={() => update(() => model.remove(kind, selected))}
-          >
-            {text.remove}
-          </button>
-        </>
       )}
       {error && <p role="alert">{error}</p>}
     </section>
@@ -126,6 +158,105 @@ function CollectionEditor({
 interface Draft extends ImportedDistribution {
   original: NativeDistribution;
   revision: string;
+}
+
+/** The answer of the validator for exactly this block and catalog; an edit makes it void. */
+function useValidation(
+  block: NativeDistribution,
+  catalog: DistributionCatalog,
+  n8n: ReturnType<typeof useDistribution>,
+) {
+  const [result, setResult] = useState<{
+    block: NativeDistribution;
+    catalog: DistributionCatalog;
+    value: ValidationResult;
+  }>();
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  async function validate() {
+    setWorking(true);
+    setError("");
+    setResult(undefined);
+    try {
+      const value = await n8n.validate(block);
+      if (value.scope !== catalog.scope) throw new Error(text.invalid);
+      setResult({ block, catalog, value });
+    } catch (failure) {
+      setError(distributionError(failure));
+    } finally {
+      setWorking(false);
+    }
+  }
+  const validation =
+    result?.block === block && result.catalog === catalog ? result.value : undefined;
+  return { validation, working, error, validate };
+}
+
+function DraftActions({
+  draft,
+  working,
+  canExport,
+  validate,
+}: {
+  draft: Draft;
+  working: boolean;
+  canExport: boolean;
+  validate: () => Promise<void>;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button
+        className="panel-control"
+        type="button"
+        disabled={working}
+        onClick={() => void validate()}
+      >
+        {working ? text.working : text.validate}
+      </button>
+      <button
+        className="panel-control"
+        type="button"
+        disabled={!canExport}
+        onClick={() => exportDistribution(draft.block, draft.format)}
+      >
+        {text.export}
+      </button>
+      <button
+        className="panel-control"
+        type="button"
+        disabled={!canExport}
+        onClick={() =>
+          exportProvenance({
+            instance: draft.instance,
+            sourceFile: draft.sourceFile,
+            importedRevision: draft.revision,
+          })
+        }
+      >
+        {text.exportMetadata}
+      </button>
+    </div>
+  );
+}
+
+function ValidationReport({ validation }: { validation?: ValidationResult }) {
+  return (
+    <>
+      <p role="status">
+        {validation ? (validation.valid ? text.valid : text.invalid) : text.unvalidated}
+      </p>
+      {validation && (
+        <p className="break-all">
+          {text.draftRevision}: {validation.revision}
+        </p>
+      )}
+      {validation?.errors.map((issue, index) => (
+        <p key={`${issue.path.join("/")}-${issue.code}-${index}`} role="alert">
+          {issue.path.join("/")}: {issue.message}
+        </p>
+      ))}
+    </>
+  );
 }
 
 function DraftEditor({
@@ -142,30 +273,8 @@ function DraftEditor({
   const entities = useEntityDetails();
   const { model } = useRegistries(registries);
   const choices = useMemo(() => createDistributionChoices(entities, model), [entities, model]);
-  const [result, setResult] = useState<{
-    block: NativeDistribution;
-    catalog: DistributionCatalog;
-    value: ValidationResult;
-  }>();
-  const [working, setWorking] = useState(false);
-  const [error, setError] = useState("");
-  const validation =
-    result?.block === draft.block && result.catalog === catalog ? result.value : undefined;
-  const canExport = validation?.valid && !!draft.instance.trim() && !!draft.revision;
-  async function validate() {
-    setWorking(true);
-    setError("");
-    setResult(undefined);
-    try {
-      const value = await n8n.validate(draft.block);
-      if (value.scope !== catalog.scope) throw new Error(text.invalid);
-      setResult({ block: draft.block, catalog, value });
-    } catch (failure) {
-      setError(distributionError(failure));
-    } finally {
-      setWorking(false);
-    }
-  }
+  const { validation, working, error, validate } = useValidation(draft.block, catalog, n8n);
+  const canExport = !!validation?.valid && !!draft.instance.trim() && !!draft.revision;
   return (
     <div className="grid gap-4">
       <label className="grid gap-1">
@@ -195,46 +304,8 @@ function DraftEditor({
           />
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <button className="panel-control" type="button" disabled={working} onClick={validate}>
-          {working ? text.working : text.validate}
-        </button>
-        <button
-          className="panel-control"
-          type="button"
-          disabled={!canExport}
-          onClick={() => exportDistribution(draft.block, draft.format)}
-        >
-          {text.export}
-        </button>
-        <button
-          className="panel-control"
-          type="button"
-          disabled={!canExport}
-          onClick={() =>
-            exportProvenance({
-              instance: draft.instance,
-              sourceFile: draft.sourceFile,
-              importedRevision: draft.revision,
-            })
-          }
-        >
-          {text.exportMetadata}
-        </button>
-      </div>
-      <p role="status">
-        {validation ? (validation.valid ? text.valid : text.invalid) : text.unvalidated}
-      </p>
-      {validation && (
-        <p className="break-all">
-          {text.draftRevision}: {validation.revision}
-        </p>
-      )}
-      {validation?.errors.map((issue, index) => (
-        <p key={`${issue.path.join("/")}-${issue.code}-${index}`} role="alert">
-          {issue.path.join("/")}: {issue.message}
-        </p>
-      ))}
+      <DraftActions {...{ draft, working, canExport, validate }} />
+      <ValidationReport validation={validation} />
       {error && <p role="alert">{error}</p>}
       {!canExport && <p>{text.sourceRevisionRequired}</p>}
     </div>
@@ -301,8 +372,8 @@ function PublicationOverview({
   );
 }
 
-function Distribution() {
-  const n8n = useDistribution();
+/** The imported block, its edits and the revision n8n gives the imported version. */
+function useDraft(n8n: ReturnType<typeof useDistribution>) {
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -328,7 +399,19 @@ function Distribution() {
       setBusy(false);
     }
   }
+  async function retryRevision() {
+    if (!draft) return;
+    setBusy(true);
+    setError("");
+    await resolveRevision(draft.original);
+    setBusy(false);
+  }
+  return { draft, setDraft, error, busy, load, retryRevision };
+}
 
+function Distribution() {
+  const n8n = useDistribution();
+  const { draft, setDraft, error, busy, load, retryRevision } = useDraft(n8n);
   return (
     <section className="min-h-0 min-w-0 flex-1 overflow-auto">
       <h1 className="mb-4 text-2xl font-semibold">{text.title}</h1>
@@ -357,12 +440,7 @@ function Distribution() {
           className="panel-control mb-4"
           type="button"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            await resolveRevision(draft.original);
-            setBusy(false);
-          }}
+          onClick={() => void retryRevision()}
         >
           {text.retryRevision}
         </button>

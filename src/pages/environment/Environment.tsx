@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { usePanelFileAccess, usePanelImage } from "../../backend/panel-data";
 import type { PageProps } from "../../core/subpage";
 import { fill } from "../../core/text";
@@ -71,6 +71,21 @@ function placementHandler(
   };
 }
 
+function EditorNotices({ editor }: { editor: Editor }) {
+  return (
+    <>
+      {editor.splitting && (
+        <p role="status">{fill(labels.placeSplit, { member: editor.splitting })}</p>
+      )}
+      {editor.notice && (
+        <p className="mb-3 text-sm text-muted" role="status">
+          {editor.notice}
+        </p>
+      )}
+    </>
+  );
+}
+
 function FloorView({
   labelSize,
   admin,
@@ -96,14 +111,7 @@ function FloorView({
   const drop = placementHandler(editor, navigation, placeEntity);
   return (
     <>
-      {editor.splitting && (
-        <p role="status">{fill(labels.placeSplit, { member: editor.splitting })}</p>
-      )}
-      {editor.notice && (
-        <p className="mb-3 text-sm text-muted" role="status">
-          {editor.notice}
-        </p>
-      )}
+      <EditorNotices editor={editor} />
       <div className={`grid min-h-0 flex-1 gap-4 ${editor.editing ? split : "grid-rows-1"}`}>
         {imageFailed ? (
           <p className="floor-plan-canvas p-5 text-sm" role="alert">
@@ -163,6 +171,33 @@ function EnvironmentEditActions({
   );
 }
 
+/** One view's tab panel. Only a kept one stays mounted while another view is open. */
+function ViewPanel({
+  prefix,
+  id,
+  view,
+  kept = false,
+  children,
+}: {
+  prefix: string;
+  id: EnvironmentView;
+  view: EnvironmentView;
+  kept?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      id={`${prefix}-${id}-view`}
+      role="tabpanel"
+      aria-labelledby={`${prefix}-${id}-tab`}
+      hidden={view !== id}
+      className={kept ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-auto"}
+    >
+      {(kept || view === id) && children}
+    </div>
+  );
+}
+
 function useFloorImage(editor: Editor, folder: URL, loaded: Layout) {
   const [failedUrl, setFailedUrl] = useState<string>();
   const imagePath = new URL(encodeURIComponent(editor.layout.image.file), folder);
@@ -172,6 +207,44 @@ function useFloorImage(editor: Editor, folder: URL, loaded: Layout) {
   return { image, imageUrl, imageFailed, onImageError: () => setFailedUrl(imageUrl.href) };
 }
 
+function FloorActions({
+  zoomable,
+  labelSize,
+  setLabelSize,
+  navigation,
+  admin,
+  editor,
+  folder,
+  reload,
+}: {
+  zoomable: boolean;
+  labelSize: LabelSize;
+  setLabelSize: (size: LabelSize) => void;
+  navigation: ReturnType<typeof usePlanNavigation>;
+  admin: boolean;
+} & Parameters<typeof EnvironmentEditActions>[0]) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {zoomable && (
+        <>
+          <LabelSizeControl value={labelSize} onChange={setLabelSize} />
+          <PlanZoom navigation={navigation} />
+        </>
+      )}
+      {admin && <EnvironmentEditActions editor={editor} folder={folder} reload={reload} />}
+    </div>
+  );
+}
+
+interface WorkspaceProps {
+  loaded: Layout;
+  version?: string;
+  reload?: PageProps<Layout | null>["reload"];
+  placeEntity: PlaceMember;
+  folder: URL;
+  narrow: boolean;
+}
+
 function EnvironmentWorkspace({
   loaded,
   version,
@@ -179,14 +252,7 @@ function EnvironmentWorkspace({
   placeEntity,
   folder,
   narrow,
-}: {
-  loaded: Layout;
-  version?: string;
-  reload?: PageProps<Layout | null>["reload"];
-  placeEntity: PlaceMember;
-  folder: URL;
-  narrow: boolean;
-}) {
+}: WorkspaceProps) {
   const admin = useUser()?.admin === true;
   const editor = useLayoutEditor({ layout: loaded, version }, admin);
   const policy = useEntityPolicyEditor(listLabels.saveHiddenFailed);
@@ -203,72 +269,32 @@ function EnvironmentWorkspace({
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <EnvironmentTabs prefix={prefix} view={view} onSelect={setView} />
           {view === "floor" && (
-            <div className="flex flex-wrap items-center gap-2">
-              {!imageFailed && (
-                <>
-                  <LabelSizeControl value={labelSize} onChange={setLabelSize} />
-                  <PlanZoom navigation={navigation} />
-                </>
-              )}
-              {admin && <EnvironmentEditActions editor={editor} folder={folder} reload={reload} />}
-            </div>
+            <FloorActions
+              zoomable={!imageFailed}
+              {...{ labelSize, setLabelSize, navigation, admin, editor, folder, reload }}
+            />
           )}
           {admin && view.startsWith("room") && <PolicyActions policy={policy} />}
         </header>
-        <div
-          id={`${prefix}-floor-view`}
-          role="tabpanel"
-          aria-labelledby={`${prefix}-floor-tab`}
-          hidden={view !== "floor"}
-          className="flex min-h-0 flex-1 flex-col"
-        >
+        <ViewPanel prefix={prefix} id="floor" view={view} kept>
           {image ? (
             <FloorView
-              labelSize={labelSize}
-              admin={admin}
-              narrow={narrow}
-              editor={editor}
-              navigation={navigation}
-              imageUrl={imageUrl}
-              imageFailed={imageFailed}
-              onImageError={onImageError}
-              placeEntity={placeEntity}
+              {...{ labelSize, admin, narrow, editor, navigation, placeEntity }}
+              {...{ imageUrl, imageFailed, onImageError }}
             />
           ) : (
             <p role="status">{labels.loading}</p>
           )}
-        </div>
-        <div
-          id={`${prefix}-room-history-view`}
-          role="tabpanel"
-          aria-labelledby={`${prefix}-room-history-tab`}
-          hidden={view !== "room-history"}
-          className="min-h-0 flex-1 overflow-auto"
-        >
-          {view === "room-history" && (
-            <RoomHistory layout={editor.layout} visible={policy.visible} />
-          )}
-        </div>
-        <div
-          id={`${prefix}-list-view`}
-          role="tabpanel"
-          aria-labelledby={`${prefix}-list-tab`}
-          hidden={view !== "list"}
-          className="min-h-0 flex-1 overflow-auto"
-        >
-          {view === "list" && <EnvironmentList layout={editor.layout} admin={admin} />}
-        </div>
-        <div
-          id={`${prefix}-room-view`}
-          role="tabpanel"
-          aria-labelledby={`${prefix}-room-tab`}
-          hidden={view !== "room"}
-          className="min-h-0 flex-1 overflow-auto"
-        >
-          {view === "room" && (
-            <EnvironmentRoom layout={editor.layout} admin={admin} policy={policy} />
-          )}
-        </div>
+        </ViewPanel>
+        <ViewPanel prefix={prefix} id="room-history" view={view}>
+          <RoomHistory layout={editor.layout} visible={policy.visible} />
+        </ViewPanel>
+        <ViewPanel prefix={prefix} id="list" view={view}>
+          <EnvironmentList layout={editor.layout} admin={admin} />
+        </ViewPanel>
+        <ViewPanel prefix={prefix} id="room" view={view}>
+          <EnvironmentRoom layout={editor.layout} admin={admin} policy={policy} />
+        </ViewPanel>
       </section>
     </HistoryInteractions>
   );
