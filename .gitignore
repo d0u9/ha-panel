@@ -40,3 +40,6 @@ pnpm-debug.log*
 
 # The project's own tools and their caches (bin/npm)
 .mise/
+
+# Local agent settings
+.claude/
