@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 
@@ -27,7 +27,7 @@ class DistributionGatewayTest(unittest.IsolatedAsyncioTestCase):
         session = MagicMock()
         session.request.return_value.__aenter__.return_value = response
         gateway = load_gateway()
-        client = gateway.DistributionGateway(session, {"base_url": "http://example.test", "token": "example"})
+        client = gateway.DistributionGateway(session, {"base_url": "http://example.test", "token": "example"}, Mock())
 
         self.assertEqual(await client.request("status"), {"status": "declared"})
         response.json.assert_awaited_once_with(content_type=None)
@@ -36,5 +36,5 @@ class DistributionGatewayTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(gateway.N8nUnavailable):
             await client.request("status")
         with self.assertRaises(gateway.Refused) as refused:
-            await gateway.DistributionGateway(session, None).answer("status")
+            await gateway.DistributionGateway(session, None, Mock()).answer("status")
         self.assertEqual((refused.exception.code, str(refused.exception)), ("n8n_unavailable", "n8n is not configured."))

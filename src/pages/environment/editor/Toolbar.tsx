@@ -1,5 +1,6 @@
 import { Download, Pencil, Redo2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { useLogger } from "../../../core/log";
 import { SaveActions } from "../../../theme/SaveActions";
 import { type Layout, sameLayout } from "../layout/model";
 import labels from "./en.json";
@@ -24,6 +25,7 @@ function PersistenceActions({
   save: (layout: Layout, version: string) => Promise<string>;
   reload: () => Promise<LayoutVersion>;
 }) {
+  const logger = useLogger();
   const latest = useRef(editor);
   latest.current = editor;
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,10 @@ function PersistenceActions({
       editor.saved(editor.layout, { layout: editor.sized, version });
       if (unchanged) latest.current.toggle();
       editor.setNotice(unchanged ? labels.saved : labels.savedEarlier);
-      void reload().catch(() => editor.setNotice(labels.refreshFailed));
+      void reload().catch((error: unknown) => {
+        logger.warning("Layout not reloaded after saving", { error: String(error) });
+        editor.setNotice(labels.refreshFailed);
+      });
     } catch (error) {
       setFailed(true);
       editor.setNotice(error instanceof Error ? error.message : labels.saveFailed);
@@ -54,7 +59,8 @@ function PersistenceActions({
     setBusy(true);
     try {
       if (await reloadLayout(editor, reload)) setFailed(false);
-    } catch {
+    } catch (error) {
+      logger.warning("Latest layout not loaded", { error: String(error) });
       editor.setNotice(labels.loadFailed);
     } finally {
       setBusy(false);

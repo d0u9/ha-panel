@@ -3,8 +3,9 @@
 # The version names the commit, and .dirty marks uncommitted changes.
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/output.sh
 version="0.0.0-dev+$(git rev-parse --short HEAD)"
 [ -z "$(git status --porcelain)" ] || version="$version.dirty"
 HA_PANEL_VERSION=$version npm run build >/dev/null
 sh scripts/archive.sh
-echo "$version dist/ha-panel.tar.gz"
+result "$version dist/ha-panel.tar.gz"

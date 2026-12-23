@@ -3,9 +3,8 @@
 from pathlib import Path
 
 from homeassistant.const import EVENT_SERVICE_REGISTERED
-from homeassistant.exceptions import HomeAssistantError
 
-from ..wanted import FAILED, WAITING, ExistingDocument, LoadedDocument, Outcome
+from ..wanted import WAITING, ExistingDocument, LoadedDocument, Outcome
 from .kind import Kind
 
 RELOAD = "reload"
@@ -28,10 +27,7 @@ async def ensure_loaded(hass, document):
     domain, _ = DOCUMENTS[document.name]
     if not hass.services.has_service(domain, RELOAD):
         return Outcome(WAITING, f"{domain}.{RELOAD} is missing.")
-    try:
-        await hass.services.async_call(domain, RELOAD, {}, blocking=True)
-    except HomeAssistantError:
-        return Outcome(FAILED, "HA could not reload the YAML configuration.")
+    await hass.services.async_call(domain, RELOAD, {}, blocking=True)
     return None
 
 

@@ -12,9 +12,10 @@ class N8nUnavailable(Exception):
 
 
 class DistributionGateway:
-    def __init__(self, session, settings):
+    def __init__(self, session, settings, logger):
         self.session = session
         self.settings = settings
+        self.logger = logger
 
     async def request(self, operation, block=None):
         if not self.settings:
@@ -35,6 +36,8 @@ class DistributionGateway:
                     raise N8nUnavailable("Invalid n8n response.")
                 return result
         except (ClientError, TimeoutError, ValueError) as error:
+            # Only the kind: the text can name the address, which stays in the backend.
+            self.logger.info("n8n request failed", extra={"operation": operation, "error": type(error).__name__})
             raise N8nUnavailable("n8n is unavailable.") from error
 
     async def answer(self, operation, block=None):

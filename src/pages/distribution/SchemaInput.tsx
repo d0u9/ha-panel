@@ -22,6 +22,7 @@ function jsonValue(value: string): unknown {
   try {
     return JSON.parse(value);
   } catch {
+    // Not JSON yet while it is typed: the text itself is the draft, and validation reports it.
     return value;
   }
 }

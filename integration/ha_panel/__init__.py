@@ -54,12 +54,12 @@ async def async_setup(hass, config):
         accounts.SECTION: accounts.AccountPolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
         devices.SECTION: devices.DevicePolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
     }
-    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
+    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, LOGGER, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
     reconcilers.update({name: native_yaml.NativeYamlPolicy(home, store, name) for name in native})
     for reconciler in reconcilers.values():
         reconciler.register()
     home.serve(PanelApi(home, store, reconcilers).offers(policy.subscribe))
-    home.serve(DistributionGateway(async_get_clientsession(hass), config[DOMAIN].get("n8n")).offers())
+    home.serve(DistributionGateway(async_get_clientsession(hass), config[DOMAIN].get("n8n"), LOGGER).offers())
     title = config[DOMAIN]["title"]
     module_url = f"/ha_panel/ha-panel.js?v={digest}"
 

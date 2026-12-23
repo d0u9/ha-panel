@@ -204,10 +204,10 @@ class PanelStore:
     def statuses(self):
         with self.lock:
             try:
-                applied = self.applied()
+                applied, unreadable = self.applied(), {}
             except (OSError, ValueError):
-                applied = {}
-            return {section: self.status(section, applied) for section in self.sections}
+                applied, unreadable = {}, {"error": "The applied configuration record could not be read."}
+            return {section: unreadable | self.status(section, applied) for section in self.sections}
 
     def status(self, section, applied):
         conflicts = self.conflict_versions(section)
@@ -361,7 +361,10 @@ class PanelStore:
 
     @staticmethod
     def section_error(error):
-        return str(error) if isinstance(error, InvalidData) else "Section could not be read."
+        """What to show of an error; a system error names its cause, not the path."""
+        if isinstance(error, InvalidData):
+            return str(error)
+        return f"Section could not be read: {getattr(error, 'strerror', None) or type(error).__name__}."
 
     def write_native(self, section, content, expected):
         """Check the native editor's latest revision before replacing the file."""

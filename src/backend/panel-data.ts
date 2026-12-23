@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Channel } from "../core/channel";
+import { useLogger } from "../core/log";
 import type { DataSource, PageData } from "../core/subpage";
 import { useChannel } from "../ha/channel";
 import { channelFetch, listenForSaves, pageFolder, panelFiles } from "./api";
@@ -59,6 +60,7 @@ export function usePanelFileAccess() {
 
 export function usePanelImage(url: URL, refreshed: object) {
   const access = usePanelFileAccess();
+  const logger = useLogger();
   const [result, setResult] = useState<{ source: string; refreshed: object; url?: URL }>();
   const source = url.href;
   useEffect(() => {
@@ -71,13 +73,14 @@ export function usePanelImage(url: URL, refreshed: object) {
         objectUrl = URL.createObjectURL(blob);
         setResult({ source, refreshed, url: new URL(objectUrl) });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        logger.warning("Image not loaded", { source, error: String(error) });
         if (active) setResult({ source, refreshed });
       });
     return () => {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [access, source, refreshed]);
+  }, [access, logger, source, refreshed]);
   return result?.source === source && result.refreshed === refreshed ? result : undefined;
 }

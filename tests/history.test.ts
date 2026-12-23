@@ -20,6 +20,7 @@ import {
 import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
+const logger = { warning: vi.fn() };
 const sample = (time: number, state: string | number) => ({ time, state });
 const intervalsFor = (
   samples: ReturnType<typeof sample>[],
@@ -79,9 +80,9 @@ it.each([id, "future_device.example"])(
         removeEventListener: vi.fn(),
       } as unknown as Connection;
       // 1h draws recorded states; longer ranges try statistics first.
-      const collection = historyCollection(connection, id, "1h");
-      expect(historyCollection(connection, id, "1h")).toBe(collection);
-      expect(historyCollection(connection, id, "7d")).not.toBe(collection);
+      const collection = historyCollection(connection, id, "1h", logger);
+      expect(historyCollection(connection, id, "1h", logger)).toBe(collection);
+      expect(historyCollection(connection, id, "7d", logger)).not.toBe(collection);
 
       const hear = vi.fn<(value: unknown) => void>();
       const stopOne = collection.subscribe(hear);
@@ -262,7 +263,7 @@ it("falls back to recorded states when an entity has no statistics", async () =>
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   } as unknown as Connection;
-  const stop = historyCollection(connection, id, "7d").subscribe(vi.fn());
+  const stop = historyCollection(connection, id, "7d", logger).subscribe(vi.fn());
   await vi.waitFor(() => expect(subscribeMessage).toHaveBeenCalledOnce());
   expect(sendMessagePromise).toHaveBeenCalledWith(
     expect.objectContaining({ type: "recorder/statistics_during_period", period: "hour" }),

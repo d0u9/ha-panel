@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { listenToPolicyStatus } from "../backend/api";
 import type { Channel } from "../core/channel";
+import { type Logger, useLogger } from "../core/log";
 import { isRecord } from "../core/record";
 import { useChannel } from "../ha/channel";
 import { referenceKey, validReference } from "./entity-policy";
@@ -29,17 +30,19 @@ export function decodePolicyStatus(value: unknown): PolicyStatus {
   return { error: typeof value.error === "string" ? value.error : undefined, failures };
 }
 
-function sharedPolicyStatus(channel: Channel) {
+function sharedPolicyStatus(channel: Channel, logger: Logger) {
   return channel.shared<PolicyStatus>("entity-policy/status", undefined, async (publish) => {
     try {
       return await listenToPolicyStatus(channel, (status) => {
         try {
           publish(decodePolicyStatus(status));
-        } catch {
+        } catch (error) {
+          logger.warning("Unreadable policy status", { error: String(error) });
           publish({ error: "Invalid policy status.", failures: {} });
         }
       });
-    } catch {
+    } catch (error) {
+      logger.warning("Policy status unavailable", { error: String(error) });
       publish({ error: "Policy status unavailable.", failures: {} });
       return () => {};
     }
@@ -48,7 +51,11 @@ function sharedPolicyStatus(channel: Channel) {
 
 export function useEntityPolicyStatus() {
   const channel = useChannel();
-  const shared = useMemo(() => (channel ? sharedPolicyStatus(channel) : undefined), [channel]);
+  const logger = useLogger();
+  const shared = useMemo(
+    () => (channel ? sharedPolicyStatus(channel, logger) : undefined),
+    [channel, logger],
+  );
   return useSyncExternalStore(
     (notify) => shared?.subscribe(notify) ?? (() => {}),
     () => shared?.state ?? waiting,

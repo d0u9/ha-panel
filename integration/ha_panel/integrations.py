@@ -22,8 +22,8 @@ def decode(content):
         document = json.loads(content)
         if isinstance(document, dict) and all(name in ADAPTERS and ADAPTERS[name].valid(value) for name, value in document.items()):
             return document
-    except (ValueError, TypeError):
-        pass
+    except (ValueError, TypeError) as error:
+        raise InvalidData("Invalid or unsupported integration configuration.") from error
     raise InvalidData("Invalid or unsupported integration configuration.")
 
 
@@ -50,9 +50,10 @@ def decode_document(content):
 
 
 class IntegrationPolicy:
-    def __init__(self, home, store, credentials, changed):
+    def __init__(self, home, store, logger, credentials, changed):
         self.home = home
         self.store = store
+        self.logger = logger
         self.credentials = credentials
         self.changed = changed
         self.lock = asyncio.Lock()
@@ -86,7 +87,9 @@ class IntegrationPolicy:
                     problem = await self.apply(name, declaration, credentials, preserve_live and not pending)
                     if problem:
                         failures.append({"integration": name, "error": problem})
-            except (ValueError, OSError):
+            except (ValueError, OSError) as error:
+                # Only the kind: the text of an unexpected error could quote a credential.
+                self.logger.warning("Integration configuration not applied", extra={"error": type(error).__name__})
                 failures.append({"error": "Integration configuration could not be applied."})
             if not failures:
                 await asyncio.to_thread(self.store.complete, SECTION, pending)

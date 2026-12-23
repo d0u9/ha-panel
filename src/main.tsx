@@ -1,7 +1,9 @@
 import { type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { consoleLogger } from "./app/console-logger";
 import { Shell } from "./app/Shell";
 import { defineElement } from "./core/elements";
+import { LoggerContext } from "./core/log";
 import { PortalContainer } from "./core/portal";
 import type { Route } from "./core/session";
 import { HassStoreContext } from "./ha/context";
@@ -74,15 +76,17 @@ class HaPanelRoot extends HTMLElement implements PanelHost {
 
   private render() {
     this.root?.render(
-      <HassStoreContext.Provider value={this.store}>
-        <PanelRoot>
-          <Shell
-            mount={toMount(this.panelValue)}
-            route={this.routeValue}
-            narrow={this.narrowValue}
-          />
-        </PanelRoot>
-      </HassStoreContext.Provider>,
+      <LoggerContext.Provider value={consoleLogger}>
+        <HassStoreContext.Provider value={this.store}>
+          <PanelRoot>
+            <Shell
+              mount={toMount(this.panelValue)}
+              route={this.routeValue}
+              narrow={this.narrowValue}
+            />
+          </PanelRoot>
+        </HassStoreContext.Provider>
+      </LoggerContext.Provider>,
     );
   }
 }

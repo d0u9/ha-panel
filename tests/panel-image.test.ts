@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { usePanelImage } from "../src/backend/panel-data";
 
 const hooks = vi.hoisted(() => ({
+  logger: { warning: vi.fn() },
   effect: vi.fn(),
   memo: vi.fn(),
   state: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock("react", async (original) => ({
   useMemo: hooks.memo,
   useState: hooks.state,
 }));
+vi.mock("../src/core/log", () => ({ useLogger: () => hooks.logger }));
 vi.mock("../src/ha/channel", () => ({ useChannel: hooks.channel }));
 
 afterEach(() => {

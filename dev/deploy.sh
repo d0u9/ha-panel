@@ -1,24 +1,22 @@
 #!/bin/sh
 # Deploy the test HA package. Both host and directory must be supplied.
 set -eu
-if [ "$#" -ne 2 ]; then
-  echo "Usage: $0 <ssh-host> <deployment-directory>" >&2
-  exit 2
-fi
+root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/output.sh"
+[ "$#" -eq 2 ] || fail "Usage: $0 <ssh-host> <deployment-directory>" 2
 host=$1
 dir=$2
 case "$dir" in
   /*) ;;
-  *) echo "Deployment directory must be absolute." >&2; exit 2 ;;
+  *) fail "Deployment directory must be absolute." 2 ;;
 esac
 case "$dir" in
-  *[!a-zA-Z0-9_./-]*) echo "Invalid deployment directory." >&2; exit 2 ;;
+  *[!a-zA-Z0-9_./-]*) fail "Invalid deployment directory." 2 ;;
 esac
 case "$host" in
-  ""|-*|*[!a-zA-Z0-9_.@-]*) echo "Invalid SSH host." >&2; exit 2 ;;
+  ""|-*|*[!a-zA-Z0-9_.@-]*) fail "Invalid SSH host." 2 ;;
 esac
 ssh "$host" "test -d '$dir'"
-root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 (cd "$root" && npm run build)
 rsync -a "$root/dev/ha/compose.yaml" "$root/dev/ha/configuration.yaml" "$host:$dir/"
 tar -C "$root/dist" -cf - code ha_panel.yaml -C "$root/dev/ha" custom_components | ssh "$host" "

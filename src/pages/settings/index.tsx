@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { usePanelFileAccess } from "../../backend/panel-data";
 import { downloadBlob } from "../../core/download";
+import { useLogger } from "../../core/log";
 import type { Subpage } from "../../core/subpage";
 import { panelVersion } from "../../core/version";
 import text from "./en.json";
@@ -25,6 +26,7 @@ function useExport() {
 
 function ConfigurationSections() {
   const access = usePanelFileAccess();
+  const logger = useLogger();
   const [sections, setSections] = useState<Awaited<ReturnType<typeof access.configurationStatus>>>(
     {},
   );
@@ -38,7 +40,8 @@ function ConfigurationSections() {
           setSections(status);
           setError(undefined);
         }
-      } catch {
+      } catch (reason) {
+        logger.warning("Configuration status not loaded", { error: String(reason) });
         if (active) setError(text.statusError);
       }
     }
@@ -48,7 +51,7 @@ function ConfigurationSections() {
       active = false;
       clearInterval(interval);
     };
-  }, [access]);
+  }, [access, logger]);
   async function handle(section: string, version: string, resolve: boolean) {
     if (resolve && !window.confirm(text.confirmResolve)) return;
     try {
@@ -56,7 +59,8 @@ function ConfigurationSections() {
       if (!resolve) downloadBlob(blob, `${section}-${version}.zip`);
       setSections(await access.configurationStatus());
       setError(undefined);
-    } catch {
+    } catch (reason) {
+      logger.warning("Conflict version not handled", { section, error: String(reason) });
       setError(text.conflictError);
     }
   }

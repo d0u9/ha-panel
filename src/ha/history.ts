@@ -1,9 +1,11 @@
 import { type Connection, getCollection } from "home-assistant-js-websocket";
 import { useMemo, useSyncExternalStore } from "react";
 import { type HistoryRange, type HistoryResult, historyRanges } from "../core/history";
+import { type Logger, useLogger } from "../core/log";
 import { isRecord } from "../core/record";
 import { useConnection } from "./context";
 import { bindHistory, type RecordedState } from "./entity";
+import { errorMessage } from "./error";
 import { useEntities } from "./home";
 
 type RecordedHistory =
@@ -103,19 +105,36 @@ async function subscribeStatistics(
   store: { setState(state: RecordedHistory, overwrite: boolean): void },
   id: string,
   range: HistoryRange,
+  logger: Logger,
 ) {
-  const first = await fetchStatistics(conn, id, range).catch(() => undefined);
+  const first = await fetchStatistics(conn, id, range).catch((error: unknown) => {
+    logger.warning("Statistics unavailable; drawing recorded states", {
+      entity: id,
+      error: errorMessage(error),
+    });
+    return undefined;
+  });
   if (!first?.length) return undefined;
   store.setState({ status: "ready", samples: first, end: Date.now() }, true);
   const timer = setInterval(async () => {
-    const samples = await fetchStatistics(conn, id, range).catch(() => undefined);
-    // A failed refresh keeps the drawn means; the next refresh retries.
+    const samples = await fetchStatistics(conn, id, range).catch((error: unknown) => {
+      logger.warning("Statistics not refreshed; keeping the drawn ones until the next refresh", {
+        entity: id,
+        error: errorMessage(error),
+      });
+      return undefined;
+    });
     if (samples?.length) store.setState({ status: "ready", samples, end: Date.now() }, true);
   }, statisticsRefresh);
   return () => clearInterval(timer);
 }
 
-export function historyCollection(connection: Connection, id: string, range: HistoryRange) {
+export function historyCollection(
+  connection: Connection,
+  id: string,
+  range: HistoryRange,
+  logger: Logger,
+) {
   const duration = historyRanges[range].duration;
   return getCollection<RecordedHistory>(
     connection,
@@ -123,13 +142,14 @@ export function historyCollection(connection: Connection, id: string, range: His
     undefined,
     async (conn, store) => {
       const statistics = statisticsPeriods[range]
-        ? await subscribeStatistics(conn, store, id, range)
+        ? await subscribeStatistics(conn, store, id, range, logger)
         : undefined;
       if (statistics) return statistics;
       const start = Date.now() - duration;
       const publish = (message: unknown) => {
         const decoded = decodeHistoryMessage(message, id);
         if (!decoded) {
+          logger.warning("Unreadable history message", { entity: id });
           store.setState({ status: "error" }, true);
           return;
         }
@@ -158,7 +178,8 @@ export function historyCollection(connection: Connection, id: string, range: His
           no_attributes: true,
           significant_changes_only: false,
         });
-      } catch {
+      } catch (error) {
+        logger.warning("History unavailable", { entity: id, error: errorMessage(error) });
         store.setState({ status: "error" }, true);
         return () => {};
       }
@@ -171,8 +192,11 @@ const failed: RecordedHistory = { status: "error" };
 
 function useRecordedHistories(ids: readonly string[], range: HistoryRange) {
   const connection = useConnection();
+  const logger = useLogger();
   const selection = useMemo(() => {
-    const collections = connection ? ids.map((id) => historyCollection(connection, id, range)) : [];
+    const collections = connection
+      ? ids.map((id) => historyCollection(connection, id, range, logger))
+      : [];
     const read = (index: number) => (connection ? (collections[index].state ?? loading) : failed);
     let snapshot = ids.map((_, index) => read(index));
 
@@ -191,7 +215,7 @@ function useRecordedHistories(ids: readonly string[], range: HistoryRange) {
         return snapshot;
       },
     };
-  }, [connection, ids, range]);
+  }, [connection, ids, range, logger]);
 
   return useSyncExternalStore(selection.subscribe, selection.snapshot);
 }

@@ -23,6 +23,7 @@ function files(root, kind) {
     .map((entry) => relative(root, join(entry.parentPath, entry.name)));
 }
 
+const different = [];
 const source = join(upstream, "contracts");
 for (const kind of readdirSync(local, { withFileTypes: true }).filter((entry) =>
   entry.isDirectory(),
@@ -36,8 +37,8 @@ for (const kind of readdirSync(local, { withFileTypes: true }).filter((entry) =>
       !other.includes(name) ||
       !isDeepStrictEqual(read(local, name), read(source, name))
     ) {
-      console.error(`HomeDash contract differs: ${name}`);
-      process.exitCode = 1;
+      different.push(name);
     }
   }
 }
+if (different.length) throw new Error(`HomeDash contracts differ: ${different.join(", ")}`);

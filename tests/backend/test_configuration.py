@@ -129,7 +129,7 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         declaration = {"mqtt": {"steps": {"broker": {"broker": "example.invalid"}}, "secrets": ["password"]}}
         store = SimpleNamespace(read=lambda *_: (json.dumps(declaration).encode(), "", ""),
                                 prepare_pending=lambda _: "revision", statuses=lambda: {})
-        policy = integrations.IntegrationPolicy(home(hass), store, None, True)
+        policy = integrations.IntegrationPolicy(home(hass), store, Mock(), None, True)
         self.addCleanup(policy.retry_timer.update, False)
         await policy.reconcile()
         details = json.loads(issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
@@ -149,7 +149,7 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as folder:
             credentials = Path(folder, "credentials.json")
             credentials.write_text(json.dumps({"mqtt": {"password": "invented-secret"}}))
-            policy = integrations.IntegrationPolicy(home(hass), store, str(credentials), False)
+            policy = integrations.IntegrationPolicy(home(hass), store, Mock(), str(credentials), False)
             await policy.edited()
             self.assertEqual(flow.answers, [])
             exported = integrations.definition(home(hass)).project_actual(json.dumps(declaration).encode())

@@ -3,11 +3,9 @@
 # dist/code and fail when ha_panel does not set up. Run after npm run build.
 # The argument is the image tag to test, such as stable or 2026.12.2.
 set -eu
-if [ "$#" -ne 1 ]; then
-  echo "Usage: $0 <home-assistant-image-tag>" >&2
-  exit 2
-fi
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/output.sh"
+[ "$#" -eq 1 ] || fail "Usage: $0 <home-assistant-image-tag>" 2
 config=$(mktemp -d)
 name="ha-panel-compat-$$"
 # HA writes as root inside the container, so it also deletes what it wrote.
@@ -26,13 +24,11 @@ for _ in $(seq 1 150); do
   if docker logs "$name" 2>&1 | grep -q "Home Assistant initialized"; then
     version=$(docker exec "$name" python3 -c "from homeassistant.const import __version__; print(__version__)")
     if docker logs "$name" 2>&1 | grep -E "ERROR.*(ha_panel|Setup failed for custom integration)"; then
-      echo "ha_panel failed on Home Assistant $version" >&2
-      exit 1
+      fail "ha_panel failed on Home Assistant $version"
     fi
-    echo "ha_panel set up on Home Assistant $version"
+    result "ha_panel set up on Home Assistant $version"
     exit 0
   fi
   sleep 2
 done
-echo "Home Assistant did not finish starting" >&2
-exit 1
+fail "Home Assistant did not finish starting"
