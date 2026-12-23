@@ -14,7 +14,7 @@ from .ha.config import CONFIG_SCHEMA  # noqa: F401 - Home Assistant reads it fro
 from .ha.home import Home
 from .ha.issues import DOMAIN
 from .serving import Page
-from .store import APPLIED_FILE, PanelStore
+from .store import APPLIED_FILE, PanelStore, SectionResult
 from .users import track_users
 
 LOGGER = logging.getLogger(__name__)
@@ -40,11 +40,13 @@ async def async_setup(hass, config):
             report = await hass.async_add_executor_job(store.apply_desired, desired)
         except OSError as error:
             # The panel still starts with the stored configuration; the next startup retries.
-            report = {APPLIED_FILE: f"failed: {error!r}"}
-        for section, status in report.items():
-            level = logging.WARNING if status.startswith("failed") else logging.INFO
-            LOGGER.log(level, "Desired panel section reconciled", extra={"section": section, "status": status})
-            home.report(section, [{"error": "Desired package could not be applied."}] if status.startswith("failed") else [], "desired")
+            report = {APPLIED_FILE: SectionResult.failure(error)}
+        for section, result in report.items():
+            if result.failed:
+                LOGGER.warning("Desired panel section not applied", extra={"section": section, "error": result.error})
+            elif result.state == "applied":
+                LOGGER.info("Desired panel section applied", extra={"section": section})
+            home.report(section, [{"error": "Desired package could not be applied."}] if result.failed else [], "desired")
     report_conflicts(home, await hass.async_add_executor_job(store.statuses))
     policy = entity_policy.EntityPolicy(home, store)
     reconcilers = {
@@ -54,7 +56,7 @@ async def async_setup(hass, config):
         accounts.SECTION: accounts.AccountPolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
         devices.SECTION: devices.DevicePolicy(home, store, LOGGER, config[DOMAIN].get("credentials")),
     }
-    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, LOGGER, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == "applied")
+    reconcilers[integrations.SECTION] = integrations.IntegrationPolicy(home, store, LOGGER, config[DOMAIN].get("credentials"), report.get(integrations.SECTION) == SectionResult("applied"))
     reconcilers.update({name: native_yaml.NativeYamlPolicy(home, store, name) for name in native})
     for reconciler in reconcilers.values():
         reconciler.register()

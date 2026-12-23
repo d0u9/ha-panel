@@ -3,7 +3,6 @@ import { type EntitySettings, referenceKey } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 import type { EntityPolicyEditor } from "../../data/use-entity-policy";
 import text from "./en.json";
-
 import type { EntityRow } from "./model";
 
 export function BulkControls({

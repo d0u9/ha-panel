@@ -1,5 +1,6 @@
 import type { Channel } from "../core/channel";
 import { isRecord, optionalString, requiredString } from "../core/record";
+import { fill } from "../core/text";
 import { notConnected } from "../ha/channel";
 import text from "./en.json";
 import { dataUrl } from "./load";
@@ -44,9 +45,7 @@ export function channelFetch(channel: Channel): typeof fetch {
 function savedVersion(response: Response) {
   if (!response.ok)
     throw new Error(
-      response.status === 412
-        ? text.changed
-        : text.saveFailed.replace("{status}", String(response.status)),
+      response.status === 412 ? text.changed : fill(text.saveFailed, { status: response.status }),
     );
   const next = response.headers.get("ETag");
   if (!next) throw new Error("Save response has no version.");
@@ -110,7 +109,7 @@ export function panelFiles(channel: Channel | undefined) {
     /** The saved configuration as a zip laid out like the desired directory; one section, or all. */
     async exportPackage(section?: string) {
       const query = section ? `?${new URLSearchParams({ section })}` : "";
-      const failure = (status: number) => text.exportFailed.replace("{status}", String(status));
+      const failure = (status: number) => fill(text.exportFailed, { status });
       return (await read(`${base}/export${query}`, failure)).blob();
     },
     async configurationStatus(): Promise<Record<string, SectionStatus>> {

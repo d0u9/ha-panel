@@ -28,6 +28,9 @@ def validate_layout(content):
         for item in items:
             validate_marker(item, ids, refs)
         json.dumps(document, allow_nan=False)
+    except InvalidData:
+        # A ValueError itself, but it already says what is wrong.
+        raise
     except (KeyError, TypeError, ValueError) as error:
         raise InvalidData("Invalid layout.") from error
     return image["file"]

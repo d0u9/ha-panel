@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fill } from "../../../core/text";
 import { useEntityExists } from "../../../ha/home";
 import type { Point } from "../layout/geometry";
 import type { Layout, PlanImage } from "../layout/model";
@@ -25,10 +26,11 @@ function useImage(layout: Layout, admin: boolean) {
     sized === layout
       ? ""
       : [
-          labels.sizeMismatch
-            .replace("{file}", () => file)
-            .replace("{actual}", `${sized.image.width}×${sized.image.height}`)
-            .replace("{declared}", `${width}×${height}`),
+          fill(labels.sizeMismatch, {
+            file,
+            actual: `${sized.image.width}×${sized.image.height}`,
+            declared: `${width}×${height}`,
+          }),
           admin && labels.saveSize,
         ]
           .filter(Boolean)

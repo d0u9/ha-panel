@@ -46,7 +46,7 @@ function PersistenceActions({
       if (unchanged) latest.current.toggle();
       editor.setNotice(unchanged ? labels.saved : labels.savedEarlier);
       void reload().catch((error: unknown) => {
-        logger.warning("Layout not reloaded after saving", { error: String(error) });
+        logger.warning("Layout not reloaded after saving", { error: messageOf(error) });
         editor.setNotice(labels.refreshFailed);
       });
     } catch (error) {
@@ -61,7 +61,7 @@ function PersistenceActions({
     try {
       if (await reloadLayout(editor, reload)) setFailed(false);
     } catch (error) {
-      logger.warning("Latest layout not loaded", { error: String(error) });
+      logger.warning("Latest layout not loaded", { error: messageOf(error) });
       editor.setNotice(labels.loadFailed);
     } finally {
       setBusy(false);

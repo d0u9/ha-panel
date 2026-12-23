@@ -35,6 +35,10 @@ class DistributionGatewayTest(unittest.IsolatedAsyncioTestCase):
         response.json.return_value = "Not a JSON object"
         with self.assertRaises(gateway.N8nUnavailable):
             await client.request("status")
+        session.request.side_effect = RuntimeError("http://example.test refused")
+        with self.assertRaises(gateway.Refused) as refused:
+            await client.answer("status")
+        self.assertEqual(str(refused.exception), "n8n is unavailable: RuntimeError.")
         with self.assertRaises(gateway.Refused) as refused:
             await gateway.DistributionGateway(session, None).answer("status")
         self.assertEqual((refused.exception.code, str(refused.exception)), ("n8n_unavailable", "n8n is not configured."))

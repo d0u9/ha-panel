@@ -3,7 +3,7 @@
 import json
 
 from .store import InvalidData
-from .wanted import BROKER_OPTIONS, BROKER_SECRETS, BROKER_SETTINGS, Broker
+from .wanted import BROKER_CERTIFICATE_CHOICES, BROKER_OPTIONS, BROKER_SECRETS, BROKER_SETTINGS, Broker, valid_port
 
 
 class Mqtt:
@@ -21,10 +21,10 @@ class Mqtt:
         broker, options = steps["broker"], steps.get("options", {})
         return (isinstance(broker, dict) and set(broker) <= BROKER_SETTINGS
                 and isinstance(options, dict) and set(options) <= BROKER_OPTIONS
-                and broker.get("certificate") in (None, "", "auto", "off")
+                and broker.get("certificate") in BROKER_CERTIFICATE_CHOICES
                 and not set(broker).intersection(secrets)
                 and isinstance(broker.get("broker"), str) and bool(broker["broker"])
-                and ("port" not in broker or type(broker["port"]) is int and 0 < broker["port"] < 65536))
+                and ("port" not in broker or valid_port(broker["port"])))
 
     def export(self, broker):
         """Declare the current broker as an administrator would write it."""

@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Star, X } from "lucide-react";
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useRef } from "react";
+import { fill } from "../../../core/text";
 import { useEntity } from "../../../ha/home";
 import { memberDragType } from "../EntityPanel";
 import { drawOrder, markerForMember, type PlanMarker } from "../layout/model";
@@ -20,7 +21,7 @@ function Member({ editor, marker, index }: { index: number } & Props) {
   const missing = !useEntity(member);
   const next = editor.entity;
   const canReplace = next && !markerForMember(editor.layout, next);
-  const about = (label: string) => label.replace("{member}", () => member);
+  const about = (label: string) => fill(label, { member });
   function order(to: number) {
     editor.edit((l) => reorderMembers(l, member, to));
   }

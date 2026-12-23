@@ -11,6 +11,7 @@ import { type EntityRow, type Field, fields } from "./model";
 
 const columns = [...fields, "state"] as const;
 export type Column = (typeof columns)[number];
+const switches = [text.panel, text.ha, text.enabled];
 
 export function EntityTable({
   matches,
@@ -44,7 +45,7 @@ export function EntityTable({
             <Fragment key={referenceKey(row.ref)}>
               {group && (index === 0 || matches[index - 1][group] !== row[group]) && (
                 <tr className="border-t border-divider bg-background">
-                  <th className="p-2" colSpan={11}>
+                  <th className="p-2" colSpan={1 + columns.length + switches.length}>
                     {row[group]}
                   </th>
                 </tr>
@@ -111,7 +112,7 @@ function EntityTableHeader({
             />
           </th>
         ))}
-        {[text.panel, text.ha, text.enabled].map((label) => (
+        {switches.map((label) => (
           <th className="p-2" key={label}>
             {label}
           </th>

@@ -3,6 +3,7 @@ import { formatValue } from "../../binding/state";
 import { ErrorBoundary } from "../../core/ErrorBoundary";
 import { messageOf } from "../../core/error";
 import { historyRanges } from "../../core/history";
+import { fill } from "../../core/text";
 import { useThemeMode } from "../../theme/mode";
 import { ChartCursor } from "./ChartCursor";
 import labels from "./en.json";
@@ -125,7 +126,7 @@ export function HistoryChart(props: ChartProps) {
     <ErrorBoundary
       fallback={(error) => (
         <p role="alert" className="px-1 py-4 text-sm text-muted">
-          {labels.failed.replace("{error}", () => messageOf(error))}
+          {fill(labels.failed, { error: messageOf(error) })}
         </p>
       )}
     >

@@ -1,12 +1,12 @@
 #!/bin/sh
 # Start a throwaway Home Assistant container with the built integration from
-# dist/code and fail when ha_panel does not set up. Run after mise run build.
+# dist/code and fail when ha_panel does not set up. Run it with mise run compat.
 # The argument is the image tag to test, such as stable or 2026.12.2.
 set -eu
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 . "$root/scripts/output.sh"
 [ "$#" -eq 1 ] || fail "Usage: $0 <home-assistant-image-tag>" 2
-config=$(mktemp -d)
+config=$(mktemp -d "$root/.mise/tmp/compat.XXXXXX")
 name="ha-panel-compat-$$"
 # HA writes as root inside the container, so it also deletes what it wrote.
 cleanup() {

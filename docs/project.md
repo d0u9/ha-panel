@@ -643,7 +643,7 @@ Acceptance:
   was tested on in `integration/ha_panel/tested.json`. On another series the
   integration still loads and raises a Repairs warning, which clears once an
   installed release lists that series. The weekly compatibility workflow
-  (`dev/compat.sh`) loads the integration in the stable and beta images; a
+  (`mise run compat`) loads the integration in the stable and beta images; a
   pass adds the series to the list in the next release, a failure gets a fix.
 
 ## Tooling
@@ -652,8 +652,10 @@ Acceptance:
   `mise.project.toml` pins. The first run downloads them, and mise itself through the
   generated `bin/mise`, into `.mise/`, which also holds every cache; packages are in
   `node_modules/`. Deleting the repository leaves nothing behind. The npm lockfile pins packages.
+- To change the mise version, regenerate its launcher with
+  `mise generate install-script --localize --version <version> --write bin/mise`.
 - A machine needs only a POSIX shell, bash, git, tar, `shasum` and curl; deploying also uses ssh
-  and rsync, and `dev/compat.sh` Docker.
+  and rsync, and `mise run compat` Docker.
 - Commands are the tasks in `mise.toml`; `mise tasks` lists them. `mise run setup` prepares a
   fresh checkout: it downloads mise, node, Python and the npm packages. Every other task starts
   with it, and it does nothing unless something is missing or a pinned version changed. The file declares no tool, so a

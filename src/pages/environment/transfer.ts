@@ -4,6 +4,9 @@ import { exportLayout, layoutFile } from "./adapters/homedash";
 import labels from "./editor/en.json";
 import type { Layout } from "./layout/model";
 
+/** The store section, also the subpage ID, that holds the layout. */
+export const layoutSection = "environment";
+
 /** Download the saved section, with its floor plan, as the zip the configuration repository deploys. */
 export async function downloadSection(
   exportPackage: (section: string) => Promise<Blob>,

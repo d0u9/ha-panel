@@ -2,7 +2,7 @@
 
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 
-from ..wanted import APPLIED, BROKER_OPTIONS, BROKER_SECRETS, BROKER_SETTINGS, FAILED, Broker, ExistingBroker, Outcome
+from ..wanted import APPLIED, BROKER_CERTIFICATE_CHOICES, BROKER_OPTIONS, BROKER_SECRETS, BROKER_SETTINGS, FAILED, Broker, ExistingBroker, Outcome
 from .flows import drive, on_entries
 from .kind import Kind
 
@@ -104,7 +104,7 @@ def current_broker(hass):
     if "broker" not in data:
         return []
     secrets = {key for key in BROKER_SECRETS if data.get(key)}
-    if data.get("certificate") in (None, "", "auto", "off"):
+    if data.get("certificate") in BROKER_CERTIFICATE_CHOICES:
         secrets.discard("certificate")
     return [ExistingBroker({key: data[key] for key in BROKER_SETTINGS - secrets if key in data},
                            {key: data[key] for key in BROKER_OPTIONS if key in data},

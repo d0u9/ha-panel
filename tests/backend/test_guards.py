@@ -11,7 +11,9 @@ LAYER = ROOT / "ha"
 ENTRY_POINT = {"__init__.py"}
 # Every write, move and deletion of a file goes through the store's atomic, conditional functions.
 FILE_OWNER = {"store.py"}
-FILE_EFFECTS = {"write_bytes", "write_text", "unlink", "rename", "replace", "rmdir", "mkdir", "touch", "symlink_to", "mkstemp", "remove", "rmtree"}
+FILE_EFFECTS = {"write_bytes", "write_text", "unlink", "rename", "replace", "rmdir", "mkdir", "touch", "symlink_to", "mkstemp", "remove", "rmtree",
+                "hardlink_to", "makedirs", "removedirs", "truncate", "copyfile", "copy2", "copytree", "move", "extract", "extractall"}
+PROCESS_STARTS = {"system", "popen", "create_subprocess_exec", "create_subprocess_shell", "posix_spawn", "fork"}
 DIAGNOSTIC_MODULES = {"logging", "sys", "warnings"}
 MAX_LINES = 60
 # What the layer may know of the panel: the terms the panel states its needs in.
@@ -67,6 +69,7 @@ class GuardTest(unittest.TestCase):
         found |= {path.name for path, call in calls() if getattr(call.func, "id", "") == "open"}
         self.assertEqual(found, FILE_OWNER)
         self.assertEqual({path.name for path in ROOT.rglob("*.py") if any(name == "subprocess" for _, name in imports(path))}, set())
+        self.assertEqual({path.name for path, call in calls() if getattr(call.func, "attr", "") in PROCESS_STARTS}, set())
 
     def test_the_store_names_no_feature(self):
         sections = set()

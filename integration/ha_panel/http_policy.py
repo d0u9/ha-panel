@@ -57,7 +57,7 @@ class HttpPolicy:
             except InvalidData as error:
                 outcome = Outcome(FAILED, str(error))
             if outcome.state == WAITING:
-                self.logger.warning("HTTP configuration not applied yet", extra={"reason": outcome.reason})
+                self.logger.info("HTTP configuration not applied yet", extra={"reason": outcome.reason})
             elif outcome.change:
                 self.logger.info("HTTP configuration changed", extra={"change": outcome.change})
             self.home.report(SECTION, [{"error": outcome.reason}] if outcome.state == FAILED else [])

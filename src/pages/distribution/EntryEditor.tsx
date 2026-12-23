@@ -1,5 +1,5 @@
 import type { DistributionCatalog, NativeDistribution } from "../../backend/distribution";
-import { isRecord } from "../../core/record";
+import { isRecord, ownEntry } from "../../core/record";
 import { schemaInitial } from "../../data/schema";
 import { ConditionEditor } from "./ConditionEditor";
 import type { DistributionChoices } from "./choices";
@@ -69,7 +69,7 @@ function SelectionEditor(props: Props) {
 
 function OutputEditor({ catalog, value, change }: Props) {
   const type = asText(value.type);
-  const definition = catalog.outputs[type];
+  const definition = ownEntry(catalog.outputs, type);
   return (
     <div className="grid gap-2">
       <label className="grid gap-1">
@@ -149,10 +149,10 @@ function RuleEditor({
   block,
 }: Props & { model: DistributionModel; block: NativeDistribution }) {
   const output = entryAt(block.outputs, value.output);
-  const definition = typeof output?.type === "string" ? catalog.outputs[output.type] : undefined;
+  const definition = ownEntry(catalog.outputs, asText(output?.type));
   const settings = isRecord(value.settings) ? value.settings : {};
   const contracts = definition?.contracts ?? {};
-  const contract = typeof settings.contract === "string" ? contracts[settings.contract] : undefined;
+  const contract = ownEntry(contracts, asText(settings.contract));
   const available = usableContracts(catalog, output?.type);
   return (
     <div className="grid gap-3">

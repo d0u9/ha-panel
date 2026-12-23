@@ -64,6 +64,8 @@ class HttpPolicyTest(unittest.IsolatedAsyncioTestCase):
         await policy.reconcile()
         self.assertEqual(http_store.pending, {"server_port": 8123, **WANTED})
         hass.services.async_call.assert_awaited_once_with("homeassistant", "restart")
+        policy.logger.info.assert_called_once()
+        policy.logger.warning.assert_not_called()
 
         http_store.active_config_type = "pending"
         await policy.reconcile()

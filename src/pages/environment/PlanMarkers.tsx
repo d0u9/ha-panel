@@ -1,4 +1,5 @@
 import { type PointerEvent, useRef } from "react";
+import { fill } from "../../core/text";
 import labels from "./en.json";
 import { useHistoryTrigger } from "./history/HistoryInteractions";
 import { type Point, roundedFraction } from "./layout/geometry";
@@ -82,7 +83,7 @@ export function PlanMarkers(props: PlanMarkersProps) {
 
   return pins.map(({ id, point, name, readings, members, reading }) => {
     const { binding, stateText } = reading;
-    const label = `${name} · ${stateText}${members.length > 1 ? ` · ${labels.readings.replace("{count}", String(members.length))}` : ""}`;
+    const label = `${name} · ${stateText}${members.length > 1 ? ` · ${fill(labels.readings, { count: members.length })}` : ""}`;
     return (
       <button
         key={id}

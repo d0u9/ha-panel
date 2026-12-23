@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Channel } from "../core/channel";
+import { messageOf } from "../core/error";
 import { useLogger } from "../core/log";
 import type { DataSource, PageData } from "../core/subpage";
 import { useChannel } from "../ha/channel";
@@ -74,7 +75,7 @@ export function usePanelImage(url: URL, refreshed: object) {
         setResult({ source, refreshed, url: new URL(objectUrl) });
       })
       .catch((error: unknown) => {
-        logger.warning("Image not loaded", { source, error: String(error) });
+        logger.warning("Image not loaded", { source, error: messageOf(error) });
         if (active) setResult({ source, refreshed });
       });
     return () => {

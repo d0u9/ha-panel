@@ -54,6 +54,7 @@ something without a row adds the row and its owner in the same change.
 | Find the message contracts an output offers this page                   | `usableContracts` in `src/pages/distribution/model.ts`                                                                                                     | scans of the catalog's contracts                                    |
 | Decide who may read a section                                           | `Section.public` in `integration/ha_panel/store.py`                                                                                                        | access inferred from other section fields                           |
 | Run npm, node or Python                                                 | a task in `mise.toml`, over `bin/npm`                                                                                                                      | tools installed on the machine                                      |
+| Put values into a catalog text                                          | `fill` in `src/core/text.ts`                                                                                                                               | `replace` on a text's places                                        |
 | Log a diagnostic in the browser                                         | `useLogger` in `src/core/log.ts`                                                                                                                           | `console` calls or an empty `catch`                                 |
 | Tell the user of a shell script its result or final error               | `result` and `fail` in `scripts/output.sh`                                                                                                                 | `echo` or `printf` in scripts                                       |
 | Find entity rows by search text and facet                               | `matchingRows` in `src/pages/entity-manager/model.ts`                                                                                                      | filters in components                                               |
@@ -75,6 +76,8 @@ something without a row adds the row and its owner in the same change.
 | Build room history cards from live reading groups                       | `src/pages/environment/history/room-model.ts`                                                                                                              | separate area resolution, sensor lists or unit inference            |
 | Select shared history chart ranges                                      | `src/core/history.ts` and `src/pages/environment/history/HistoryRangeControl.tsx`                                                                          | per-view range presets and durations                                |
 | Prepare chart intervals and compatible series                           | `src/widgets/chart/series.ts`                                                                                                                              | reclassifying history in page components                            |
+| Look up an entry by a key from outside                                  | `ownEntry` in `src/core/record.ts`                                                                                                                         | indexing a record with typed or received text                       |
+| Read what applying a deployed section did                               | `SectionResult` in `integration/ha_panel/store.py`                                                                                                         | parsing a status text                                               |
 | Validate a runtime object envelope                                      | `src/core/record.ts`                                                                                                                                       | repeated record-shape checks in collections                         |
 | Sort table rows by a column                                             | `src/theme/sort.ts` and `src/theme/SortButton.tsx`                                                                                                         | per-table comparators, sort selects or header click handlers        |
 | Save or discard a page draft                                            | `src/theme/SaveActions.tsx`                                                                                                                                | per-page save or discard buttons                                    |
@@ -100,7 +103,8 @@ Guarded now:
   `src/backend/api.ts`, keeps Home Assistant out of `src/backend/`, and checks that the frontend and backend name the same messages.
 
 - Function length: Biome rule `noExcessiveLinesPerFunction` with
-  `maxLines: 60` in `biome.json`. Never raise the limit; a flat table gets a
+  `maxLines: 60` in `biome.json`, which leaves out JSX lines; `tests/guards.test.ts` counts them,
+  with a list of older functions that only shrinks. Never raise the limit; a flat table gets a
   per-file override there.
 
 - `tests/guards.test.ts` checks unique subpage IDs, reserves
@@ -163,7 +167,7 @@ Guarded now:
   file changes to `store.py`, keeps feature names out of the store, and rejects absolute host
   paths, processes, functions over 60 lines and function bodies written twice.
 - `tests/backend/test_rules.py` checks that every file the rules and this document name
-  exists, that every guard is listed here, that repository text is English, and that shell
+  exists, that the functions the table names are in their files, that every guard is listed here, that repository text is English, and that shell
   scripts write through `scripts/output.sh`.
   It also checks that the checks run on the project's own tools in `.mise/` and that
   scripts and workflows reach them through `bin/npm`.

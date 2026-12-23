@@ -26,6 +26,13 @@ class RulesTest(unittest.TestCase):
         self.assertGreater(len(named), 40)
         self.assertEqual({path for path in named if not (ROOT / path).exists()}, set())
 
+    def test_the_owners_the_table_names_exist_in_their_files(self):
+        table = (ROOT / "docs/ownership.md").read_text()
+        rows = re.findall(r"((?:`\w+`(?:, | and )?)+) in `((?:src|integration|scripts)/[\w./-]+\.\w+)`", table)
+        owners = [(name, path) for names, path in rows for name in re.findall(r"\w+", names.replace(" and ", " "))]
+        self.assertGreater(len(owners), 25)
+        self.assertEqual([owner for owner in owners if not re.search(rf"\b{owner[0]}\b", (ROOT / owner[1]).read_text())], [])
+
     def test_every_guard_is_in_the_inventory(self):
         tests = {str(path.relative_to(ROOT)) for pattern in ("tests/guards*.ts", "tests/backend/test_guards.py", "tests/backend/test_rules.py") for path in ROOT.glob(pattern)}
         self.assertEqual(tests - set(re.findall(r"`(tests/[\w./-]+)`", (ROOT / "docs/ownership.md").read_text())), set())

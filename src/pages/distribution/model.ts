@@ -1,20 +1,19 @@
 import type { DistributionCatalog, NativeDistribution } from "../../backend/distribution";
-import { isRecord } from "../../core/record";
+import { isRecord, ownEntry } from "../../core/record";
 import text from "./en.json";
 
 export type Collection = "selections" | "outputs" | "rules";
 export type Entry = Record<string, unknown>;
 
 export function entryAt(entries: Record<string, unknown>, id: unknown): Entry | undefined {
-  if (typeof id !== "string" || !Object.hasOwn(entries, id)) return undefined;
-  const value = entries[id];
+  const value = typeof id === "string" ? ownEntry(entries, id) : undefined;
   return isRecord(value) ? value : undefined;
 }
 
 /** The contracts of one output type that take the records this page edits; none for an unknown type. */
 export function usableContracts(catalog: DistributionCatalog, type: unknown) {
-  if (typeof type !== "string" || !Object.hasOwn(catalog.outputs, type)) return [];
-  const { contracts } = catalog.outputs[type];
+  const contracts = typeof type === "string" && ownEntry(catalog.outputs, type)?.contracts;
+  if (!contracts) return [];
   return Object.keys(contracts).filter((id) => contracts[id].record === catalog.scope);
 }
 

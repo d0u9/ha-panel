@@ -38,7 +38,11 @@ class NativeYamlPolicy:
 
     async def reconcile(self):
         async with self.lock:
-            pending = await asyncio.to_thread(self.store.pending, self.section)
+            try:
+                pending = await asyncio.to_thread(self.store.pending, self.section)
+            except ValueError as error:
+                self.home.report(self.section, [{"error": str(error)}])
+                return
             if not pending:
                 self.retry_timer.update(False)
                 return

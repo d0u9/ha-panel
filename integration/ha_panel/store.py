@@ -49,6 +49,21 @@ class Section(NamedTuple):
 APPLIED_FILE = ".applied-desired.json"
 
 
+class SectionResult(NamedTuple):
+    """What applying a section's package did: applied, unchanged or failed, then with the error."""
+
+    state: str
+    error: str = ""
+
+    @classmethod
+    def failure(cls, error):
+        return cls("failed", repr(error))
+
+    @property
+    def failed(self):
+        return self.state == "failed"
+
+
 def package_revision(files):
     digest = sha256()
     for name, content in sorted(files.items()):
@@ -110,6 +125,9 @@ class PanelStore:
                 if not definition.external_path and self.current_revision(section, definition.document) not in (expected, revision(document)):
                     raise Conflict()
                 referenced = self.check_document(section, document, files)
+                if schedule and definition.project_actual:
+                    # Scheduling needs the record; one that cannot be used refuses the save before anything is written.
+                    self.applied_record(self.applied(), section)
             for name, content in files.items():
                 if name != definition.document:
                     self.ensure_directory(paths[name].parent)
@@ -162,7 +180,10 @@ class PanelStore:
 
     def applied(self):
         path = self.root / APPLIED_FILE
-        applied = json.loads(path.read_bytes()) if path.is_file() else {}
+        try:
+            applied = json.loads(path.read_bytes()) if path.is_file() else {}
+        except ValueError as error:
+            raise InvalidData("Invalid applied configuration record.") from error
         if not isinstance(applied, dict):
             raise InvalidData("Invalid applied configuration record.")
         return applied
@@ -259,14 +280,14 @@ class PanelStore:
                 applied = self.applied()
             except (OSError, ValueError) as error:
                 applied = {}
-                report[APPLIED_FILE] = f"failed: {error!r}"
+                report[APPLIED_FILE] = SectionResult.failure(error)
             for section in self.sections:
                 try:
                     result = self.apply_package_section(section, Path(desired) / section, applied)
                     if result:
                         report[section] = result
                 except (OSError, ValueError, Conflict) as error:
-                    report[section] = f"failed: {error!r}"
+                    report[section] = SectionResult.failure(error)
         return report
 
     def normalized(self, section, files):
@@ -287,7 +308,7 @@ class PanelStore:
         digest = package_revision(files)
         record = self.applied_record(applied, section)
         if record and record["desired"] == digest:
-            return "unchanged"
+            return SectionResult("unchanged")
         document = definition.document
         if document not in files:
             raise InvalidData("Package has no document.")
@@ -308,7 +329,7 @@ class PanelStore:
                             "pending": package_revision(target) if definition.project_actual or definition.external_path else None,
                             "observed": observed}
         self.write_applied(applied)
-        return "applied"
+        return SectionResult("applied")
 
     def schedule(self, section, files):
         applied = self.applied()

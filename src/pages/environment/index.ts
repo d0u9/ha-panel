@@ -4,9 +4,10 @@ import { Environment } from "./Environment";
 import labels from "./en.json";
 import { layoutFile, placeEntity, validate } from "./layout";
 import type { Layout } from "./layout/model";
+import { layoutSection } from "./transfer";
 
 export const environment: Subpage<Layout | null> = {
-  id: "environment",
+  id: layoutSection,
   title: labels.title,
   Component: (props: PageProps<Layout | null>) =>
     createElement(Environment, { ...props, placeEntity }),

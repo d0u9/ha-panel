@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { EntityRule, EntitySettings } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 import text from "./en.json";
-
 import { type EntityRow, fields, pendingSettings } from "./model";
 
 function Detail({

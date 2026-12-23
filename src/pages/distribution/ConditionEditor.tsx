@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { DistributionCatalog } from "../../backend/distribution";
-import { isRecord } from "../../core/record";
+import { isRecord, ownEntry } from "../../core/record";
 import type { DistributionChoices } from "./choices";
 import text from "./en.json";
 import { SchemaInput } from "./SchemaInput";
@@ -37,7 +37,7 @@ function FieldCondition({ catalog, choices, value, change }: Props) {
   const path = typeof condition.field === "string" ? condition.field : "";
   const op = typeof condition.op === "string" ? condition.op : "";
   const field =
-    catalog.fields[path] ??
+    ownEntry(catalog.fields, path) ??
     (path.startsWith(catalog.attributePath.prefix) ? catalog.attributePath : undefined);
   const fieldOptions = [
     ...Object.keys(catalog.fields),

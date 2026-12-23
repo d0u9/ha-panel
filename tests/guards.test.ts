@@ -308,6 +308,7 @@ it("writes diagnostics only through the logger that main.tsx binds", () => {
   expect(using(/\bconsole\s*\./)).toEqual(["app/console-logger.ts"]);
   expect(using(/\bconsoleLogger\b/).sort()).toEqual(["app/console-logger.ts", "main.tsx"]);
   expect(using(/\.catch\(\s*\(\)\s*=>/)).toEqual([]);
+  expect(using(/\berror: String\(/)).toEqual([]);
 });
 
 it("keeps text shown to users in the locale catalogs", () => {
@@ -341,8 +342,46 @@ it("computes shared facts only in their owner", () => {
     [/\.split\("\."/, "core/entity.ts"],
     [/\[a-z0-9_\]\+\\\.\[a-z0-9_\]/, "core/entity.ts"],
     [/\bdateStyle\b|\.toLocaleString\(/, "theme/DateTime.tsx"],
+    [/\.replace\(\s*["'`]\{|\\\{\(\\w\+\)/, "core/text.ts"],
     [/\bextends Component\b/, "core/ErrorBoundary.tsx"],
   ];
   for (const [fact, owner] of owners)
     expect(sources.filter(({ code }) => fact.test(code)).map(({ file }) => file)).toEqual([owner]);
+});
+
+// Biome's limit does not count JSX lines. These functions predate this check: the list and its
+// numbers only shrink, and "Known violations" in AGENTS.md names it.
+it("keeps top-level functions within 60 lines, markup included", () => {
+  const known: Readonly<Record<string, number>> = {
+    "data/registry-model.ts:createRegistryModel": 66,
+    "pages/app-devices/index.tsx:DeviceCard": 64,
+    "pages/distribution/ConditionEditor.tsx:FieldCondition": 61,
+    "pages/distribution/EntryEditor.tsx:RuleEditor": 62,
+    "pages/distribution/index.tsx:CollectionEditor": 98,
+    "pages/distribution/index.tsx:Distribution": 81,
+    "pages/distribution/index.tsx:DraftEditor": 112,
+    "pages/entity-manager/EntityRow.tsx:Detail": 94,
+    "pages/entity-manager/EntityRow.tsx:Row": 63,
+    "pages/entity-manager/index.tsx:Controls": 66,
+    "pages/environment/Environment.tsx:EnvironmentWorkspace": 101,
+    "pages/environment/Environment.tsx:FloorView": 61,
+    "pages/environment/FloorPlan.tsx:FloorPlan": 87,
+    "pages/environment/editor/MarkerInspector.tsx:Member": 81,
+    "pages/environment/editor/Toolbar.tsx:PersistenceActions": 71,
+    "pages/environment/editor/useLayoutEditor.ts:useLayoutEditor": 69,
+    "pages/environment/list/ReadingList.tsx:ReadingList": 89,
+    "pages/environment/usePlanNavigation.ts:usePlanZoom": 64,
+    "pages/settings/index.tsx:ConfigurationSections": 84,
+    "widgets/chart/ChartCursor.tsx:ChartCursor": 73,
+    "widgets/chart/HistoryChart.tsx:ChartPlot": 79,
+  };
+  const long = Object.fromEntries(
+    sources.flatMap(({ file, code }) =>
+      Array.from(
+        code.matchAll(/^(?:export )?(?:async )?function (\w+)[\s\S]*?^\}$/gm),
+        ([body, name]) => [`${file}:${name}`, body.split("\n").length] as const,
+      ).filter(([, lines]) => lines > 60),
+    ),
+  );
+  expect(long).toEqual(known);
 });

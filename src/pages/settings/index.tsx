@@ -4,6 +4,7 @@ import { downloadBlob } from "../../core/download";
 import { messageOf } from "../../core/error";
 import { useLogger } from "../../core/log";
 import type { Subpage } from "../../core/subpage";
+import { fill } from "../../core/text";
 import { panelVersion } from "../../core/version";
 import text from "./en.json";
 
@@ -42,7 +43,7 @@ function ConfigurationSections() {
           setError(undefined);
         }
       } catch (reason) {
-        logger.warning("Configuration status not loaded", { error: String(reason) });
+        logger.warning("Configuration status not loaded", { error: messageOf(reason) });
         if (active) setError(text.statusError);
       }
     }
@@ -61,7 +62,7 @@ function ConfigurationSections() {
       setSections(await access.configurationStatus());
       setError(undefined);
     } catch (reason) {
-      logger.warning("Conflict version not handled", { section, error: String(reason) });
+      logger.warning("Conflict version not handled", { section, error: messageOf(reason) });
       setError(text.conflictError);
     }
   }
@@ -81,7 +82,7 @@ function ConfigurationSections() {
           )}
           {state.conflicts.length > 0 && (
             <p className="text-sm text-muted">
-              {text.pendingConflicts.replace("{count}", String(state.conflicts.length))}
+              {fill(text.pendingConflicts, { count: state.conflicts.length })}
             </p>
           )}
           {state.conflicts.map((version) => (

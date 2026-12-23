@@ -1,5 +1,5 @@
 import type { Schema } from "../backend/distribution";
-import { isRecord } from "../core/record";
+import { isRecord, ownEntry } from "../core/record";
 
 export function resolveSchema(root: Schema, input: Schema): Schema {
   let current = input;
@@ -11,7 +11,7 @@ export function resolveSchema(root: Schema, input: Schema): Schema {
     for (const encoded of current.$ref.slice(2).split("/")) {
       const part = encoded.replaceAll("~1", "/").replaceAll("~0", "~");
       if (Array.isArray(target)) target = target[Number(part)];
-      else target = isRecord(target) && Object.hasOwn(target, part) ? target[part] : undefined;
+      else target = isRecord(target) ? ownEntry(target, part) : undefined;
     }
     if (!isRecord(target)) break;
     current = target;

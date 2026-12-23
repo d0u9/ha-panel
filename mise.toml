@@ -63,3 +63,9 @@ run = "bin/npm run release:local"
 description = "Deploy to the test Home Assistant: <ssh-host> <directory>"
 depends = ["setup"]
 run = "sh dev/deploy.sh"
+
+# Not through bin/npm either: it only drives Docker, the one tool the project cannot bring.
+[tasks.compat]
+description = "Load the build in a throwaway Home Assistant container: <image-tag>"
+depends = ["build"]
+run = "sh dev/compat.sh"

@@ -75,6 +75,22 @@ class StoreTest(unittest.TestCase):
             self.store.save("environment", "floorplan.svg", b"<svg/>", version)
         self.assertEqual(self.layout.read_bytes(), self.initial)
 
+    def test_a_rejected_layout_says_what_is_wrong(self):
+        for field, value, reason in (("file", "../plan.png", "Invalid image filename."), ("width", 0, "Invalid image dimensions.")):
+            document = json.loads(self.initial)
+            document["floorplan"][field] = value
+            with self.assertRaisesRegex(InvalidData, reason):
+                environment.validate_layout(json.dumps(document).encode())
+
+    def test_unusable_applied_record_refuses_a_projected_save_before_writing(self):
+        store = PanelStore(self.section.parent, {"example": store_module.Section(
+            "example.json", lambda _: None, default=b"{}", project_actual=lambda content: content)})
+        for record in ("{", '{"example": "0123"}'):
+            (store.root / store_module.APPLIED_FILE).write_text(record)
+            with self.assertRaises(InvalidData):
+                store.save("example", "example.json", b'{"a": 1}', store_module.revision(b"{}"))
+            self.assertFalse((store.root / "example" / "example.json").exists())
+
     def test_first_layout_saves_with_its_image(self):
         empty = PanelStore(self.section.parent / "fresh")
         with self.assertRaises(FileNotFoundError):
@@ -228,7 +244,7 @@ class DesiredPackageTest(unittest.TestCase):
 
     def test_fresh_store_loads_package(self):
         report = self.store.apply_desired(self.desired.parent)
-        self.assertEqual(report["environment"], "applied")
+        self.assertEqual(report["environment"].state, "applied")
         self.assertEqual(self.store.read("environment", "layout.json")[0], self.layout)
 
     def test_unchanged_package_keeps_live_edit(self):
@@ -238,7 +254,7 @@ class DesiredPackageTest(unittest.TestCase):
         edited["items"][0]["x"] = 0.5
         self.store.save("environment", "layout.json", json.dumps(edited).encode(), current)
         report = self.store.apply_desired(self.desired.parent)
-        self.assertEqual(report["environment"], "unchanged")
+        self.assertEqual(report["environment"].state, "unchanged")
         self.assertEqual(json.loads(self.store.read("environment", "layout.json")[0])["items"][0]["x"], 0.5)
 
     def test_changed_package_overrides_live_edit(self):
@@ -246,7 +262,7 @@ class DesiredPackageTest(unittest.TestCase):
         changed = json.loads(self.layout)
         changed["items"][0]["x"] = 0.25
         (self.desired / "layout.json").write_bytes(json.dumps(changed).encode())
-        self.assertEqual(self.store.apply_desired(self.desired.parent)["environment"], "applied")
+        self.assertEqual(self.store.apply_desired(self.desired.parent)["environment"].state, "applied")
         self.assertEqual(json.loads(self.store.read("environment", "layout.json")[0])["items"][0]["x"], 0.25)
 
     def test_conflict_survives_export_and_restart_until_resolved(self):
@@ -344,9 +360,9 @@ class DesiredPackageTest(unittest.TestCase):
         policy_file = entity_policy.FILE
         (policy / policy_file).write_bytes(entity_policy.EMPTY)
         report = self.store.apply_desired(self.desired.parent)
-        self.assertTrue(report["environment"].startswith("failed"))
-        self.assertEqual(report["entity-manager"], "applied")
-        self.assertTrue(self.store.apply_desired(self.desired.parent)["environment"].startswith("failed"))
+        self.assertTrue(report["environment"].failed)
+        self.assertEqual(report["entity-manager"].state, "applied")
+        self.assertTrue(self.store.apply_desired(self.desired.parent)["environment"].failed)
 
     def test_export_round_trips_through_desired(self):
         import zipfile, io
@@ -358,7 +374,7 @@ class DesiredPackageTest(unittest.TestCase):
             target = Path(self.directory.name).resolve() / "restored"
             archive.extractall(target)
         fresh = PanelStore(Path(self.directory.name).resolve() / "fresh")
-        self.assertEqual(fresh.apply_desired(target)["environment"], "applied")
+        self.assertEqual(fresh.apply_desired(target)["environment"].state, "applied")
         self.assertEqual(fresh.read("environment", "layout.json")[0], self.layout)
         self.assertEqual(fresh.read("environment", "floorplan.svg")[0], b"<svg/>")
 
@@ -372,20 +388,21 @@ class DesiredPackageTest(unittest.TestCase):
         record = self.store.root / store_module.APPLIED_FILE
         record.write_text('{"environment": "0123"}')
         report = self.store.apply_desired(self.desired.parent)
-        self.assertIn("unsupported format", report["environment"])
+        self.assertIn("unsupported format", report["environment"].error)
         self.assertEqual(record.read_text(), '{"environment": "0123"}')
         self.assertIn("unsupported format", self.store.statuses()["environment"]["error"])
 
     def test_corrupt_applied_record_reapplies(self):
         self.store.apply_desired(self.desired.parent)
         (self.store.root / store_module.APPLIED_FILE).write_text("{")
+        self.assertIn("record could not be read", self.store.statuses()["environment"]["error"])
         report = self.store.apply_desired(self.desired.parent)
-        self.assertTrue(report[store_module.APPLIED_FILE].startswith("failed"))
-        self.assertEqual(report["environment"], "applied")
+        self.assertTrue(report[store_module.APPLIED_FILE].failed)
+        self.assertEqual(report["environment"].state, "applied")
 
     def test_unreadable_file_fails_section_only(self):
         unreadable = self.desired / "floorplan.svg"
         unreadable.chmod(0)
         self.addCleanup(unreadable.chmod, 0o644)
         report = self.store.apply_desired(self.desired.parent)
-        self.assertTrue(report["environment"].startswith("failed: PermissionError"))
+        self.assertTrue(report["environment"].error.startswith("PermissionError"))

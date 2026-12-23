@@ -5,6 +5,7 @@ import { ErrorBoundary } from "../core/ErrorBoundary";
 import { messageOf } from "../core/error";
 import type { Mount, Route } from "../core/session";
 import type { DataSubpage, Subpage } from "../core/subpage";
+import { fill } from "../core/text";
 import { useMounts, useUser } from "../ha/session";
 import labels from "./en.json";
 import { panelNavigation } from "./navigation";
@@ -41,7 +42,7 @@ function KeptPages({
     <div key={page.id} style={{ display: page === selected ? "contents" : "none" }}>
       <ErrorBoundary
         fallback={(error) => (
-          <p role="alert">{labels.pageFailed.replace("{error}", () => messageOf(error))}</p>
+          <p role="alert">{fill(labels.pageFailed, { error: messageOf(error) })}</p>
         )}
       >
         {page.dataFiles ? (

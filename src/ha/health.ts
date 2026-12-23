@@ -10,6 +10,7 @@ import type {
   Update,
 } from "../core/health";
 import type { EntityRegistryEntry } from "../core/registry";
+import { fill } from "../core/text";
 import { timeState, toEntity, updateState } from "./entity";
 import {
   type ConfigEntry,
@@ -45,9 +46,7 @@ function integrationName(domain: string, titles: Translations) {
 
 function issueTitle(issue: RepairIssue, texts: Translations) {
   const template = texts[`component.${issue.domain}.issues.${issue.translationKey}.title`];
-  return template
-    ? template.replace(/\{(\w+)\}/g, (all, name: string) => issue.placeholders[name] ?? all)
-    : issue.id;
+  return template ? fill(template, issue.placeholders) : issue.id;
 }
 
 const severities = ["critical", "error", "warning"];

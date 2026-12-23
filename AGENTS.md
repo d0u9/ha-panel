@@ -700,4 +700,5 @@ rules kept by review. Keep it current with every change.
 
 A change that cannot keep a rule adds its line here.
 
-- None.
+- 21 frontend functions are longer than 60 lines once their markup is counted. `tests/guards.test.ts`
+  lists them with their length; split one in the change that next edits it.

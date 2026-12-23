@@ -12,6 +12,8 @@ def read_credentials(path):
         document = json.loads(Path(path).read_bytes())
     except FileNotFoundError:
         return {}
+    except OSError as error:
+        raise ValueError(f"Credentials file cannot be read: {type(error).__name__}.") from error
     except ValueError as error:
         # The message never quotes the file: it holds secrets.
         raise ValueError("Credentials file is not JSON.") from error

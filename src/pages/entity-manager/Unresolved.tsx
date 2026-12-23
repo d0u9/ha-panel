@@ -1,7 +1,6 @@
 import { referenceKey } from "../../data/entity-policy";
 import type { EntityPolicyEditor } from "../../data/use-entity-policy";
 import text from "./en.json";
-
 import { type EntityRow, unresolvedRules } from "./model";
 
 export function Unresolved({

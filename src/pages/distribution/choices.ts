@@ -1,4 +1,5 @@
 import { type Entities, entityDomain } from "../../core/entity";
+import { ownEntry } from "../../core/record";
 import { referenceFor } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 
@@ -44,7 +45,7 @@ export function createDistributionChoices(entities: Entities, registry: Registry
   };
   return {
     attributeNames: attributes,
-    forField: (path: string): Choice[] => values[path] ?? [],
+    forField: (path: string): Choice[] => ownEntry(values, path) ?? [],
     attributeChoices: attributes.map((value) => ({ value, label: value })),
   };
 }

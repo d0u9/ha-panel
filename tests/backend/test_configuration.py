@@ -137,6 +137,21 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("credentials", details["failures"][0]["error"])
         self.assertIsNotNone(policy.retry_timer.task)
 
+    async def test_unreadable_credentials_are_reported_and_retried_by_the_next_run(self):
+        issues = Mock()
+        devices, home = load(issues)
+        store = SimpleNamespace(read=lambda *_: (b"{}", "", ""))
+        with TemporaryDirectory() as folder:
+            # A directory cannot be read as a file, also not by root.
+            policy = devices.DevicePolicy(home(Hass(None)), store, Mock(), folder)
+            await policy.reconcile()
+            details = issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"]
+            self.assertIn("cannot be read: IsADirectoryError", details)
+            self.assertNotIn(folder, details)
+            policy.credentials = None
+            await policy.reconcile()
+            issues.async_delete_issue.assert_called()
+
     async def test_edited_broker_is_kept_and_exported_until_the_section_is_saved(self):
         integrations, home = load(Mock(), "integrations")
         data = {"broker": "example.invalid", "port": 1999, "password": "invented-secret"}
@@ -185,6 +200,9 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
             await registered(SimpleNamespace(data={"domain": "automation", "service": "reload"}))
             hass.services.async_call.assert_awaited_once_with("automation", "reload", {}, blocking=True)
             self.assertIsNone(store.pending("automations"))
+            (base / "data" / ".applied-desired.json").write_text('{"automations": "0123"}')
+            await policy.reconcile()
+            self.assertIn("unsupported format", issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
 
     async def test_esphome_export_declares_live_required_key(self):
         devices, home = load(Mock())

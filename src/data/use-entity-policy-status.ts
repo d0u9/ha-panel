@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { listenToPolicyStatus } from "../backend/api";
 import type { Channel } from "../core/channel";
+import { messageOf } from "../core/error";
 import { type Logger, useLogger } from "../core/log";
 import { isRecord } from "../core/record";
 import { useChannel } from "../ha/channel";
@@ -38,12 +39,12 @@ function sharedPolicyStatus(channel: Channel, logger: Logger) {
         try {
           publish(decodePolicyStatus(status));
         } catch (error) {
-          logger.warning("Unreadable policy status", { error: String(error) });
+          logger.warning("Unreadable policy status", { error: messageOf(error) });
           publish({ error: text.invalidPolicyStatus, failures: {} });
         }
       });
     } catch (error) {
-      logger.warning("Policy status unavailable", { error: String(error) });
+      logger.warning("Policy status unavailable", { error: messageOf(error) });
       publish({ error: text.policyStatusUnavailable, failures: {} });
       return () => {};
     }

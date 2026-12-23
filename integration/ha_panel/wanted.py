@@ -22,6 +22,10 @@ def valid_entity_id(value):
     return isinstance(value, str) and len(value) <= 255 and re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", value) is not None
 
 
+def valid_port(value):
+    return type(value) is int and 0 < value < 65536
+
+
 class Area(NamedTuple):
     id: str
     name: str
@@ -94,6 +98,8 @@ class ExistingDevice(NamedTuple):
 
 BROKER_SETTINGS = {"broker", "port", "username", "client_id", "keepalive", "protocol", "transport",
                    "tls_insecure", "tls_version", "ws_path", "use_tls", "certificate"}
+# The values of the certificate setting that are a choice; any other is the certificate itself, a secret.
+BROKER_CERTIFICATE_CHOICES = (None, "", "auto", "off")
 BROKER_OPTIONS = {"discovery", "discovery_prefix", "discovery_qos", "birth_message", "will_message"}
 BROKER_SECRETS = {"password", "client_cert", "client_key", "client_key_password", "ws_headers", "ca_cert", "certificate"}
 

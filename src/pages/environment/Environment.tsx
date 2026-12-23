@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { usePanelFileAccess, usePanelImage } from "../../backend/panel-data";
 import type { PageProps } from "../../core/subpage";
+import { fill } from "../../core/text";
 import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
 import { useUser } from "../../ha/session";
 import { SaveActions } from "../../theme/SaveActions";
@@ -22,7 +23,7 @@ import { addMember, type PlaceMember } from "./layout/operations";
 import listLabels from "./list/en.json";
 import { defaultLabelSize, type LabelSize } from "./markers/display";
 import { LabelSizeControl } from "./markers/LabelSizeControl";
-import { downloadSection, layoutVersion, persistLayout } from "./transfer";
+import { downloadSection, layoutSection, layoutVersion, persistLayout } from "./transfer";
 import { usePlanNavigation } from "./usePlanNavigation";
 
 function Sidebar({ editor }: { editor: Editor }) {
@@ -96,7 +97,7 @@ function FloorView({
   return (
     <>
       {editor.splitting && (
-        <p role="status">{labels.placeSplit.replace("{member}", editor.splitting)}</p>
+        <p role="status">{fill(labels.placeSplit, { member: editor.splitting })}</p>
       )}
       {editor.notice && (
         <p className="mb-3 text-sm text-muted" role="status">
@@ -106,7 +107,7 @@ function FloorView({
       <div className={`grid min-h-0 flex-1 gap-4 ${editor.editing ? split : "grid-rows-1"}`}>
         {imageFailed ? (
           <p className="floor-plan-canvas p-5 text-sm" role="alert">
-            {labels.imageFailed.replace("{file}", editor.layout.image.file)}
+            {fill(labels.imageFailed, { file: editor.layout.image.file })}
           </p>
         ) : (
           <FloorPlan
@@ -157,7 +158,7 @@ function EnvironmentEditActions({
         if (latest?.status !== "ready" || !latest.value) throw new Error(editorLabels.loadFailed);
         return { layout: latest.value, version: layoutVersion(latest) };
       }}
-      exportSection={() => downloadSection(access.exportPackage, "environment")}
+      exportSection={() => downloadSection(access.exportPackage, layoutSection)}
     />
   );
 }

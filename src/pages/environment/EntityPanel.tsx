@@ -1,4 +1,5 @@
 import { Search, Trash2 } from "lucide-react";
+import { fill } from "../../core/text";
 import { useAllEntities } from "../../ha/home";
 import labels from "./en.json";
 import { type EntityRow, type Filter, filters, listEntities, search } from "./entities";
@@ -51,7 +52,7 @@ function EntityListRow({
         <button
           className="panel-control size-8 min-h-8 shrink-0 p-0 text-muted"
           type="button"
-          aria-label={labels.remove.replace("{name}", () => row.name)}
+          aria-label={fill(labels.remove, { name: row.name })}
           onClick={() => onRemove(row.id)}
         >
           <Trash2 aria-hidden="true" size={14} />
