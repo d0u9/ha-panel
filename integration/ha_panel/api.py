@@ -80,7 +80,7 @@ class PanelApi:
     async def read(self, request):
         section = request.params["section"]
         definition = self.store.sections.get(section)
-        if definition and (definition.external_path or definition.project_actual) and not request.caller.admin:
+        if definition and not definition.public and not request.caller.admin:
             raise Rejected(403)
         content, version, mime = await asyncio.to_thread(self.store.read, section, request.params["filename"])
         return Reply(content=content, mime=mime, headers=NO_STORE | {"ETag": version, "X-Content-Type-Options": "nosniff"})

@@ -25,6 +25,9 @@ def revision(content):
     return '"' + sha256(content).hexdigest() + '"'
 
 
+FILE_NAME = r"[A-Za-z0-9_-][A-Za-z0-9._-]*\.[A-Za-z0-9]+"
+
+
 def valid_string(value, pattern):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
@@ -33,6 +36,8 @@ class Section(NamedTuple):
     document: str
     validate: Callable
     default: bytes | None = None
+    # Whether every signed-in user may read it; otherwise only administrators may.
+    public: bool = False
     asset_mime: str | None = None
     external_path: Path | None = None
     required_secrets: Callable | None = None
@@ -60,7 +65,7 @@ class PanelStore:
 
     def path(self, section, filename):
         definition = self.sections.get(section)
-        if definition is None or not valid_string(filename, r"[A-Za-z0-9_-][A-Za-z0-9._-]*\.[A-Za-z0-9]+"):
+        if definition is None or not valid_string(filename, FILE_NAME):
             raise FileNotFoundError(filename)
         mime = mimetypes.guess_type(filename)[0]
         if filename != definition.document and not (definition.asset_mime and mime and mime.startswith(definition.asset_mime)):

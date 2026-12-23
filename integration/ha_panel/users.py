@@ -17,7 +17,7 @@ async def track_users(home, table, logger, publish):
         resolved, unknown = resolve_users(await home.read(Account), table)
         if unknown:
             # Unlisted accounts see the contact-admin page until their user exists.
-            logger.warning("Panel accounts have no HA user", extra={"accounts": unknown})
+            logger.warning("Panel accounts have no HA user", extra={"count": len(unknown)})
         await publish(resolved)
 
     home.watch((Account,), refresh)

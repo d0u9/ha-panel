@@ -60,4 +60,4 @@ class HttpPolicy:
                 self.logger.warning("HTTP configuration not applied yet", extra={"reason": outcome.reason})
             elif outcome.change:
                 self.logger.info("HTTP configuration changed", extra={"change": outcome.change})
-            self.home.report(SECTION, [outcome.reason] if outcome.state == FAILED else [])
+            self.home.report(SECTION, [{"error": outcome.reason}] if outcome.state == FAILED else [])

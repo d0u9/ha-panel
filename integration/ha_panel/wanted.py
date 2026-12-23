@@ -1,6 +1,7 @@
 """What the panel asks of the home it runs in, in the panel's own terms."""
 
 from pathlib import Path
+import re
 from typing import NamedTuple
 
 APPLIED, WAITING, FAILED = "applied", "waiting", "failed"
@@ -14,6 +15,11 @@ class Outcome(NamedTuple):
     reason: str = ""
     # What was done to apply it, where that is worth a log record.
     change: str = ""
+
+
+def valid_entity_id(value):
+    """Whether this can name an entity of the home."""
+    return isinstance(value, str) and len(value) <= 255 and re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", value) is not None
 
 
 class Area(NamedTuple):

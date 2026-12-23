@@ -2,7 +2,8 @@
 
 import json
 
-from .store import InvalidData, Section, valid_string
+from .store import FILE_NAME, InvalidData, Section, valid_string
+from .wanted import valid_entity_id
 
 SECTION = "environment"
 FILE = "layout.json"
@@ -16,7 +17,7 @@ def validate_layout(content):
     try:
         document = json.loads(content, parse_constant=lambda value: float("nan"))
         image = document["floorplan"]
-        if not valid_string(image["file"], r"[A-Za-z0-9_-][A-Za-z0-9._-]*\.[A-Za-z0-9]+"):
+        if not valid_string(image["file"], FILE_NAME):
             raise InvalidData("Invalid image filename.")
         if any(not valid_size(image[key]) for key in ("width", "height")):
             raise InvalidData("Invalid image dimensions.")
@@ -46,9 +47,9 @@ def validate_marker(item, ids, refs):
     if not isinstance(members, list) or not members:
         raise InvalidData("Missing marker references.")
     for member in members:
-        if not valid_string(member, r"[a-z0-9_]+\.[a-z0-9_]+") or len(member) > 255 or member in refs:
+        if not valid_entity_id(member) or member in refs:
             raise InvalidData("Invalid or duplicate entity reference.")
         refs.add(member)
 
 
-DEFINITION = Section(FILE, validate_layout, asset_mime="image/")
+DEFINITION = Section(FILE, validate_layout, public=True, asset_mime="image/")

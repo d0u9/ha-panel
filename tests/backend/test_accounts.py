@@ -130,7 +130,7 @@ class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.auth.updates, [("carol", {"is_active": False})])
         self.issues.async_delete_issue.assert_called_once()
         changes = [call.kwargs["extra"] for call in self.logger.info.call_args_list]
-        self.assertEqual(changes, [{"account": "carol", "change": "deactivated"}, {"account": "bob", "change": "created"}])
+        self.assertEqual(changes, [{"change": "deactivated"}, {"change": "created"}])
         await self.policy.reconcile()
         # Applying the same accounts again writes nothing.
         self.assertEqual((len(self.auth.created), len(self.auth.updates), self.provider.changed, self.logger.info.call_count), (1, 1, [], 2))

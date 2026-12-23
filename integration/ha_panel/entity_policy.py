@@ -4,7 +4,7 @@ import asyncio
 import json
 
 from .store import InvalidData, Section, valid_string
-from .wanted import FAILED, WAITING, Area, EntitySetting, Label
+from .wanted import FAILED, WAITING, Area, EntitySetting, Label, valid_entity_id
 
 SECTION = "entity-manager"
 FILE = "entity-policy.json"
@@ -39,7 +39,7 @@ def validate_rule(rule, seen):
         raise ValueError()
     if any(not isinstance(value, str) or not value for value in ref.values()):
         raise ValueError()
-    if "entityId" in ref and not valid_string(ref["entityId"], r"[a-z0-9_]+\.[a-z0-9_]+"):
+    if "entityId" in ref and not valid_entity_id(ref["entityId"]):
         raise ValueError()
     if "domain" in ref and not valid_string(ref["domain"], r"[a-z0-9_]+"):
         raise ValueError()
@@ -55,7 +55,7 @@ def validate_rule(rule, seen):
     for key, value in settings.items():
         if key in {"name", "icon", "area_id"} and (value is None or isinstance(value, str)):
             continue
-        if key == "new_entity_id" and valid_string(value, r"[a-z0-9_]+\.[a-z0-9_]+") and value.split(".", 1)[0] == ref["domain"]:
+        if key == "new_entity_id" and valid_entity_id(value) and value.split(".", 1)[0] == ref["domain"]:
             continue
         if key in {"hidden_by", "disabled_by"} and value in (None, "user"):
             continue
@@ -64,7 +64,7 @@ def validate_rule(rule, seen):
         raise ValueError()
 
 
-DEFINITION = Section(FILE, validate_policy, default=EMPTY)
+DEFINITION = Section(FILE, validate_policy, default=EMPTY, public=True)
 
 
 class EntityPolicy:
@@ -99,7 +99,7 @@ class EntityPolicy:
 
     def publish(self, status):
         # Every run reports: an issue stored by an earlier HA run clears on the first clean run.
-        self.home.report(SECTION, status["failures"])
+        self.home.report(SECTION, [{"error": status["error"]}] if "error" in status else status["failures"])
         if status == self.status:
             return
         self.status = status

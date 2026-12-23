@@ -87,5 +87,6 @@ class AccountPolicy:
                 if outcome.state == FAILED:
                     failures.append({"account": account.username, "error": outcome.reason})
                 elif outcome.change:
-                    self.logger.info("Account changed", extra={"account": account.username, "change": outcome.change})
+                    # Without the name: logs hold no personal data, and Home Assistant shows the accounts.
+                    self.logger.info("Account changed", extra={"change": outcome.change})
             self.home.report(SECTION, failures)

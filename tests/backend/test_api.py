@@ -13,7 +13,7 @@ package = ModuleType("ha_panel_api_test")
 package.__path__ = [str(ROOT)]
 sys.modules[package.__name__] = package
 
-from ha_panel_api_test import api, entity_policy  # noqa: E402
+from ha_panel_api_test import accounts, api, devices, entity_policy, environment, http_policy, registry_policy  # noqa: E402
 from ha_panel_api_test.serving import Caller, Request, Route  # noqa: E402
 from ha_panel_api_test.store import PanelStore, Section  # noqa: E402
 
@@ -68,6 +68,11 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call("get", "/{section}/{filename}", params={"section": "none", "filename": "a.json"})).status, 404)
         native = {"section": "example", "filename": "example.yaml"}
         self.assertEqual((await self.call("get", "/{section}/{filename}", BOB, native)).status, 403)
+
+    def test_only_what_every_page_shows_is_public(self):
+        definitions = {module.SECTION: module.DEFINITION for module in (accounts, entity_policy, environment, http_policy, registry_policy)}
+        definitions[devices.SECTION] = devices.definition(None)
+        self.assertEqual({name for name, section in definitions.items() if section.public}, {"entity-manager", "environment"})
 
     async def test_a_section_save_needs_distinct_named_files(self):
         for parts in ((), ((None, b""),), (("a.svg", b"1"), ("a.svg", b"2"))):
