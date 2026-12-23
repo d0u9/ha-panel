@@ -1,6 +1,8 @@
 import { House } from "lucide-react";
 import { useState } from "react";
 import { usePanelData } from "../backend/panel-data";
+import { ErrorBoundary } from "../core/ErrorBoundary";
+import { messageOf } from "../core/error";
 import type { Mount, Route } from "../core/session";
 import type { DataSubpage, Subpage } from "../core/subpage";
 import { useMounts, useUser } from "../ha/session";
@@ -37,11 +39,17 @@ function KeptPages({
 }) {
   return pages.map((page) => (
     <div key={page.id} style={{ display: page === selected ? "contents" : "none" }}>
-      {page.dataFiles ? (
-        <LoadedPage page={page} narrow={narrow} />
-      ) : (
-        <page.Component narrow={narrow} />
-      )}
+      <ErrorBoundary
+        fallback={(error) => (
+          <p role="alert">{labels.pageFailed.replace("{error}", () => messageOf(error))}</p>
+        )}
+      >
+        {page.dataFiles ? (
+          <LoadedPage page={page} narrow={narrow} />
+        ) : (
+          <page.Component narrow={narrow} />
+        )}
+      </ErrorBoundary>
     </div>
   ));
 }

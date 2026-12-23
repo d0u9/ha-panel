@@ -4,6 +4,7 @@ import type { Point } from "../layout/geometry";
 import type { Layout, PlanImage } from "../layout/model";
 import { markerById, sameLayout, withImageSize } from "../layout/model";
 import { moveMarker, removeMarker, removeMember } from "../layout/operations";
+import labels from "./en.json";
 import { cancelGesture, change, type Edit, history, redo, undo } from "./history";
 
 export function warnBeforeUnload(pending: boolean) {
@@ -23,8 +24,15 @@ function useImage(layout: Layout, admin: boolean) {
   const sizeNotice =
     sized === layout
       ? ""
-      : `${file} is ${sized.image.width}×${sized.image.height}, not the ${width}×${height} the layout gives.` +
-        (admin ? " Save the layout to update the size." : "");
+      : [
+          labels.sizeMismatch
+            .replace("{file}", () => file)
+            .replace("{actual}", `${sized.image.width}×${sized.image.height}`)
+            .replace("{declared}", `${width}×${height}`),
+          admin && labels.saveSize,
+        ]
+          .filter(Boolean)
+          .join(" ");
   return {
     sized,
     sizeNotice,
@@ -183,7 +191,7 @@ export function applyEntityEdit(
   notice: (message: string) => void,
 ) {
   if (!entityExists(id)) {
-    notice("Entity no longer available. Select a replacement.");
+    notice(labels.entityGone);
     return false;
   }
   edit(operation);

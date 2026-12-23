@@ -3,10 +3,9 @@ import type { BackupTimes } from "../../core/health";
 import type { Subpage } from "../../core/subpage";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useHealth } from "../../ha/health";
+import { DateTime } from "../../theme/DateTime";
 import text from "./en.json";
 import { discoveredItems, type HealthItem, problemItem, updateItems } from "./model";
-
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Section({
   title,
@@ -53,7 +52,7 @@ function Items({ items, empty }: { items: readonly HealthItem[]; empty?: string 
 function Time({ value, empty }: { value?: number | null; empty: string }) {
   if (value === undefined) return text.unknown;
   if (value === null) return empty;
-  return <time dateTime={new Date(value).toISOString()}>{dateTime.format(value)}</time>;
+  return <DateTime value={value} />;
 }
 
 function Backup({ backup }: { backup: BackupTimes }) {

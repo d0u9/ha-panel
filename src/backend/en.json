@@ -4,5 +4,6 @@
   "exportFailed": "Export failed (HTTP {status}).",
   "statusFailed": "Could not load configuration status.",
   "conflictFailed": "Could not access conflict version.",
-  "imageFailed": "Could not load image."
+  "imageFailed": "Could not load image.",
+  "n8nFailed": "n8n request failed."
 }

@@ -10,13 +10,13 @@ something without a row adds the row and its owner in the same change.
 | Query layout markers and members                                        | `src/pages/environment/layout/model.ts`                                                                                                                    | scans in components                                                 |
 | Edit markers and membership                                             | `src/pages/environment/layout/operations.ts`                                                                                                               | building modified layouts in the UI                                 |
 | Convert floor plan coordinates                                          | `src/pages/environment/layout/geometry.ts`                                                                                                                 | separate projection formulas                                        |
-| Read entity states                                                      | `hass.states`                                                                                                                                              | a cached copy of states                                             |
+| Read entity states                                                      | `useEntity`, `useEntities` and `useAllEntities` in `src/ha/home.ts`                                                                                        | a cached copy of states                                             |
 | Read current entity bindings for Environment views                      | `src/pages/environment/usePlacedEntities.ts`                                                                                                               | resolving the same marker bindings separately in each view          |
 | History, statistics, registries                                         | `hass.connection` websocket commands                                                                                                                       | a second websocket, REST calls, a stored token                      |
 | Subscribe to HA data                                                    | `getCollection` from `home-assistant-js-websocket`                                                                                                         | reference counting, grace timers or reconnect handling by hand      |
 | Call a Home Assistant service                                           | a `Kind` in `integration/ha_panel/ha/`, asked through `Home.ensure`                                                                                        | service calls from the browser or a feature module                  |
 | Observe frontend HA updates                                             | `src/ha/hass-store.ts` through the hooks in `src/ha/home.ts`                                                                                               | rerendering the React root for every HA update                      |
-| Identify the current user                                               | `hass.user`                                                                                                                                                | user lookups by name                                                |
+| Identify the current user                                               | `useUser` in `src/ha/session.ts`                                                                                                                           | user lookups by name                                                |
 | Mount the panel from HA or local preview                                | `src/ha/host.ts` (`PanelHost`, `HassSnapshot`)                                                                                                             | a second host contract or provider-specific page API                |
 | Read entity existence at action time                                    | `useEntityExists` in `src/ha/home.ts`                                                                                                                      | reading the raw HA store in a page                                  |
 | Interpret a Home Assistant state                                        | `toEntity` in `src/ha/entity.ts`, giving the `Entity` of `src/core/entity.ts`                                                                              | type inference and HA state comparisons in renderers                |
@@ -46,6 +46,13 @@ something without a row adds the row and its owner in the same change.
 | Schedule a retry for a pending configuration operation                  | `integration/ha_panel/retry.py` (`PendingRetry`)                                                                                                           | per-reconciler timers or periodic polling                           |
 | Add a store section a feature owns                                      | the feature module's `SECTION` and `DEFINITION`, listed in `integration/ha_panel/__init__.py`                                                              | feature checks inside `store.py`                                    |
 | Read a section's record of applied configuration                        | `PanelStore.applied_record` in `integration/ha_panel/store.py`                                                                                             | reading an older record format                                      |
+| Say what went wrong in something thrown                                 | `messageOf` in `src/core/error.ts`                                                                                                                         | `instanceof Error` checks                                           |
+| Check an entity ID or take its domain                                   | `isEntityId` and `entityDomain` in `src/core/entity.ts`; `valid_entity_id` in `integration/ha_panel/wanted.py`                                             | ID patterns or splits elsewhere                                     |
+| Order a list by name                                                    | `compareNamed` in `src/core/reference.ts`                                                                                                                  | name-then-ID comparators                                            |
+| Show a date and time                                                    | `src/theme/DateTime.tsx`                                                                                                                                   | per-page date formats                                               |
+| Keep a failing part from breaking the panel                             | `src/core/ErrorBoundary.tsx`                                                                                                                               | `try` around rendering                                              |
+| Find the message contracts an output offers this page                   | `usableContracts` in `src/pages/distribution/model.ts`                                                                                                     | scans of the catalog's contracts                                    |
+| Decide who may read a section                                           | `Section.public` in `integration/ha_panel/store.py`                                                                                                        | access inferred from other section fields                           |
 | Log a diagnostic in the browser                                         | `useLogger` in `src/core/log.ts`                                                                                                                           | `console` calls or an empty `catch`                                 |
 | Tell the user of a shell script its result or final error               | `result` and `fail` in `scripts/output.sh`                                                                                                                 | `echo` or `printf` in scripts                                       |
 | Find entity rows by search text and facet                               | `matchingRows` in `src/pages/entity-manager/model.ts`                                                                                                      | filters in components                                               |
@@ -115,10 +122,10 @@ Guarded now:
 
 - `tests/guards.test.ts` isolates the HomeDash adapter from the layout model and UI.
 - `tests/guards.test.ts` keeps the raw HA store and connection inside the
-  host and data layer, and excludes preview code and fixtures from production.
+  compatibility layer, and excludes preview code and fixtures from production.
 - `tests/guards.test.ts` confines HA metadata and state interpretation to
-  the binding layer, rejects literal entity identifiers in production and
-  confines service operations to the data layer.
+  the compatibility layer, rejects literal entity identifiers in production and
+  keeps service calls out of the browser.
 - `tests/binding.test.ts`, `tests/markers.test.ts` and `tests/history.test.ts`
   cover unknown domains and classes, runtime enum and binary semantics,
   mixed history values, comparison axes, preserved gaps, categorical timelines
@@ -157,6 +164,10 @@ Guarded now:
 - `tests/backend/test_rules.py` checks that every file the rules and this document name
   exists, that every guard is listed here, that repository text is English, and that shell
   scripts write through `scripts/output.sh`.
+- `tests/guards.test.ts` rejects mutable state at module level and checks that error texts, entity
+  IDs, date formats and error boundaries stay with their owners. `tests/error-boundary.test.ts`
+  covers how a failure is shown and retried.
+- `tests/backend/test_api.py` checks that only `environment` and `entity-manager` are public.
 - `tests/guards.test.ts` confines `console` to `src/app/console-logger.ts`, rejects a
   `catch` handler that ignores its error, and keeps interface text out of components.
 

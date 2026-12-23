@@ -58,5 +58,11 @@
   "retryRevision": "Retry revision",
   "readOnly": "Other record kinds are preserved in the imported block.",
   "declared": "HA publication is declared; collection and publication are not active.",
-  "sourceRevisionRequired": "Import metadata and successful validation are required for export."
+  "sourceRevisionRequired": "Import metadata and successful validation are required for export.",
+  "notEditable": "Entry is not editable for HA.",
+  "onlySelections": "Only HA selections are editable.",
+  "selectSelection": "Select an HA selection.",
+  "unsupportedOutput": "Unsupported output type.",
+  "idTaken": "Entry ID already exists or is empty.",
+  "stillUsed": "Reassign affected rules before removing this entry."
 }

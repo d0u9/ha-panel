@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type HistoryRange, historyRanges, latestHistoryEnd } from "../../../core/history";
+import {
+  defaultHistoryRange,
+  type HistoryRange,
+  historyRanges,
+  latestHistoryEnd,
+} from "../../../core/history";
 import { useRegistries } from "../../../data/use-registries";
 import { useHistorySeries } from "../../../ha/history";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
@@ -84,7 +89,7 @@ export function RoomHistory({
   layout: Layout;
   visible: (id: string) => boolean;
 }) {
-  const [range, setRange] = useState<HistoryRange>("24h");
+  const [range, setRange] = useState(defaultHistoryRange);
   const readings = useRoomEntities(visible);
   const registry = useRegistries(groupings.room.registries);
   const rooms = roomHistoryGroups(readings, readingGroupContext(layout, registry.model, readings));

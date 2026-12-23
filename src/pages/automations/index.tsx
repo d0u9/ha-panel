@@ -5,13 +5,13 @@ import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
 import { automationsPath } from "../../ha/automations";
 import { useAutomations } from "../../ha/home";
+import { DateTime } from "../../theme/DateTime";
 import { ariaSort, SortButton } from "../../theme/SortButton";
 import { type SortState, sortBy } from "../../theme/sort";
 import text from "./en.json";
 import { type AutomationRow, automationRows, type Column, columns, sortValue } from "./model";
 
 const requiredRegistries: readonly RegistryKind[] = ["entities", "devices", "areas", "labels"];
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Row({ row }: { row: AutomationRow }) {
   return (
@@ -28,9 +28,7 @@ function Row({ row }: { row: AutomationRow }) {
         ) : row.lastTriggered === null ? (
           text.never
         ) : (
-          <time dateTime={new Date(row.lastTriggered).toISOString()}>
-            {dateTime.format(row.lastTriggered)}
-          </time>
+          <DateTime value={row.lastTriggered} />
         )}
       </td>
       <td className="p-2">{row.area ?? text.none}</td>

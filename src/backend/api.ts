@@ -1,4 +1,6 @@
 import type { Channel } from "../core/channel";
+import { isRecord, optionalString, requiredString } from "../core/record";
+import { notConnected } from "../ha/channel";
 import text from "./en.json";
 import { dataUrl } from "./load";
 
@@ -12,7 +14,7 @@ export function pageFolder(section: string) {
 /** Hear which section changed after each save. */
 export function listenForSaves(channel: Channel, receive: (section: unknown) => void) {
   return channel.listen({ type: "ha_panel/subscribe" }, (content) =>
-    receive((content as { section?: unknown }).section),
+    receive(isRecord(content) ? content.section : undefined),
   );
 }
 
@@ -51,16 +53,31 @@ function savedVersion(response: Response) {
   return next;
 }
 
-export type SectionStatus = {
-  status: "consistent" | "modified" | "conflict";
+const sectionStates = ["consistent", "modified", "conflict"] as const;
+
+export interface SectionStatus {
+  status: (typeof sectionStates)[number];
   conflicts: string[];
   error?: string;
-};
+}
+
+export function decodeStatuses(value: unknown): Record<string, SectionStatus> {
+  if (!isRecord(value)) throw new Error("Invalid configuration status.");
+  return Object.fromEntries(
+    Object.entries(value).map(([section, state]) => {
+      const status = isRecord(state) && sectionStates.find((known) => known === state.status);
+      if (!status || !Array.isArray(state.conflicts))
+        throw new Error("Invalid configuration status.");
+      const conflicts = state.conflicts.map(requiredString);
+      return [section, { status, conflicts, error: optionalString(state.error) }];
+    }),
+  );
+}
 
 /** Read and save panel files. Repeating a save or a conflict resolution is safe. */
 export function panelFiles(channel: Channel | undefined) {
   async function request(path: string, init?: RequestInit) {
-    if (!channel) throw new Error("Home Assistant is not connected.");
+    if (!channel) throw new Error(notConnected);
     return channel.request(path, init);
   }
   async function read(path: string, failure: (status: number) => string, init?: RequestInit) {
@@ -98,7 +115,7 @@ export function panelFiles(channel: Channel | undefined) {
     },
     async configurationStatus(): Promise<Record<string, SectionStatus>> {
       const failure = () => text.statusFailed;
-      return (await read(`${base}/configuration-status`, failure)).json();
+      return decodeStatuses(await (await read(`${base}/configuration-status`, failure)).json());
     },
     async conflict(section: string, version: string, resolve = false) {
       const path = `${base}/conflicts/${encodeURIComponent(section)}/${encodeURIComponent(version)}`;

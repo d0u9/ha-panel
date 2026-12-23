@@ -1,7 +1,7 @@
 import type { HassEntityState } from "home-assistant-js-websocket";
 import { expect, it } from "vitest";
 import { bindEntity, formatValue, readingText, valueText } from "../src/binding/state";
-import { toEntity } from "../src/ha/entity";
+import { createEntityCache, toEntity } from "../src/ha/entity";
 import { entity } from "./entity-fixtures";
 
 const bindState = (state: HassEntityState) => toEntity(state).binding;
@@ -126,6 +126,9 @@ it("says what an entity without a usable value shows", () => {
 
 it("gives the same entity for the same state, so an unchanged one renders nothing", () => {
   const state = entity(id, "21");
-  expect(toEntity(state)).toBe(toEntity(state));
-  expect(toEntity({ ...state })).not.toBe(toEntity(state));
+  const cache = createEntityCache();
+  expect(cache.toEntity(state)).toBe(cache.toEntity(state));
+  expect(cache.toEntity({ ...state })).not.toBe(cache.toEntity(state));
+  expect(cache.stateOf(cache.toEntity(state))).toBe(state);
+  expect(createEntityCache().stateOf(cache.toEntity(state))).toBeUndefined();
 });

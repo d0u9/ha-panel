@@ -4,5 +4,6 @@
   "noHistoryForRange": "No history recorded for this range.",
   "latestRecordedState": "History chart. Latest recorded state:",
   "minimum": "Minimum",
-  "maximum": "maximum"
+  "maximum": "maximum",
+  "failed": "The chart could not be drawn: {error}"
 }

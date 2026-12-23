@@ -1,5 +1,8 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { formatValue } from "../../binding/state";
+import { ErrorBoundary } from "../../core/ErrorBoundary";
+import { messageOf } from "../../core/error";
+import { historyRanges } from "../../core/history";
 import { useThemeMode } from "../../theme/mode";
 import { ChartCursor } from "./ChartCursor";
 import labels from "./en.json";
@@ -38,7 +41,7 @@ function drawTimeScale(frame: ChartFrame) {
   const dayOptions = { month: "short", day: "numeric" } as const;
   const date = new Intl.DateTimeFormat(
     undefined,
-    end - start <= 24 * 60 * 60 * 1000
+    end - start <= historyRanges["24h"].duration
       ? sameDay
         ? timeOptions
         : { ...dayOptions, ...timeOptions }
@@ -115,10 +118,23 @@ interface ChartOptions {
   onCursor?: (cursor: number | undefined) => void;
 }
 
-export function HistoryChart({
-  series,
-  ...options
-}: ChartOptions & { series: readonly HistorySeries[] }) {
+type ChartProps = ChartOptions & { series: readonly HistorySeries[] };
+
+export function HistoryChart(props: ChartProps) {
+  return (
+    <ErrorBoundary
+      fallback={(error) => (
+        <p role="alert" className="px-1 py-4 text-sm text-muted">
+          {labels.failed.replace("{error}", () => messageOf(error))}
+        </p>
+      )}
+    >
+      <ChartGroups {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function ChartGroups({ series, ...options }: ChartProps) {
   const prepared = useMemo(
     () => prepareSeries(series, options.start, options.end),
     [series, options.start, options.end],

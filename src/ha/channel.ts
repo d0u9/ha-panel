@@ -2,8 +2,12 @@ import { type Connection, getCollection } from "home-assistant-js-websocket";
 import { useMemo, useSyncExternalStore } from "react";
 import type { Channel } from "../core/channel";
 import { useConnection, useHassStore } from "./context";
+import text from "./en.json";
 import { errorMessage } from "./error";
 import type { HassSnapshot } from "./host";
+
+/** What to say while there is no connection to ask over. */
+export const notConnected = text.notConnected;
 
 function explained(error: unknown): never {
   throw new Error(errorMessage(error, "The request failed."));

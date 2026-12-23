@@ -1,0 +1,4 @@
+{
+  "notConnected": "Home Assistant is not connected.",
+  "connectionLost": "Connection lost"
+}

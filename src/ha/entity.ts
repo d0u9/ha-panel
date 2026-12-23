@@ -1,5 +1,12 @@
 import type { HassEntityState } from "home-assistant-js-websocket";
-import type { Automation, Binding, Entity, EntityMetadata, StateValue } from "../core/entity";
+import {
+  type Automation,
+  type Binding,
+  type Entity,
+  type EntityMetadata,
+  entityDomain,
+  type StateValue,
+} from "../core/entity";
 import type { HistorySample } from "../core/history";
 
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
@@ -25,7 +32,8 @@ function stateText(raw: unknown): string | undefined {
 
 export function entityMetadata(state?: HassEntityState): EntityMetadata {
   const attributes = state?.attributes;
-  const domain = textAttribute(state?.entity_id)?.split(".", 1)[0];
+  const id = textAttribute(state?.entity_id);
+  const domain = id && entityDomain(id);
   const deviceClass = textAttribute(attributes?.device_class);
   const unit = textAttribute(attributes?.unit_of_measurement);
   const stateClass = attributes?.state_class;
@@ -84,15 +92,10 @@ function readTime(value: unknown) {
   return Number.isFinite(time) ? time : undefined;
 }
 
-const entities = new WeakMap<HassEntityState, Entity>();
-const origins = new WeakMap<Entity, HassEntityState>();
-
-/** The panel's view of a state; the same object for the same state, which HA never changes. */
+/** The panel's view of a state. */
 export function toEntity(state: HassEntityState): Entity {
-  const known = entities.get(state);
-  if (known) return known;
   const metadata = entityMetadata(state);
-  const entity: Entity = {
+  return {
     id: state.entity_id,
     name: textAttribute(state.attributes?.friendly_name) ?? state.entity_id,
     metadata,
@@ -102,17 +105,34 @@ export function toEntity(state: HassEntityState): Entity {
     details: state.attributes,
     updatedAt: readTime(state.last_updated),
   };
-  entities.set(state, entity);
-  origins.set(entity, state);
-  return entity;
+}
+
+/** Gives the same entity for the same state, which HA never changes, and finds the state again. */
+export function createEntityCache() {
+  const entities = new WeakMap<HassEntityState, Entity>();
+  const origins = new WeakMap<Entity, HassEntityState>();
+  return {
+    toEntity(state: HassEntityState): Entity {
+      const known = entities.get(state);
+      if (known) return known;
+      const entity = toEntity(state);
+      entities.set(state, entity);
+      origins.set(entity, state);
+      return entity;
+    },
+    stateOf: (entity: Entity) => origins.get(entity),
+  };
 }
 
 /** HA's own display of an entity: translated, with the user's number, date and time settings. */
-export function entityFormatter(format?: (state: HassEntityState) => string) {
+export function entityFormatter(
+  stateOf: (entity: Entity) => HassEntityState | undefined,
+  format?: (state: HassEntityState) => string,
+) {
   return (
     format &&
     ((entity: Entity) => {
-      const state = origins.get(entity);
+      const state = stateOf(entity);
       return state && format(state);
     })
   );

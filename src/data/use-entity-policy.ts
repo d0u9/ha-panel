@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { usePanelData, usePanelFileAccess } from "../backend/panel-data";
+import { messageOf } from "../core/error";
 import type { RegistryKind } from "../core/registry";
 import {
   createEntityPolicy,
@@ -61,7 +62,7 @@ export function useEntityPolicyEditor(saveFailed: string) {
       await source.reload();
       setDraft(undefined);
     } catch (error) {
-      setError(error instanceof Error ? error.message : saveFailed);
+      setError(messageOf(error, saveFailed));
     } finally {
       setSaving(false);
     }

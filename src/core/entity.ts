@@ -1,3 +1,12 @@
+/** Whether this can name an entity of the home. */
+export function isEntityId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 255 && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(value);
+}
+
+export function entityDomain(id: string): string {
+  return id.split(".", 1)[0];
+}
+
 export type StateValue =
   | { kind: "numeric"; value: number }
   | { kind: "categorical"; value: string }

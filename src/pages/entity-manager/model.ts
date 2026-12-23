@@ -1,4 +1,4 @@
-import type { Entities } from "../../core/entity";
+import { type Entities, entityDomain } from "../../core/entity";
 import {
   type EntityRule,
   type EntitySettings,
@@ -28,7 +28,7 @@ export function entityRows(entities: Entities, registry: RegistryModel) {
       area: registry.area(id)?.name ?? text.none,
       floor: registry.floor(id)?.name ?? text.none,
       category: entry?.entityCategory ?? text.none,
-      type: id.split(".", 1)[0],
+      type: entityDomain(id),
       labels: tags.join(", ") || text.none,
       tags,
       availability,

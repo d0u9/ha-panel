@@ -2,19 +2,27 @@ import type { HassEntityState, HassEntityStates } from "home-assistant-js-websoc
 import { useMemo, useSyncExternalStore } from "react";
 import type { Automation, Entities, Entity } from "../core/entity";
 import { useHassStore } from "./context";
-import { entityFormatter, sameAttributes, toAutomation, toEntity } from "./entity";
-import { type SameState, selectDomain, selectEntities, selectStates } from "./hass-store";
+import { entityFormatter, sameAttributes, toAutomation } from "./entity";
+import {
+  type HassStore,
+  type SameState,
+  selectDomain,
+  selectEntities,
+  selectStates,
+} from "./hass-store";
 
 const emptyStates: HassEntityStates = {};
-const entityOf = (state?: HassEntityState) => state && toEntity(state);
+const entityOf = (store: HassStore, state?: HassEntityState) => state && store.toEntity(state);
 
-function entitiesOf(states: HassEntityStates): Entities {
-  return Object.fromEntries(Object.entries(states).map(([id, state]) => [id, toEntity(state)]));
+function entitiesOf(store: HassStore, states: HassEntityStates): Entities {
+  return Object.fromEntries(
+    Object.entries(states).map(([id, state]) => [id, store.toEntity(state)]),
+  );
 }
 
 export function useEntity(id: string): Entity | undefined {
   const store = useHassStore();
-  return useSyncExternalStore(store.subscribe, () => entityOf(store.get()?.states[id]));
+  return useSyncExternalStore(store.subscribe, () => entityOf(store, store.get()?.states[id]));
 }
 
 /** Read entity existence at action time, without subscribing to every state. */
@@ -31,8 +39,9 @@ export function useStates(ids: readonly string[]) {
 
 /** The entities with these IDs, in their order; the same rule for ids as useStates. */
 export function useEntities(ids: readonly string[]): readonly (Entity | undefined)[] {
+  const store = useHassStore();
   const states = useStates(ids);
-  return useMemo(() => states.map(entityOf), [states]);
+  return useMemo(() => states.map((state) => entityOf(store, state)), [store, states]);
 }
 
 export function useDomainStates(domain: string) {
@@ -57,19 +66,20 @@ function useStatesBy(same: SameState) {
 
 /** Every entity, followed for its name and details only: its value may be out of date. */
 export function useEntityDetails(): Entities {
+  const store = useHassStore();
   const states = useStatesBy(sameAttributes);
-  return useMemo(() => entitiesOf(states), [states]);
+  return useMemo(() => entitiesOf(store, states), [store, states]);
 }
 
 export function useAllEntities(): Entities {
   const store = useHassStore();
   const states = useSyncExternalStore(store.subscribe, () => store.get()?.states ?? emptyStates);
-  return useMemo(() => entitiesOf(states), [states]);
+  return useMemo(() => entitiesOf(store, states), [store, states]);
 }
 
 /** Undefined when Home Assistant offers no display of its own. */
 export function useEntityFormatter() {
   const store = useHassStore();
   const format = useSyncExternalStore(store.subscribe, () => store.get()?.formatEntityState);
-  return useMemo(() => entityFormatter(format), [format]);
+  return useMemo(() => entityFormatter(store.stateOf, format), [store, format]);
 }

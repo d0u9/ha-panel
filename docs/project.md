@@ -95,6 +95,8 @@ one place, so a change in one part stays there.
 - They share only the panel API: the paths under `/api/ha_panel/`, the
   `ha_panel/` messages and the document formats they carry. The backend is the
   authority on validity and permission; frontend checks only help the user.
+  Every signed-in user may read the environment and entity-manager sections;
+  the others are for administrators.
 - In the frontend only `src/backend/` names a path or message. In the backend
   only `api.py` and `distribution.py` do, and their handlers know no Home
   Assistant object.
@@ -597,10 +599,8 @@ Acceptance:
 
 ## Future direction
 
-- Charts (history graphs) go behind one Chart component with a renderer
-  registry, as in the HomeDash design: one series shape, chart libraries as
-  renderers loaded with dynamic `import()`, indicators computed outside the
-  chart as pure functions. Not built until a page needs a chart.
+- History graphs are drawn by one chart, `src/widgets/chart/`, from one series shape.
+  A chart library would become a renderer behind it, loaded with dynamic `import()`.
 - If HomeDash's frontend also uses React, shared modules (binding, widget
   host, chart) may later move into a package both projects use.
 
@@ -692,16 +692,18 @@ used in production. It reloads source and fixture changes during development.
 
 `src/ha/host.ts` declares the finite boundary used by HA and the preview:
 
-| Host property     | Data owner and purpose                                        |
-| ----------------- | ------------------------------------------------------------- |
-| `hass.states`     | HA or the official demo provider, current entity states       |
-| `hass.connection` | HA or the official demo provider, used only by the data layer |
-| `hass.user`       | Host, current user's administrator status                     |
-| `hass.panels`     | Host, configured panel registrations                          |
-| `hass.themes`     | Host, current dark-mode flag                                  |
-| `panel`           | Host, panel registration and authored data-folder locations   |
-| `route`           | Host, the current panel route                                 |
-| `narrow`          | Host, viewport classification                                 |
+| Host property            | Data owner and purpose                                                 |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `hass.states`            | HA or the official demo provider, current entity states                |
+| `hass.connection`        | HA or the official demo provider, used only by the compatibility layer |
+| `hass.user`              | Host, current user's administrator status                              |
+| `hass.panels`            | Host, configured panel registrations                                   |
+| `hass.themes`            | Host, current dark-mode flag                                           |
+| `hass.fetchWithAuth`     | Host, the signed-in requests to the panel API                          |
+| `hass.formatEntityState` | Host, HA's own display of a state; optional                            |
+| `panel`                  | Host, panel registration and authored data-folder locations            |
+| `route`                  | Host, the current panel route                                          |
+| `narrow`                 | Host, viewport classification                                          |
 
 The preview adapter projects only these fields. It holds no copy of the
 provider's runtime states. The panel data layer uses the real HA types and

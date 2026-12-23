@@ -162,7 +162,8 @@ export interface PublicationStatus {
   status: string;
   configuration: string | null;
   activeRevision: string | null;
-  observedAt: string | null;
+  /** In milliseconds. */
+  observedAt: number | null;
   errors: string[];
   rules: PublicationRuleStatus[];
 }
@@ -201,6 +202,8 @@ function decodeRuleStatus(value: unknown): PublicationRuleStatus {
 }
 
 export function decodePublicationStatus(value: unknown): PublicationStatus {
+  const observed = isRecord(value) ? value.observedAt : undefined;
+  const observedAt = typeof observed === "string" ? Date.parse(observed) : null;
   if (
     !isRecord(value) ||
     typeof value.scope !== "string" ||
@@ -208,6 +211,7 @@ export function decodePublicationStatus(value: unknown): PublicationStatus {
     !nullableString(value.configuration) ||
     !nullableString(value.activeRevision) ||
     !nullableString(value.observedAt) ||
+    Number.isNaN(observedAt) ||
     !Array.isArray(value.errors) ||
     !Array.isArray(value.rules)
   )
@@ -222,7 +226,7 @@ export function decodePublicationStatus(value: unknown): PublicationStatus {
     status: value.status,
     configuration: value.configuration,
     activeRevision: value.activeRevision,
-    observedAt: value.observedAt,
+    observedAt,
     errors,
     rules: value.rules.map(decodeRuleStatus),
   };

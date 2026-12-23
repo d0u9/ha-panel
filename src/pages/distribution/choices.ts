@@ -1,4 +1,4 @@
-import type { Entities } from "../../core/entity";
+import { type Entities, entityDomain } from "../../core/entity";
 import { referenceFor } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 
@@ -30,9 +30,7 @@ export function createDistributionChoices(entities: Entities, registry: Registry
   const values: Record<string, Choice[]> = {
     "/ref": references,
     "/entity_id": ids.map((id) => ({ value: id, label: `${named(id)} (${id})` })),
-    "/domain": unique(
-      ids.map((id) => ({ value: id.split(".", 1)[0], label: id.split(".", 1)[0] })),
-    ),
+    "/domain": unique(ids.map(entityDomain).map((domain) => ({ value: domain, label: domain }))),
     "/name": unique(names),
     "/platform": unique(
       ids.flatMap((id) => {

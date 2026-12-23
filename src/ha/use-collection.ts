@@ -1,12 +1,13 @@
 import type { Collection, Connection } from "home-assistant-js-websocket";
 import { useMemo, useSyncExternalStore } from "react";
+import { notConnected } from "./channel";
 import { useConnection } from "./context";
 import type { CollectionResult } from "./list";
 
 const loading = { status: "loading" } as const;
 const disconnected = {
   status: "error",
-  message: "Home Assistant is not connected.",
+  message: notConnected,
 } as const;
 
 /** Follow one collection. `open` must keep its identity; without it nothing is loaded. */

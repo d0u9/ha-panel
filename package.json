@@ -8,7 +8,7 @@
     "dev:deploy": "sh dev/deploy.sh",
     "release:local": "sh scripts/local-release.sh",
     "build": "tsc --noEmit && vite build && node scripts/package.mjs",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "lint": "biome check .",
     "format": "biome check --write .",
     "check:contracts": "node scripts/check-contracts.mjs",

@@ -1,5 +1,6 @@
 import { Download, Pencil, Redo2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { messageOf } from "../../../core/error";
 import { useLogger } from "../../../core/log";
 import { SaveActions } from "../../../theme/SaveActions";
 import { type Layout, sameLayout } from "../layout/model";
@@ -50,7 +51,7 @@ function PersistenceActions({
       });
     } catch (error) {
       setFailed(true);
-      editor.setNotice(error instanceof Error ? error.message : labels.saveFailed);
+      editor.setNotice(messageOf(error, labels.saveFailed));
     } finally {
       setBusy(false);
     }
@@ -102,7 +103,7 @@ function ExportAction({
       await exportSection();
       editor.setNotice(labels.exported);
     } catch (error) {
-      editor.setNotice(error instanceof Error ? error.message : labels.exportFailed);
+      editor.setNotice(messageOf(error, labels.exportFailed));
     } finally {
       setBusy(false);
     }

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { historyRanges, latestHistoryEnd } from "../../../core/history";
+import { defaultHistoryRange, historyRanges, latestHistoryEnd } from "../../../core/history";
 import { useHistorySeries } from "../../../ha/history";
 import labels from "./en.json";
 import {
@@ -60,9 +60,9 @@ export function HistoryPreview({
 }) {
   const card = usePreviewPosition(anchor);
   const readings = useHistoryReadings(target.ids);
-  const histories = useHistorySeries(target.ids, "24h");
+  const histories = useHistorySeries(target.ids, defaultHistoryRange);
   const end = latestHistoryEnd(histories);
-  const start = end - historyRanges["24h"].duration;
+  const start = end - historyRanges[defaultHistoryRange].duration;
 
   const plot = (index: number, sparkline = false) => (
     <HistoryContent

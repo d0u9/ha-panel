@@ -1,3 +1,4 @@
+import { compareNamed } from "../../../core/reference";
 import { groupings, groupReadings } from "../list/grouping/registry";
 import type { GroupContext } from "../list/grouping/types";
 import type { EntityReading } from "../usePlacedEntities";
@@ -18,9 +19,7 @@ export function roomHistoryGroups(readings: readonly EntityReading[], context: G
         id: JSON.stringify([type.id, unit]),
         name: type.name,
         unit,
-        readings: readings
-          .slice()
-          .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+        readings: readings.slice().sort(compareNamed),
       }));
     }),
   }));

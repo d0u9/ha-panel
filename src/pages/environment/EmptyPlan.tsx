@@ -1,6 +1,7 @@
 import { Upload } from "lucide-react";
 import { useState } from "react";
 import { usePanelFileAccess } from "../../backend/panel-data";
+import { messageOf } from "../../core/error";
 import { useUser } from "../../ha/session";
 import labels from "./editor/en.json";
 import { createLayout } from "./transfer";
@@ -19,7 +20,7 @@ export function EmptyPlan({ folder, reload }: { folder: URL; reload?: () => Prom
       await createLayout((files) => access.saveSection(folder, files), image);
       await reload?.();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : labels.uploadFailed);
+      setError(messageOf(reason, labels.uploadFailed));
     } finally {
       setBusy(false);
     }

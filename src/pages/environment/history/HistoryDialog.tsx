@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import type { HistoryRange } from "../../../core/history";
+import { defaultHistoryRange } from "../../../core/history";
 import labels from "./en.json";
 import type { HistoryTarget } from "./HistoryContent";
 import { HistoryPlots } from "./HistoryPlots";
@@ -9,8 +9,8 @@ import { HistoryRangeControl } from "./HistoryRangeControl";
 export function HistoryDialog({ target, onClose }: { target: HistoryTarget; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  const [range, setRange] = useState<HistoryRange>("24h");
-  const title = `${target.name} history`;
+  const [range, setRange] = useState(defaultHistoryRange);
+  const title = labels.title.replace("{name}", () => target.name);
 
   useLayoutEffect(() => {
     dialog.current?.showModal();

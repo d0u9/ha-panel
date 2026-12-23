@@ -65,7 +65,10 @@ class HaPanelRoot extends HTMLElement implements PanelHost {
   }
 
   connectedCallback() {
-    this.root = createRoot(this.mount);
+    this.root = createRoot(this.mount, {
+      onCaughtError: (error) =>
+        consoleLogger.warning("Part of the panel failed and shows its error", { error }),
+    });
     this.render();
   }
 

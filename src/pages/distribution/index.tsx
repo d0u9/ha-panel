@@ -9,6 +9,7 @@ import { distributionError, useDistribution } from "../../backend/use-distributi
 import type { Subpage } from "../../core/subpage";
 import { useRegistries } from "../../data/use-registries";
 import { useEntityDetails } from "../../ha/home";
+import { DateTime } from "../../theme/DateTime";
 import { createDistributionChoices, type DistributionChoices } from "./choices";
 import { EntryEditor } from "./EntryEditor";
 import text from "./en.json";
@@ -265,9 +266,9 @@ function PublicationOverview({
       <p className="break-all">
         {text.attemptedRevision}: {value.configuration ?? text.unavailable}
       </p>
-      {value.observedAt && (
+      {value.observedAt !== null && (
         <p>
-          {text.observedAt}: {new Date(value.observedAt).toLocaleString()}
+          {text.observedAt}: <DateTime value={value.observedAt} />
         </p>
       )}
       {value.errors.map((error, index) => (
@@ -285,7 +286,7 @@ function PublicationOverview({
           </p>
           {rule.publishedAt !== null && (
             <p>
-              {text.publishedAt}: {new Date(rule.publishedAt).toLocaleString()}
+              {text.publishedAt}: <DateTime value={rule.publishedAt} />
             </p>
           )}
           {rule.count !== undefined && (

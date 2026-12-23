@@ -1,4 +1,4 @@
-import type { NamedReference } from "../core/reference";
+import { compareNamed, type NamedReference } from "../core/reference";
 import type { EntityRegistryEntry, RegistryEntries } from "../core/registry";
 
 function index<T extends { id: string }>(records: readonly T[]) {
@@ -59,11 +59,7 @@ export function createRegistryModel(entries: RegistryEntries) {
             (id) => !entities.get(id)?.disabledBy,
           ),
         }))
-        .sort(
-          (left, right) =>
-            left.device.name.localeCompare(right.device.name) ||
-            left.device.id.localeCompare(right.device.id),
-        );
+        .sort((left, right) => compareNamed(left.device, right.device));
     },
     area(entityId: string) {
       const id = areaId(entityId);

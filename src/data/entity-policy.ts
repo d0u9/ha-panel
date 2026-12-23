@@ -1,3 +1,4 @@
+import { entityDomain, isEntityId } from "../core/entity";
 import { isRecord } from "../core/record";
 import type { DataSource } from "../core/subpage";
 import type { RegistryModel } from "./registry-model";
@@ -28,7 +29,7 @@ export const entityPolicySection = "entity-manager";
 export function referenceFor(id: string, registry: RegistryModel): EntityReference {
   const entry = registry.entity(id);
   return entry?.platform && entry.uniqueId
-    ? { domain: id.split(".", 1)[0], platform: entry.platform, uniqueId: entry.uniqueId }
+    ? { domain: entityDomain(id), platform: entry.platform, uniqueId: entry.uniqueId }
     : { entityId: id };
 }
 
@@ -42,9 +43,7 @@ export function validReference(value: unknown): value is EntityReference {
   if (!isRecord(value)) return false;
   const keys = Object.keys(value);
   return (
-    (keys.length === 1 &&
-      typeof value.entityId === "string" &&
-      /^[a-z0-9_]+\.[a-z0-9_]+$/.test(value.entityId)) ||
+    (keys.length === 1 && isEntityId(value.entityId)) ||
     (keys.length === 3 &&
       [value.domain, value.platform, value.uniqueId].every(
         (part) => typeof part === "string" && part.length > 0,
@@ -66,11 +65,7 @@ function validSettings(value: unknown, ref: EntityReference): boolean {
       case "disabled_by":
         return field === null || field === "user";
       case "new_entity_id":
-        return (
-          typeof field === "string" &&
-          /^[a-z0-9_]+\.[a-z0-9_]+$/.test(field) &&
-          field.split(".", 1)[0] === ref.domain
-        );
+        return isEntityId(field) && entityDomain(field) === ref.domain;
       case "labels":
         return (
           Array.isArray(field) &&

@@ -1,4 +1,5 @@
 import type { HassEntityState, HassEntityStates } from "home-assistant-js-websocket";
+import { createEntityCache } from "./entity";
 import type { HassSnapshot } from "./host";
 
 export function createHassStore() {
@@ -6,6 +7,7 @@ export function createHassStore() {
   const listeners = new Set<() => void>();
 
   return {
+    ...createEntityCache(),
     get: () => current,
     hasEntity: (id: string) => current !== undefined && Object.hasOwn(current.states, id),
     set(next: HassSnapshot | undefined) {

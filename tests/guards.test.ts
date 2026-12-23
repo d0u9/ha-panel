@@ -314,11 +314,35 @@ it("keeps text shown to users in the locale catalogs", () => {
   const attribute = /\b(?:aria-label|title|placeholder|alt)=(?:"[^"]*[A-Za-z]|\{`[A-Z])/;
   const property = /\b(?:title|label): "[^"]*[A-Za-z]/;
   const element = /<\/?[a-z][^<>]*(?<!=)>\s*[A-Z][a-z]+[^<>{}=;()]*(?:<\/|\{)/;
+  const call = /\b(?:notice|setNotice|setError)\("[^"]/;
   const line = /^\s+[A-Z][a-z]+(?: [a-z]+)*(?:[.…]| \{.*)?$/m;
   expect(
     sources
-      .filter(({ file }) => file.endsWith(".tsx") || file === "pages/environment/entities.ts")
-      .filter(({ code }) => [attribute, property, element, line].some((text) => text.test(code)))
+      .filter(
+        ({ file }) =>
+          file.endsWith(".tsx") ||
+          /^pages\/environment\/(?:entities|editor\/useLayoutEditor)\.ts$/.test(file),
+      )
+      .filter(({ code }) =>
+        [attribute, property, element, line, call].some((text) => text.test(code)),
+      )
       .map(({ file }) => file),
   ).toEqual([]);
+});
+
+it("keeps no mutable state at module level", () => {
+  const mutable = /^(?:export )?(?:let |const \w+(?::[^=]+)? = new (?:Weak)?(?:Map|Set)\b)/m;
+  expect(sources.filter(({ code }) => mutable.test(code)).map(({ file }) => file)).toEqual([]);
+});
+
+it("computes shared facts only in their owner", () => {
+  const owners: readonly [RegExp, string][] = [
+    [/\binstanceof Error\b/, "core/error.ts"],
+    [/\.split\("\."/, "core/entity.ts"],
+    [/\[a-z0-9_\]\+\\\.\[a-z0-9_\]/, "core/entity.ts"],
+    [/\bdateStyle\b|\.toLocaleString\(/, "theme/DateTime.tsx"],
+    [/\bextends Component\b/, "core/ErrorBoundary.tsx"],
+  ];
+  for (const [fact, owner] of owners)
+    expect(sources.filter(({ code }) => fact.test(code)).map(({ file }) => file)).toEqual([owner]);
 });

@@ -12,6 +12,7 @@ export const historyRanges = {
 } as const;
 
 export type HistoryRange = keyof typeof historyRanges;
+export const defaultHistoryRange: HistoryRange = "24h";
 
 export interface HistorySample {
   time: number;

@@ -4,6 +4,7 @@ import type { Subpage } from "../../core/subpage";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
 import { useEntities } from "../../ha/home";
+import { DateTime } from "../../theme/DateTime";
 import labels from "./en.json";
 import { appDeviceReadings } from "./model";
 
@@ -30,7 +31,6 @@ function DeviceCard({
   ]
     .filter(Boolean)
     .join(" · ");
-  const update = updatedAt === undefined ? undefined : new Date(updatedAt);
   return (
     <article className="panel-card min-w-0">
       <header className="mb-3">
@@ -47,16 +47,7 @@ function DeviceCard({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <dt className="text-control text-muted">{labels.latestUpdate}</dt>
           <dd className="text-control tabular-nums">
-            {update ? (
-              <time dateTime={update.toISOString()}>
-                {new Intl.DateTimeFormat(undefined, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                }).format(update)}
-              </time>
-            ) : (
-              labels.noUpdate
-            )}
+            {updatedAt === undefined ? labels.noUpdate : <DateTime value={updatedAt} />}
           </dd>
         </div>
       </dl>

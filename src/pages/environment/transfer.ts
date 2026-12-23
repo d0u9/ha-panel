@@ -1,6 +1,7 @@
 import { downloadBlob } from "../../core/download";
 import type { PageData } from "../../core/subpage";
 import { exportLayout, layoutFile } from "./adapters/homedash";
+import labels from "./editor/en.json";
 import type { Layout } from "./layout/model";
 
 /** Download the saved section, with its floor plan, as the zip the configuration repository deploys. */
@@ -28,7 +29,7 @@ const extension = /\.([A-Za-z0-9]+)$/;
 /** Name, size and first layout for an uploaded floor plan image. */
 export async function firstLayout(image: File): Promise<Layout> {
   const suffix = extension.exec(image.name)?.[1]?.toLowerCase();
-  if (!image.type.startsWith("image/") || !suffix) throw new Error("Choose an image file.");
+  if (!image.type.startsWith("image/") || !suffix) throw new Error(labels.chooseImage);
   const bitmap = await createImageBitmap(image);
   const { width, height } = bitmap;
   bitmap.close();

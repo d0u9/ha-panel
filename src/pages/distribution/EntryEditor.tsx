@@ -4,7 +4,13 @@ import { schemaInitial } from "../../data/schema";
 import { ConditionEditor } from "./ConditionEditor";
 import type { DistributionChoices } from "./choices";
 import text from "./en.json";
-import { type Collection, type DistributionModel, type Entry, entryAt } from "./model";
+import {
+  type Collection,
+  type DistributionModel,
+  type Entry,
+  entryAt,
+  usableContracts,
+} from "./model";
 import { SchemaInput } from "./SchemaInput";
 
 interface Props {
@@ -79,11 +85,7 @@ function OutputEditor({ catalog, value, change }: Props) {
         >
           <option value="">{text.choose}</option>
           {Object.keys(catalog.outputs)
-            .filter((kind) =>
-              Object.values(catalog.outputs[kind].contracts).some(
-                (contract) => contract.record === catalog.scope,
-              ),
-            )
+            .filter((kind) => usableContracts(catalog, kind).length)
             .map((kind) => (
               <option key={kind}>{kind}</option>
             ))}
@@ -151,7 +153,7 @@ function RuleEditor({
   const settings = isRecord(value.settings) ? value.settings : {};
   const contracts = definition?.contracts ?? {};
   const contract = typeof settings.contract === "string" ? contracts[settings.contract] : undefined;
-  const available = Object.keys(contracts).filter((id) => contracts[id].record === catalog.scope);
+  const available = usableContracts(catalog, output?.type);
   return (
     <div className="grid gap-3">
       <label className="flex gap-2 items-center">

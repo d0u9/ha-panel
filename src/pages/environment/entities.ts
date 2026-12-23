@@ -1,5 +1,6 @@
 import { valueText } from "../../binding/state";
 import type { Entities } from "../../core/entity";
+import { compareNamed } from "../../core/reference";
 import labels from "./en.json";
 import { type Layout, placedPoints } from "./layout/model";
 
@@ -43,5 +44,5 @@ export function search(list: EntityRow[], query: string, filter: Filter): Entity
         filters[filter].matches(row) &&
         (row.id.toLowerCase().includes(term) || row.name.toLowerCase().includes(term)),
     )
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    .sort(compareNamed);
 }

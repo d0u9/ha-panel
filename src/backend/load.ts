@@ -1,3 +1,4 @@
+import { messageOf } from "../core/error";
 import type { DataSource, PageData } from "../core/subpage";
 
 export function dataUrl(folder: string, file = ""): URL {
@@ -48,7 +49,3 @@ export async function loadPageData<T>(
 }
 
 class FileError extends Error {}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}

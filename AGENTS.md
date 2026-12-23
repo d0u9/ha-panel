@@ -580,6 +580,8 @@ In the backend only `integration/ha_panel/store.py` writes, moves or deletes fil
 - **Subscribe and unsubscribe in pairs.** React components return the
   unsubscribe function from `useEffect`, or pass the subscription to
   `useSyncExternalStore`.
+- **A section says who may read it.** Administrators only, unless its `Section` is `public`,
+  which is for what every page shows. `tests/backend/test_api.py` guards the list.
 - **Hiding is not access control.** Per-user filtering only shapes the
   interface. Never describe it, in code or docs, as a security boundary.
 
@@ -591,8 +593,8 @@ registry).
 - **Layers.** `src/core/` holds types and helpers every layer shares (the
   subpage interface, `defineElement`) and imports no other layer;
   `src/app/` holds the shell and router; `src/pages/<id>/` one
-  subpage each; `src/widgets/` the widget registry, the widget host and the
-  widgets; `src/binding/` turning an entity into widget input; `src/data/`
+  subpage each; `src/widgets/` the
+  widgets, one so far, so their registry and host wait for the second kind; `src/binding/` turning an entity into widget input; `src/data/`
   joined data and the entity policy; `src/ha/` the compatibility layer, which
   alone reads Home Assistant;
   `src/backend/` the panel API client; `src/theme/` shared styles. Pages
@@ -615,9 +617,9 @@ registry).
   never `customElements.define` directly.
 - **Hosts fetch, widgets render.** A widget receives its input and options
   as props and only renders them. It never reads `hass`, uses the HA store
-  hooks, subscribes or fetches. The widget host resolves the binding, validates the input and
-  renders the widget; a widget that throws or gets invalid input shows an
-  error in its own place and leaves the page working.
+  hooks, subscribes or fetches. Its host passes validated
+  input; a widget or page that throws shows an error in its own place, through
+  `ErrorBoundary`, and leaves the rest working.
 - **One binding rule.** One function (`toEntity` in `src/ha/entity.ts`) turns an
   entity's state into a binding result: a value, or an issue (`missing` when the entity does not exist,
   `invalid` for `unavailable`, `unknown` or a value that does not parse).

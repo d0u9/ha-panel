@@ -39,5 +39,9 @@
   "back": "Back",
   "lower": "Lower",
   "raise": "Raise",
-  "front": "Front"
+  "front": "Front",
+  "sizeMismatch": "{file} is {actual}, not the {declared} the layout gives.",
+  "saveSize": "Save the layout to update the size.",
+  "entityGone": "Entity no longer available. Select a replacement.",
+  "chooseImage": "Choose an image file."
 }

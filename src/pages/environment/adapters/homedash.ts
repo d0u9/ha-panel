@@ -1,3 +1,4 @@
+import { isEntityId } from "../../../core/entity";
 import { type Layout, markerById, type PlanMarker } from "../layout/model";
 
 function extensions(extra: Record<string, unknown>) {
@@ -20,7 +21,6 @@ function isSize(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1;
 }
 
-const entityId = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const itemId = /^[a-z0-9-]+$/;
 const fileName = /^[A-Za-z0-9_-][A-Za-z0-9._-]*\.[A-Za-z0-9]+$/;
 
@@ -29,10 +29,6 @@ export function targetKind(id: string) {
   if (itemId.test(id)) return "marker";
   if (isEntityId(id)) return "member";
   throw new Error(`Invalid layout target: ${id}.`);
-}
-
-function isEntityId(id: unknown): id is string {
-  return typeof id === "string" && entityId.test(id) && id.length <= 255;
 }
 
 export function newMarkerId(layout: Layout, member: string) {

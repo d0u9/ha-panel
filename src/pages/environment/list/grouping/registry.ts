@@ -1,4 +1,4 @@
-import type { NamedReference } from "../../../../core/reference";
+import { compareNamed, type NamedReference } from "../../../../core/reference";
 import type { RegistryModel } from "../../../../data/registry-model";
 import type { Layout } from "../../layout/model";
 import type { EntityReading } from "../../usePlacedEntities";
@@ -58,6 +58,6 @@ export function groupReadings(
   return Array.from(groups.values()).sort((left, right) => {
     if (!left.id) return 1;
     if (!right.id) return -1;
-    return left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
+    return compareNamed(left, right);
   });
 }
