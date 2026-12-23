@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { historyRanges, latestHistoryEnd } from "../../../core/history";
 import { useHistorySeries } from "../../../ha/history";
+import labels from "./en.json";
 import {
   HistoryContent,
   HistoryReadouts,
@@ -82,7 +83,7 @@ export function HistoryPreview({
       className="history-preview pointer-events-none fixed z-40 w-[min(360px,calc(100vw-24px))] border border-divider bg-surface p-3 text-content"
     >
       <p className="truncate text-sm font-semibold">{target.name}</p>
-      <p className="mb-1 text-xs text-muted">Last 24 hours</p>
+      <p className="mb-1 text-xs text-muted">{labels.lastDay}</p>
       {readings.length > 1 ? (
         <HistoryReadouts readings={readings} plot={(index) => plot(index, true)} />
       ) : (

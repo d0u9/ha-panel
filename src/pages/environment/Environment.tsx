@@ -6,16 +6,13 @@ import { useUser } from "../../ha/session";
 import { SaveActions } from "../../theme/SaveActions";
 import { EmptyPlan } from "./EmptyPlan";
 import { EntityPanel } from "./EntityPanel";
-import {
-  EnvironmentList,
-  EnvironmentRoom,
-  EnvironmentTabs,
-  type EnvironmentView,
-} from "./EnvironmentViews";
+import { EnvironmentTabs, type EnvironmentView } from "./EnvironmentTabs";
+import { EnvironmentList, EnvironmentRoom } from "./EnvironmentViews";
 import editorLabels from "./editor/en.json";
 import { MarkerInspector } from "./editor/MarkerInspector";
 import { EditActions } from "./editor/Toolbar";
 import { type Editor, useLayoutEditor } from "./editor/useLayoutEditor";
+import labels from "./en.json";
 import type { Filter } from "./entities";
 import { FloorPlan, PlanZoom } from "./FloorPlan";
 import { HistoryInteractions } from "./history/HistoryInteractions";
@@ -99,7 +96,7 @@ function FloorView({
   return (
     <>
       {editor.splitting && (
-        <p role="status">Click the plan to place {editor.splitting} separately.</p>
+        <p role="status">{labels.placeSplit.replace("{member}", editor.splitting)}</p>
       )}
       {editor.notice && (
         <p className="mb-3 text-sm text-muted" role="status">
@@ -109,7 +106,7 @@ function FloorView({
       <div className={`grid min-h-0 flex-1 gap-4 ${editor.editing ? split : "grid-rows-1"}`}>
         {imageFailed ? (
           <p className="floor-plan-canvas p-5 text-sm" role="alert">
-            Could not load {editor.layout.image.file}.
+            {labels.imageFailed.replace("{file}", editor.layout.image.file)}
           </p>
         ) : (
           <FloorPlan
@@ -201,7 +198,7 @@ function EnvironmentWorkspace({
   return (
     <HistoryInteractions>
       <section className="flex min-h-0 flex-1 flex-col">
-        <h1 className="sr-only">Environment</h1>
+        <h1 className="sr-only">{labels.title}</h1>
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <EnvironmentTabs prefix={prefix} view={view} onSelect={setView} />
           {view === "floor" && (
@@ -237,7 +234,7 @@ function EnvironmentWorkspace({
               placeEntity={placeEntity}
             />
           ) : (
-            <p role="status">Loading floor plan…</p>
+            <p role="status">{labels.loading}</p>
           )}
         </div>
         <div
@@ -302,7 +299,7 @@ export function Environment({
 }: PageProps<Layout | null> & { placeEntity: PlaceMember }) {
   switch (data.status) {
     case "loading":
-      return <p role="status">Loading…</p>;
+      return <p role="status">{labels.loadingPage}</p>;
     case "error":
       return <p role="alert">{data.message}</p>;
     case "ready":

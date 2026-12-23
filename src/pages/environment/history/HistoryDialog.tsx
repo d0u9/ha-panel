@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { HistoryRange } from "../../../core/history";
+import labels from "./en.json";
 import type { HistoryTarget } from "./HistoryContent";
 import { HistoryPlots } from "./HistoryPlots";
 import { HistoryRangeControl } from "./HistoryRangeControl";
@@ -34,7 +35,7 @@ export function HistoryDialog({ target, onClose }: { target: HistoryTarget; onCl
         <button
           type="button"
           className="panel-control size-9 shrink-0 p-0"
-          aria-label="Close history"
+          aria-label={labels.close}
           onClick={() => dialog.current?.close()}
         >
           <X size={17} aria-hidden="true" />

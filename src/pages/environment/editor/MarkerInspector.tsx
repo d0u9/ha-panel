@@ -10,6 +10,7 @@ import {
   reorderMembers,
   replaceMember,
 } from "../layout/operations";
+import labels from "./en.json";
 import type { Editor } from "./useLayoutEditor";
 
 type Props = { editor: Editor; marker: PlanMarker };
@@ -19,6 +20,7 @@ function Member({ editor, marker, index }: { index: number } & Props) {
   const missing = !useEntity(member);
   const next = editor.entity;
   const canReplace = next && !markerForMember(editor.layout, next);
+  const about = (label: string) => label.replace("{member}", () => member);
   function order(to: number) {
     editor.edit((l) => reorderMembers(l, member, to));
   }
@@ -33,24 +35,24 @@ function Member({ editor, marker, index }: { index: number } & Props) {
         onDragStart={(e) => e.dataTransfer.setData(memberDragType, member)}
       >
         {member}
-        {missing && " · Missing"}
+        {missing && ` · ${labels.memberMissing}`}
       </button>
       <div className="flex flex-wrap gap-1">
         <button
           type="button"
           className="panel-control"
-          aria-label={`Make ${member} primary`}
+          aria-label={about(labels.memberPrimary)}
           aria-pressed={index === 0}
           disabled={index === 0}
           onClick={() => order(0)}
         >
           <Star size={13} />
-          {index === 0 ? "Primary" : "Make primary"}
+          {index === 0 ? labels.primary : labels.makePrimary}
         </button>
         <button
           type="button"
           className="panel-control"
-          aria-label={`Move ${member} up`}
+          aria-label={about(labels.memberUp)}
           disabled={index === 0}
           onClick={() => order(index - 1)}
         >
@@ -59,7 +61,7 @@ function Member({ editor, marker, index }: { index: number } & Props) {
         <button
           type="button"
           className="panel-control"
-          aria-label={`Move ${member} down`}
+          aria-label={about(labels.memberDown)}
           disabled={index === marker.members.length - 1}
           onClick={() => order(index + 1)}
         >
@@ -67,7 +69,7 @@ function Member({ editor, marker, index }: { index: number } & Props) {
         </button>
         {!missing && marker.members.length > 1 && (
           <button className="panel-control" type="button" onClick={() => editor.split(member)}>
-            Split
+            {labels.split}
           </button>
         )}
         {canReplace && (
@@ -79,13 +81,13 @@ function Member({ editor, marker, index }: { index: number } & Props) {
                 editor.select(marker.id);
             }}
           >
-            Replace
+            {labels.replace}
           </button>
         )}
         <button
           type="button"
           className="panel-control"
-          aria-label={`Remove ${member}`}
+          aria-label={about(labels.memberRemove)}
           onClick={() => editor.removeMember(member)}
         >
           <X size={14} />
@@ -101,10 +103,10 @@ function Layers({ editor, marker }: Props) {
     <div className="flex flex-wrap gap-1">
       {(
         [
-          ["Back", 0],
-          ["Lower", index - 1],
-          ["Raise", index + 1],
-          ["Front", last],
+          [labels.back, 0],
+          [labels.lower, index - 1],
+          [labels.raise, index + 1],
+          [labels.front, last],
         ] as const
       ).map(([label, to]) => (
         <button
@@ -153,7 +155,7 @@ export function MarkerInspector({ editor, marker }: Props) {
   const source = member ? markerForMember(editor.layout, member) : undefined;
   return (
     <section
-      aria-label="Marker"
+      aria-label={labels.marker}
       className="panel-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
     >
       <div className="flex items-center justify-between gap-2">
@@ -161,7 +163,7 @@ export function MarkerInspector({ editor, marker }: Props) {
         <button
           type="button"
           className="panel-control"
-          aria-label="Close marker"
+          aria-label={labels.closeMarker}
           onClick={() => editor.select()}
         >
           <X size={15} />
@@ -170,8 +172,8 @@ export function MarkerInspector({ editor, marker }: Props) {
       <input
         key={marker.id}
         className="entity-search pl-3"
-        aria-label="Marker name"
-        placeholder="Use primary name"
+        aria-label={labels.markerName}
+        placeholder={labels.usePrimaryName}
         {...nameInput}
       />
       <Layers editor={editor} marker={marker} />
@@ -184,7 +186,7 @@ export function MarkerInspector({ editor, marker }: Props) {
               editor.select(marker.id);
           }}
         >
-          {source ? "Transfer" : "Add"} {member}
+          {source ? labels.transfer : labels.add} {member}
         </button>
       )}
       <ol>
@@ -193,7 +195,7 @@ export function MarkerInspector({ editor, marker }: Props) {
         ))}
       </ol>
       <button type="button" className="panel-control" onClick={() => editor.remove(marker.id)}>
-        Remove marker
+        {labels.removeMarker}
       </button>
     </section>
   );

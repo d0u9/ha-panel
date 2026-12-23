@@ -4,6 +4,7 @@ import type { Channel } from "../core/channel";
 import { type Logger, useLogger } from "../core/log";
 import { isRecord } from "../core/record";
 import { useChannel } from "../ha/channel";
+import text from "./en.json";
 import { referenceKey, validReference } from "./entity-policy";
 
 interface PolicyStatus {
@@ -38,12 +39,12 @@ function sharedPolicyStatus(channel: Channel, logger: Logger) {
           publish(decodePolicyStatus(status));
         } catch (error) {
           logger.warning("Unreadable policy status", { error: String(error) });
-          publish({ error: "Invalid policy status.", failures: {} });
+          publish({ error: text.invalidPolicyStatus, failures: {} });
         }
       });
     } catch (error) {
       logger.warning("Policy status unavailable", { error: String(error) });
-      publish({ error: "Policy status unavailable.", failures: {} });
+      publish({ error: text.policyStatusUnavailable, failures: {} });
       return () => {};
     }
   });

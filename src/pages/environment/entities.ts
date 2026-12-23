@@ -1,5 +1,6 @@
 import { valueText } from "../../binding/state";
 import type { Entities } from "../../core/entity";
+import labels from "./en.json";
 import { type Layout, placedPoints } from "./layout/model";
 
 export interface EntityRow {
@@ -11,10 +12,10 @@ export interface EntityRow {
 }
 
 export const filters = {
-  all: { label: "All", matches: () => true },
-  placed: { label: "Placed", matches: (row: EntityRow) => row.placed },
-  unplaced: { label: "Unplaced", matches: (row: EntityRow) => !row.placed },
-  missing: { label: "Missing", matches: (row: EntityRow) => row.missing },
+  all: { label: labels.all, matches: () => true },
+  placed: { label: labels.placed, matches: (row: EntityRow) => row.placed },
+  unplaced: { label: labels.unplaced, matches: (row: EntityRow) => !row.placed },
+  missing: { label: labels.missing, matches: (row: EntityRow) => row.missing },
 };
 
 export type Filter = keyof typeof filters;

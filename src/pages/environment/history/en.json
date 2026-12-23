@@ -3,5 +3,7 @@
   "range": "History range",
   "noEntities": "No Home Assistant entities available.",
   "loading": "Loading history…",
-  "error": "Could not load history."
+  "error": "Could not load history.",
+  "close": "Close history",
+  "lastDay": "Last 24 hours"
 }

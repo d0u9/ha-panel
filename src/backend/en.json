@@ -1,0 +1,8 @@
+{
+  "changed": "Configuration changed. Reload the latest version and retry.",
+  "saveFailed": "Save failed (HTTP {status}).",
+  "exportFailed": "Export failed (HTTP {status}).",
+  "statusFailed": "Could not load configuration status.",
+  "conflictFailed": "Could not access conflict version.",
+  "imageFailed": "Could not load image."
+}

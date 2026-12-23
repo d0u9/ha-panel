@@ -74,13 +74,13 @@ export function Shell({ mount, route, narrow }: ShellProps) {
         ))}
       </nav>
       {!user ? (
-        <p role="status">Waiting for Home Assistant…</p>
+        <p role="status">{labels.waiting}</p>
       ) : selected ? (
         <KeptPages pages={visitedPages} selected={selected} narrow={narrow} />
       ) : links.length === 0 ? (
         <p role="alert">{labels.noAccess}</p>
       ) : (
-        <p role="alert">This page is unavailable.</p>
+        <p role="alert">{labels.unavailable}</p>
       )}
     </div>
   );

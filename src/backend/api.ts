@@ -1,4 +1,5 @@
 import type { Channel } from "../core/channel";
+import text from "./en.json";
 import { dataUrl } from "./load";
 
 /** Every path and message of the panel API; the backend's side is api.py and distribution.py. */
@@ -42,8 +43,8 @@ function savedVersion(response: Response) {
   if (!response.ok)
     throw new Error(
       response.status === 412
-        ? "Configuration changed. Reload the latest version and retry."
-        : `Save failed (HTTP ${response.status}).`,
+        ? text.changed
+        : text.saveFailed.replace("{status}", String(response.status)),
     );
   const next = response.headers.get("ETag");
   if (!next) throw new Error("Save response has no version.");
@@ -68,12 +69,12 @@ export function panelFiles(channel: Channel | undefined) {
     return response;
   }
   return {
-    async save(folder: URL, file: string, text: string, version: string) {
+    async save(folder: URL, file: string, content: string, version: string) {
       return savedVersion(
         await request(authPath(dataUrl(folder.href, file)), {
           method: "PUT",
           headers: { "Content-Type": "application/json", "If-Match": version },
-          body: text,
+          body: content,
         }),
       );
     },
@@ -92,20 +93,20 @@ export function panelFiles(channel: Channel | undefined) {
     /** The saved configuration as a zip laid out like the desired directory; one section, or all. */
     async exportPackage(section?: string) {
       const query = section ? `?${new URLSearchParams({ section })}` : "";
-      const failure = (status: number) => `Export failed (HTTP ${status}).`;
+      const failure = (status: number) => text.exportFailed.replace("{status}", String(status));
       return (await read(`${base}/export${query}`, failure)).blob();
     },
     async configurationStatus(): Promise<Record<string, SectionStatus>> {
-      const failure = () => "Could not load configuration status.";
+      const failure = () => text.statusFailed;
       return (await read(`${base}/configuration-status`, failure)).json();
     },
     async conflict(section: string, version: string, resolve = false) {
       const path = `${base}/conflicts/${encodeURIComponent(section)}/${encodeURIComponent(version)}`;
-      const failure = () => "Could not access conflict version.";
+      const failure = () => text.conflictFailed;
       return (await read(path, failure, { method: resolve ? "DELETE" : "GET" })).blob();
     },
     async read(url: URL) {
-      const failure = () => "Could not load image.";
+      const failure = () => text.imageFailed;
       return (await read(authPath(url), failure, { cache: "no-cache" })).blob();
     },
   };

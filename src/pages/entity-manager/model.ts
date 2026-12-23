@@ -91,3 +91,18 @@ export function pendingSettings(row: EntityRow, settings?: EntitySettings) {
     )
     .map(([key]) => key);
 }
+
+/** The rows whose ID, fields or state contain the search, limited to one encoded facet if given. */
+export function matchingRows(rows: readonly EntityRow[], search: string, facet: string) {
+  const query = search.toLowerCase();
+  return rows.filter(
+    (row) =>
+      [row.id, ...fields.map((field) => row[field]), row.state].some((value) =>
+        value.toLowerCase().includes(query),
+      ) &&
+      (!facet ||
+        fields.some((field) =>
+          facetValues(row, field).some((value) => JSON.stringify([field, value]) === facet),
+        )),
+  );
+}

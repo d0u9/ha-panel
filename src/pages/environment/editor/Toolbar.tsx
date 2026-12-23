@@ -136,7 +136,7 @@ export function EditActions({
     <div className="flex flex-wrap items-center gap-2">
       {!editor.editing && (
         <button type="button" className="panel-control" data-primary onClick={editor.toggle}>
-          <Pencil size={15} /> Edit
+          <Pencil size={15} /> {labels.edit}
         </button>
       )}
       {editor.editing && (
@@ -145,8 +145,8 @@ export function EditActions({
           <button
             type="button"
             className="panel-control"
-            aria-label="Undo"
-            title="Undo"
+            aria-label={labels.undo}
+            title={labels.undo}
             disabled={!editor.canUndo}
             onClick={editor.undo}
           >
@@ -155,8 +155,8 @@ export function EditActions({
           <button
             type="button"
             className="panel-control"
-            aria-label="Redo"
-            title="Redo"
+            aria-label={labels.redo}
+            title={labels.redo}
             disabled={!editor.canRedo}
             onClick={editor.redo}
           >

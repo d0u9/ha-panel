@@ -16,6 +16,7 @@ import { toMount, toMounts } from "../src/ha/host";
 import {
   entityRows,
   facetValues,
+  matchingRows,
   pendingSettings,
   unresolvedRules,
 } from "../src/pages/entity-manager/model";
@@ -122,4 +123,20 @@ it("requires migration of legacy MQTT rules", () => {
       [entityPolicyFile]: [{ ref: { entityId: runtimeId }, mqtt: { enabled: true } }],
     }),
   ).toThrow("Legacy MQTT rules must be migrated");
+});
+
+it("finds rows by any shown text and limits them to one facet", () => {
+  const rows = entityRows(
+    entitiesOf({
+      "sensor.example_temperature": entity("sensor.example_temperature", "21"),
+      "light.example_lamp": entity("light.example_lamp", "on"),
+    }),
+    registry(),
+  );
+  const ids = (search: string, facet = "") => matchingRows(rows, search, facet).map(({ id }) => id);
+  expect(ids("EXAMPLE_LAMP")).toEqual(["light.example_lamp"]);
+  expect(ids("nothing")).toEqual([]);
+  expect(ids("", JSON.stringify(["integration", "example"]))).toEqual([
+    "sensor.example_temperature",
+  ]);
 });

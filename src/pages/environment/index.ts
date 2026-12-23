@@ -1,12 +1,13 @@
 import { createElement } from "react";
 import type { PageProps, Subpage } from "../../core/subpage";
 import { Environment } from "./Environment";
+import labels from "./en.json";
 import { layoutFile, placeEntity, validate } from "./layout";
 import type { Layout } from "./layout/model";
 
 export const environment: Subpage<Layout | null> = {
   id: "environment",
-  title: "Environment",
+  title: labels.title,
   Component: (props: PageProps<Layout | null>) =>
     createElement(Environment, { ...props, placeEntity }),
   dataFiles: [layoutFile],

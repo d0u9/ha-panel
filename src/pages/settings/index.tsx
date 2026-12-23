@@ -145,7 +145,7 @@ function Settings() {
 
 export const settings: Subpage<never> = {
   id: "settings",
-  title: "Settings",
+  title: text.title,
   adminOnly: true,
   standalone: true,
   Component: Settings,

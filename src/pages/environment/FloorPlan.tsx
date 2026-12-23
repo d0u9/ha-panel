@@ -1,6 +1,7 @@
 import { Minus, Plus } from "lucide-react";
 import { type DragEvent, useCallback, useState } from "react";
 import { entityDragType, memberDragType } from "./EntityPanel";
+import labels from "./en.json";
 import { imageRect, type Point, type Size } from "./layout/geometry";
 import type { Layout } from "./layout/model";
 import type { LabelSize } from "./markers/display";
@@ -77,7 +78,7 @@ export function FloorPlan({
       className="floor-plan-canvas grid size-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-clip [container-type:size] [place-items:safe_center] data-[zoomed=true]:cursor-grab data-[zoomed=true]:overflow-auto data-[zoomed=true]:overscroll-contain data-[zoomed=true]:select-none data-[zoomed=true]:[scrollbar-width:none] data-[zoomed=true]:active:cursor-grabbing"
       data-zoomed={zoomed}
       data-label-size={labelSize}
-      aria-label="Floor plan"
+      aria-label={labels.floorPlan}
       tabIndex={zoomed ? 0 : -1}
       ref={useViewport(viewportRef, setBox)}
       onPointerDown={startPan}
@@ -111,7 +112,7 @@ export function FloorPlan({
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: Placing a new marker uses the clicked position. Placed markers support arrow keys. */}
         <img
           src={imageUrl.href}
-          alt="Floor plan"
+          alt={labels.floorPlan}
           draggable={false}
           ref={imageRef}
           className={`floor-plan-image block size-full ${editing && selected ? "cursor-crosshair" : ""}`}
@@ -143,11 +144,11 @@ export function PlanZoom({ navigation }: { navigation: Navigation }) {
   const { zoom, fit, zoomBy } = navigation;
 
   return (
-    <fieldset className="zoom-controls" aria-label="Floor plan zoom">
+    <fieldset className="zoom-controls" aria-label={labels.zoom}>
       <button
         className="panel-control"
         type="button"
-        aria-label="Zoom out"
+        aria-label={labels.zoomOut}
         disabled={zoom === minZoom}
         onClick={() => zoomBy(1 / zoomStep)}
       >
@@ -156,15 +157,15 @@ export function PlanZoom({ navigation }: { navigation: Navigation }) {
       <button
         className="panel-control tabular-nums"
         type="button"
-        aria-label="Fit to view"
+        aria-label={labels.fitToView}
         onClick={fit}
       >
-        {zoom === minZoom ? "Fit" : `${Math.round(zoom * 100)}%`}
+        {zoom === minZoom ? labels.fit : `${Math.round(zoom * 100)}%`}
       </button>
       <button
         className="panel-control"
         type="button"
-        aria-label="Zoom in"
+        aria-label={labels.zoomIn}
         disabled={zoom === maxZoom}
         onClick={() => zoomBy(zoomStep)}
       >

@@ -1,3 +1,5 @@
 {
-  "noAccess": "Contact an administrator for access to the panel."
+  "noAccess": "Contact an administrator for access to the panel.",
+  "waiting": "Waiting for Home Assistant…",
+  "unavailable": "This page is unavailable."
 }
