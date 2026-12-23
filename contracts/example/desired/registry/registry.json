@@ -1,0 +1,11 @@
+{
+  "areas": { "living_room": { "name": "Living room", "icon": "mdi:sofa" } },
+  "labels": { "battery": { "name": "Battery" } },
+  "devices": [
+    {
+      "ref": { "connection": ["mac", "02:00:00:00:00:0a"] },
+      "name": "Example sensor",
+      "area_id": "living_room"
+    }
+  ]
+}

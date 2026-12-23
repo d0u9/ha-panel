@@ -3,12 +3,12 @@
 from homeassistant.config_entries import EVENT_FLOW_DISCOVERED, SOURCE_IGNORE
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
-from ..wanted import FAILED, ConnectedDevice, ExistingDevice, Outcome
+from ..wanted import APPLIED, FAILED, REFUSED, ConnectedDevice, Outcome
 from . import esphome, generic, miio
-from .flows import entry_mac, find_entry, on_entries
+from .flows import find_entry, on_entries
 from .kind import Kind, on_events
 
-# Each has async connect(hass, device), returning an Outcome or None once applied, and keyed(entry).
+# Each has async connect(hass, device), returning an Outcome or None once applied, and settings(entry, declared), what the entry says of what is declared.
 INTEGRATIONS = {module.DOMAIN: module for module in (esphome, miio)}
 
 
@@ -28,12 +28,29 @@ async def ensure_connected(hass, device):
     entry = find_entry(hass, device.integration, device.mac)
     if entry is not None and entry.source == SOURCE_IGNORE:
         return Outcome(FAILED, "Ignored in HA.")
-    return await module_for(device.integration).connect(hass, device)
+    outcome = await module_for(device.integration).connect(hass, device) or Outcome(APPLIED)
+    if outcome.state != APPLIED or entry is not None:
+        return outcome
+    if find_entry(hass, device.integration, device.mac) is None:
+        # Trying again would connect that one again, every time.
+        return Outcome(REFUSED, "Another device answers at its address.")
+    return Outcome(APPLIED, change="added")
 
 
-def current_devices(hass):
-    return [ExistingDevice(entry.domain, entry_mac(entry), module_for(entry.domain).keyed(entry))
-            for entry in hass.config_entries.async_entries()]
+async def look_connected(hass, device):
+    entry = find_entry(hass, device.integration, device.mac)
+    if entry is None or entry.source == SOURCE_IGNORE:
+        return None
+    return device._replace(settings=module_for(device.integration).settings(entry, device.settings), secret=None)
 
 
-KINDS = {ConnectedDevice: Kind(listen, ensure_connected, current=current_devices)}
+async def drop_connected(hass, device):
+    """Remove the config entry; one the administrator told Home Assistant to ignore is no connection."""
+    entry = find_entry(hass, device.integration, device.mac)
+    if entry is None or entry.source == SOURCE_IGNORE:
+        return None
+    await hass.config_entries.async_remove(entry.entry_id)
+    return Outcome(APPLIED, change="removed")
+
+
+KINDS = {ConnectedDevice: Kind(listen, ensure_connected, look=look_connected, drop=drop_connected)}

@@ -1,6 +1,6 @@
 """Find and answer Home Assistant's config flows and entries."""
 
-from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, SOURCE_REAUTH
 from homeassistant.data_entry_flow import InvalidData, UnknownFlow
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
@@ -39,6 +39,17 @@ def discovered(hass, domain, mac):
 def by_step(answers):
     """Answer each form by its step ID from answers."""
     return lambda result: answers.get(result["step_id"])
+
+
+async def renew_key(hass, entry, device, field, answer, done):
+    """Answer Home Assistant's request for a new key of a known device; return None once the entry has the declared one."""
+    for flow in hass.config_entries.flow.async_progress_by_handler(entry.domain, match_context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}):
+        outcome = await drive(hass, flow, answer, own=False, done=done)
+        if outcome.state != APPLIED:
+            return outcome
+    if device.secret and device.settings.get("encrypted") and entry.data.get(field) != device.secret:
+        return Outcome(WAITING, "Home Assistant takes a new key once the device refuses the old one.")
+    return None
 
 
 async def drive(hass, result, answer, own, done, manager=None, unreachable=()):

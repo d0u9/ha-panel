@@ -82,15 +82,6 @@ class StoreTest(unittest.TestCase):
             with self.assertRaisesRegex(InvalidData, reason):
                 environment.validate_layout(json.dumps(document).encode())
 
-    def test_unusable_applied_record_refuses_a_projected_save_before_writing(self):
-        store = PanelStore(self.section.parent, {"example": store_module.Section(
-            "example.json", lambda _: None, default=b"{}", project_actual=lambda content: content)})
-        for record in ("{", '{"example": "0123"}'):
-            (store.root / store_module.APPLIED_FILE).write_text(record)
-            with self.assertRaises(InvalidData):
-                store.save("example", "example.json", b'{"a": 1}', store_module.revision(b"{}"))
-            self.assertFalse((store.root / "example" / "example.json").exists())
-
     def test_first_layout_saves_with_its_image(self):
         empty = PanelStore(self.section.parent / "fresh")
         with self.assertRaises(FileNotFoundError):
@@ -247,6 +238,31 @@ class DesiredPackageTest(unittest.TestCase):
         self.assertEqual(report["environment"].state, "applied")
         self.assertEqual(self.store.read("environment", "layout.json")[0], self.layout)
 
+    def test_a_new_installation_has_no_panel_folder_yet(self):
+        store = PanelStore(self.store.root / "ha_panel/data")
+        self.assertEqual(store.apply_desired(self.desired.parent)["environment"].state, "applied")
+
+    def test_an_empty_native_file_is_no_conflict_and_a_written_one_is(self):
+        native = self.store.root.parent / "example.yaml"
+        source = self.desired.parent / "example"
+        source.mkdir()
+        (source / "example.yaml").write_bytes(b"[1]")
+        definition = store_module.Section("example.yaml", lambda _: None, default=b"[]", external_path=native)
+        for number, (before, conflicts) in enumerate(((None, 0), (b"", 0), (b"[]\n", 0), (b"[2]", 1))):
+            with self.subTest(before=before):
+                native.unlink(missing_ok=True)
+                if before is not None:
+                    native.write_bytes(before)
+                store = PanelStore(self.store.root / str(number), {"example": definition})
+                self.assertEqual(store.apply_desired(self.desired.parent)["example"].state, "applied")
+                self.assertEqual(native.read_bytes(), b"[1]")
+                self.assertEqual(len(store.statuses()["example"]["conflicts"]), conflicts)
+
+    def test_a_failure_says_why_without_the_path(self):
+        self.store.root.write_text("a file is in the way")
+        error = self.store.apply_desired(self.desired.parent)["environment"].error
+        self.assertEqual(error, "The files could not be used: File exists.")
+
     def test_unchanged_package_keeps_live_edit(self):
         self.store.apply_desired(self.desired.parent)
         _, current, _ = self.store.read("environment", "layout.json")
@@ -330,38 +346,23 @@ class DesiredPackageTest(unittest.TestCase):
         self.assertCountEqual(preserved, [b"edited while reload runs", b"edited before replacement"])
         self.assertEqual(native.read_bytes(), b"third")
 
-    def test_pending_projection_exports_authored_intent_and_isolates_status_errors(self):
-        live = b"old"
-        definition = store_module.Section("example.json", lambda _: None, default=b"{}",
-                                          project_actual=lambda _: live)
-        invalid = store_module.Section("example.json", lambda _: None, default=b"{}",
-                                      project_actual=lambda _: (_ for _ in ()).throw(InvalidData("unreadable")))
-        store = PanelStore(self.store.root, {"example": definition, "invalid": invalid})
-        source = self.desired.parent / "example"
-        source.mkdir()
-        (source / "example.json").write_bytes(b"new")
-        store.apply_desired(self.desired.parent)
-        with zipfile.ZipFile(io.BytesIO(store.export_package("example"))) as archive:
-            self.assertEqual(archive.read("example/example.json"), b"new")
-        self.assertIn("error", store.statuses()["invalid"])
-        with zipfile.ZipFile(io.BytesIO(store.export_package())) as archive:
-            self.assertEqual(archive.read("example/example.json"), b"new")
-            self.assertEqual(json.loads(archive.read("export-errors.json")), {"invalid": "unreadable"})
-        live = b"new"
-        store.complete("example", store.pending("example"))
-        live = b"native edit"
-        with zipfile.ZipFile(io.BytesIO(store.export_package("example"))) as archive:
-            self.assertEqual(archive.read("example/example.json"), b"native edit")
+    def test_an_export_names_a_section_the_home_cannot_tell_and_keeps_the_others(self):
+        self.store.apply_desired(self.desired.parent)
+        actual = {"environment": InvalidData("unreadable")}
+        with zipfile.ZipFile(io.BytesIO(self.store.export_package(actual=actual))) as archive:
+            self.assertEqual(json.loads(archive.read("export-errors.json")), {"environment": "unreadable"})
+        with self.assertRaises(InvalidData):
+            self.store.export_package("environment", actual)
 
     def test_invalid_section_fails_alone_and_retries(self):
         (self.desired / "layout.json").write_bytes(b"{}")
-        policy = self.desired.parent / "entity-manager"
-        policy.mkdir()
-        policy_file = entity_policy.FILE
-        (policy / policy_file).write_bytes(entity_policy.EMPTY)
+        other = self.desired.parent / "other"
+        other.mkdir()
+        (other / "other.json").write_bytes(b"{}")
+        self.store.sections["other"] = store_module.Section("other.json", lambda _: None)
         report = self.store.apply_desired(self.desired.parent)
         self.assertTrue(report["environment"].failed)
-        self.assertEqual(report["entity-manager"].state, "applied")
+        self.assertEqual(report["other"].state, "applied")
         self.assertTrue(self.store.apply_desired(self.desired.parent)["environment"].failed)
 
     def test_export_round_trips_through_desired(self):
@@ -405,4 +406,4 @@ class DesiredPackageTest(unittest.TestCase):
         unreadable.chmod(0)
         self.addCleanup(unreadable.chmod, 0o644)
         report = self.store.apply_desired(self.desired.parent)
-        self.assertTrue(report["environment"].error.startswith("PermissionError"))
+        self.assertTrue(report["environment"].error.endswith("Permission denied."))

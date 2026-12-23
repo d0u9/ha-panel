@@ -21,6 +21,13 @@ class InvalidData(ValueError):
     """The document does not meet its declared contract."""
 
 
+def error_text(error):
+    """What to show of an error; a system error names its cause, not the path."""
+    if isinstance(error, InvalidData):
+        return str(error)
+    return f"The files could not be used: {getattr(error, 'strerror', None) or type(error).__name__}."
+
+
 def revision(content):
     return '"' + sha256(content).hexdigest() + '"'
 
@@ -40,13 +47,15 @@ class Section(NamedTuple):
     public: bool = False
     asset_mime: str | None = None
     external_path: Path | None = None
-    required_secrets: Callable | None = None
-    project_actual: Callable | None = None
-    normalize: Callable | None = None
-    export_document: Callable | None = None
+    # Whether a contract without it is incomplete.
+    required: bool = False
+    # How its items are compared and applied, for a section applied change by change.
+    items: object | None = None
 
 
 APPLIED_FILE = ".applied-desired.json"
+# Its existence tells the configuration repository that the installation is not new.
+RECORD_FILE = ".applied.json"
 
 
 class SectionResult(NamedTuple):
@@ -57,7 +66,7 @@ class SectionResult(NamedTuple):
 
     @classmethod
     def failure(cls, error):
-        return cls("failed", repr(error))
+        return cls("failed", error_text(error))
 
     @property
     def failed(self):
@@ -77,6 +86,7 @@ class PanelStore:
         self.root = Path(root).absolute()
         self.sections = sections
         self.lock = RLock()
+        self.record = None
 
     def path(self, section, filename):
         definition = self.sections.get(section)
@@ -108,7 +118,7 @@ class PanelStore:
             raise FileNotFoundError(filename)
         return self.save_section(section, {filename: content}, expected)
 
-    def save_section(self, section, files, expected, schedule=True):
+    def save_section(self, section, files, expected, by_contract=False):
         """Write a section's assets, then its document if given, when the document is still at expected.
 
         expected is None when the document must not exist yet. Saving the document removes the assets it no
@@ -125,9 +135,6 @@ class PanelStore:
                 if not definition.external_path and self.current_revision(section, definition.document) not in (expected, revision(document)):
                     raise Conflict()
                 referenced = self.check_document(section, document, files)
-                if schedule and definition.project_actual:
-                    # Scheduling needs the record; one that cannot be used refuses the save before anything is written.
-                    self.applied_record(self.applied(), section)
             for name, content in files.items():
                 if name != definition.document:
                     self.ensure_directory(paths[name].parent)
@@ -136,15 +143,13 @@ class PanelStore:
                 return None
             self.ensure_directory(paths[definition.document].parent)
             if definition.external_path:
-                if schedule:
+                if not by_contract:
                     raise InvalidData("Use the Home Assistant editor for this document.")
                 self.write_native(section, document, expected)
             else:
                 self.atomic_write(paths[definition.document], document)
             if definition.asset_mime:
                 self.prune_assets(section, referenced)
-            if schedule and definition.project_actual:
-                self.schedule(section, files)
             return revision(document)
 
     def prune_assets(self, section, referenced):
@@ -157,17 +162,13 @@ class PanelStore:
         if removed:
             self.sync_directory(folder)
 
-    def section_files(self, section, projected=True):
+    def section_files(self, section):
         """Read the actual document and its referenced asset, if present."""
         definition = self.sections[section]
         path = self.path(section, definition.document)
-        if not path.is_file() and (not projected or definition.project_actual is None):
+        if not path.is_file():
             return {}
         content = self.read(section, definition.document)[0]
-        if projected and definition.project_actual:
-            content = definition.project_actual(content)
-            if not path.is_file() and definition.normalize and content == definition.normalize(definition.default):
-                return {}
         files = {definition.document: content}
         if definition.asset_mime:
             for asset in sorted(path.parent.iterdir()):
@@ -221,12 +222,6 @@ class PanelStore:
             return "conflict"
         return "modified"
 
-    def effective_files(self, section, record):
-        definition = self.sections[section]
-        if definition.project_actual and record and record["pending"]:
-            return self.normalized(section, self.section_files(section, projected=False))
-        return self.section_files(section)
-
     def statuses(self):
         with self.lock:
             try:
@@ -238,18 +233,39 @@ class PanelStore:
     def status(self, section, applied):
         conflicts = self.conflict_versions(section)
         try:
-            files = self.effective_files(section, self.applied_record(applied, section))
+            files = self.section_files(section)
+            if self.sections[section].items:
+                return {"status": self.items_status(section, files, conflicts), "conflicts": conflicts}
             return {"status": self.section_status(section, applied, files), "conflicts": conflicts}
         except (OSError, ValueError) as error:
             return {"status": "conflict" if conflicts else "modified", "conflicts": conflicts,
-                    "error": self.section_error(error)}
+                    "error": error_text(error)}
+
+    def items_status(self, section, files, conflicts):
+        """Compare the stored items with the contract last merged."""
+        definition = self.sections[section]
+        stored = definition.items.decode(files.get(definition.document, definition.default))
+        return "conflict" if conflicts else "consistent" if stored == self.recorded_contract(section) else "modified"
+
+    def is_empty(self, section, files):
+        """Whether these files hold nothing an administrator wrote, such as a new installation's empty YAML."""
+        definition = self.sections[section]
+        default = definition.default or b""
+        return files.keys() <= {definition.document} and files.get(definition.document, default).strip() in (b"", default.strip())
 
     def preserve_conflict(self, section, files):
+        if self.is_empty(section, files):
+            return
         folder = self.conflict_folder(section)
         self.ensure_directory(folder)
         path = folder / f"{package_revision(files)}.zip"
         if not path.exists():
-            self.atomic_write(path, self.package({section: self.export_section(section, files)}))
+            try:
+                exported = self.export_section(section, files)
+            except InvalidData:
+                # A part of a section, or one in an older format, is kept as it is.
+                exported = files, ()
+            self.atomic_write(path, self.package({section: exported}))
 
     def export_conflict(self, section, version):
         with self.lock:
@@ -281,7 +297,7 @@ class PanelStore:
             except (OSError, ValueError) as error:
                 applied = {}
                 report[APPLIED_FILE] = SectionResult.failure(error)
-            for section in self.sections:
+            for section in (name for name, definition in self.sections.items() if not definition.items):
                 try:
                     result = self.apply_package_section(section, Path(desired) / section, applied)
                     if result:
@@ -290,76 +306,114 @@ class PanelStore:
                     report[section] = SectionResult.failure(error)
         return report
 
-    def normalized(self, section, files):
-        definition = self.sections[section]
-        if definition.normalize and definition.document in files:
-            return {definition.document: definition.normalize(files[definition.document])}
-        return files
+    def create_record(self):
+        """Write the record for the first time; from then on every change is written."""
+        with self.lock:
+            if not (self.root / RECORD_FILE).exists():
+                record = self.recorded()
+                self.ensure_directory(self.root)
+                self.write_record(record)
+
+    def recorded(self):
+        """The record: per section the contract last merged, the applied items and the hashes of their secrets.
+
+        Until create_record it is only in memory: the file says that the installation is not new.
+        """
+        path = self.root / RECORD_FILE
+        if self.record is None:
+            try:
+                record = json.loads(path.read_bytes()) if path.exists() else {}
+            except ValueError as error:
+                raise InvalidData("The record of applied items is not readable.") from error
+            if not isinstance(record, dict) or not all(
+                isinstance(entry, dict) and entry.keys() <= {"contract", "items", "secrets"}
+                and all(isinstance(value, dict) for value in entry.values()) for entry in record.values()
+            ):
+                raise InvalidData("The record of applied items has an unsupported format.")
+            self.record = record
+        return self.record
+
+    def write_record(self, record):
+        self.atomic_write(self.root / RECORD_FILE, json.dumps(record, sort_keys=True).encode())
+
+    def change_record(self, section, **fields):
+        record = self.recorded()
+        changed = record | {section: record.get(section, {}) | fields}
+        if (self.root / RECORD_FILE).exists():
+            self.write_record(changed)
+        self.record = changed
+
+    def recorded_contract(self, section):
+        with self.lock:
+            return self.recorded().get(section, {}).get("contract")
+
+    def record_contract(self, section, document):
+        with self.lock:
+            self.change_record(section, contract=document)
+
+    def recorded_items(self, section):
+        """Return the applied items and the hashes of their secrets, each by the item's key."""
+        with self.lock:
+            entry = self.recorded().get(section, {})
+            return entry.get("items", {}), entry.get("secrets", {})
+
+    def record_item(self, section, key, item, secret=None):
+        """Record one item as applied, or as removed when item is None; secret is the hash of a newly applied one."""
+        with self.lock:
+            items, secrets = self.recorded_items(section)
+            kept = {name: value for name, value in items.items() if name != key}
+            hashes = {name: value for name, value in secrets.items() if name != key or item is not None}
+            self.change_record(section, items=kept | ({} if item is None else {key: item}), secrets=hashes | ({key: secret} if secret else {}))
+
+    def forget_items(self):
+        """Nothing is applied any more; what was merged from the contract still is."""
+        with self.lock:
+            for section in list(self.recorded()):
+                self.change_record(section, items={}, secrets={})
 
     def write_applied(self, applied):
         self.ensure_directory(self.root)
         self.atomic_write(self.root / APPLIED_FILE, json.dumps(applied, sort_keys=True).encode())
 
+    @staticmethod
+    def package_files(source):
+        return {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
+
+    def check_package(self, section, files):
+        """Validate a section's package and return the asset its document references."""
+        document = self.sections[section].document
+        if document not in files:
+            raise InvalidData("Package has no document.")
+        return self.check_document(section, files[document], files)
+
     def apply_package_section(self, section, source, applied):
         definition = self.sections[section]
         if not source.is_dir():
             return None
-        files = {path.name: path.read_bytes() for path in sorted(source.iterdir()) if path.is_file()}
+        files = self.package_files(source)
         digest = package_revision(files)
         record = self.applied_record(applied, section)
         if record and record["desired"] == digest:
             return SectionResult("unchanged")
         document = definition.document
-        if document not in files:
-            raise InvalidData("Package has no document.")
-        referenced = self.check_document(section, files[document], files)
-        raw = self.section_files(section, projected=False)
-        if definition.project_actual and record and record["pending"]:
-            self.preserve_pending_edits(section, record)
-        actual = self.effective_files(section, record) if definition.project_actual else raw
-        target = self.normalized(section, {name: value for name, value in files.items() if name in (document, referenced)})
+        referenced = self.check_package(section, files)
+        actual = self.section_files(section)
+        target = {name: value for name, value in files.items() if name in (document, referenced)}
         status = self.section_status(section, applied, actual, package_revision(target), include_conflicts=False)
         if actual != target and status in ("modified", "conflict"):
             self.preserve_conflict(section, actual)
-        previous_content = raw.get(document, definition.default)
+        previous_content = actual.get(document, definition.default)
         expected = revision(previous_content) if previous_content is not None else None
-        observed = package_revision(self.section_files(section)) if definition.project_actual else None
-        self.save_section(section, files, expected, schedule=False)
+        self.save_section(section, files, expected, by_contract=True)
         applied[section] = {"desired": digest, "actual": package_revision(target),
-                            "pending": package_revision(target) if definition.project_actual or definition.external_path else None,
-                            "observed": observed}
+                            "pending": package_revision(target) if definition.external_path else None}
         self.write_applied(applied)
         return SectionResult("applied")
-
-    def schedule(self, section, files):
-        applied = self.applied()
-        record = self.applied_record(applied, section) or {"desired": None, "actual": None}
-        record["pending"] = package_revision(self.normalized(section, files))
-        record["observed"] = package_revision(self.section_files(section))
-        applied[section] = record
-        self.write_applied(applied)
 
     def pending(self, section):
         with self.lock:
             record = self.applied_record(self.applied(), section)
             return record and record["pending"]
-
-    def preserve_pending_edits(self, section, record):
-        actual = self.section_files(section)
-        digest = package_revision(actual)
-        if record.get("observed") not in (None, digest) and record.get("pending") != digest:
-            self.preserve_conflict(section, actual)
-        record["observed"] = digest
-
-    def prepare_pending(self, section):
-        with self.lock:
-            applied = self.applied()
-            record = self.applied_record(applied, section)
-            if record and record["pending"] and self.sections[section].project_actual:
-                self.preserve_pending_edits(section, record)
-                self.write_applied(applied)
-                return record["pending"]
-            return None
 
     def complete(self, section, pending):
         with self.lock:
@@ -367,35 +421,32 @@ class PanelStore:
             record = self.applied_record(applied, section)
             if pending and record and record["pending"] == pending:
                 record["pending"] = None
-                record.pop("observed", None)
                 self.write_applied(applied)
 
-    def export_package(self, section=None):
+    def export_package(self, section=None, actual=None):
+        """Pack one section or all; actual gives the documents of sections whose values the home has."""
         if section is not None and section not in self.sections:
             raise FileNotFoundError(section)
         with self.lock:
-            applied = self.applied()
             sections, errors = {}, {}
             for name in self.sections if section is None else (section,):
                 try:
-                    sections[name] = self.export_section(name, self.effective_files(name, self.applied_record(applied, name)))
+                    files = self.section_files(name)
+                    if files and actual and name in actual:
+                        if isinstance(actual[name], Exception):
+                            raise actual[name]
+                        files = files | {self.sections[name].document: actual[name]}
+                    sections[name] = self.export_section(name, files)
                 except (OSError, ValueError) as error:
                     if section is not None:
                         raise
-                    errors[name] = self.section_error(error)
+                    errors[name] = error_text(error)
             return self.package(sections, errors)
-
-    @staticmethod
-    def section_error(error):
-        """What to show of an error; a system error names its cause, not the path."""
-        if isinstance(error, InvalidData):
-            return str(error)
-        return f"Section could not be read: {getattr(error, 'strerror', None) or type(error).__name__}."
 
     def write_native(self, section, content, expected):
         """Check the native editor's latest revision before replacing the file."""
         definition = self.sections[section]
-        current = self.section_files(section, projected=False)
+        current = self.section_files(section)
         document = current.get(definition.document)
         actual = revision(document) if document is not None else None
         if actual != expected and document != content:
@@ -404,9 +455,7 @@ class PanelStore:
 
     def export_section(self, section, files):
         definition = self.sections[section]
-        if definition.export_document and definition.document in files:
-            files = files | {definition.document: definition.export_document(files[definition.document])}
-        required = definition.required_secrets(files[definition.document]) if definition.required_secrets and definition.document in files else ()
+        required = definition.items.needed(files[definition.document]) if definition.items and definition.document in files else ()
         return files, required
 
     def package(self, sections, errors=None):
@@ -446,8 +495,8 @@ class PanelStore:
     def ensure_directory(self, path):
         if path.is_dir():
             return
-        if path != self.root:
-            self.ensure_directory(path.parent)
+        # On a new installation nothing has created the panel's own folder yet either.
+        self.ensure_directory(path.parent)
         path.mkdir(exist_ok=True)
         self.sync_directory(path.parent)
 

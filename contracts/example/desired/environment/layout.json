@@ -1,0 +1,12 @@
+{
+  "floorplan": { "file": "floorplan.svg", "width": 1200, "height": 800 },
+  "items": [
+    {
+      "id": "living",
+      "name": "Living room",
+      "x": 0.25,
+      "y": 0.5,
+      "refs": ["sensor.example_temperature"]
+    }
+  ]
+}

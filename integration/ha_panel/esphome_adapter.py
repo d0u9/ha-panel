@@ -4,7 +4,6 @@ from .wanted import valid_port
 
 DOMAIN = "esphome"
 FIELDS = {"mac", "host", "port", "allow_actions", "encrypted"}
-NO_SECRET = "No encryption key in the credentials file."
 
 
 def valid(device):
@@ -17,9 +16,5 @@ def valid(device):
     )
 
 
-def requires_secret(device, keyed):
-    return device.get("encrypted", False) or keyed
-
-
-def export_device(device, keyed):
-    return device | {"encrypted": True} if requires_secret(device, keyed) else device
+def requires_secret(device):
+    return device.get("encrypted", False)

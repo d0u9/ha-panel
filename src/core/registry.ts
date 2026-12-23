@@ -4,6 +4,8 @@ export interface EntityRegistryEntry {
   id: string;
   platform?: string;
   uniqueId?: string;
+  /** In place of uniqueId where that holds a secret: what identifies it on its device. */
+  uniqueOnDevice?: string;
   registryId?: string;
   name?: string;
   originalName?: string;
@@ -18,6 +20,8 @@ export interface EntityRegistryEntry {
 
 export interface DeviceRegistryEntry extends NamedReference {
   integrationDomains: readonly string[];
+  /** The ID its integration gave it; it stays when Home Assistant is installed anew. */
+  integrationId?: string;
   manufacturer?: string;
   model?: string;
   softwareVersion?: string;

@@ -1,14 +1,17 @@
-"""Apply administrator-authored entity settings."""
+"""The administrator-authored entity settings, and which entities the panel hides."""
 
-import asyncio
 import json
+import re
 
+from .items import Items, item_changes
 from .store import InvalidData, Section, valid_string
-from .wanted import FAILED, WAITING, Area, EntitySetting, Label, valid_entity_id
+from .wanted import WAITING, Area, EntitySetting, Label, valid_entity_id
 
 SECTION = "entity-manager"
 FILE = "entity-policy.json"
 EMPTY = b"[]"
+HIDDEN = "hidden"
+BY_USER = {"hidden_by", "disabled_by"}
 
 
 def decode_policy(content):
@@ -43,6 +46,9 @@ def validate_rule(rule, seen):
         raise ValueError()
     if "domain" in ref and not valid_string(ref["domain"], r"[a-z0-9_]+"):
         raise ValueError()
+    if re.match(r"[0-9a-f]{64}_", ref.get("uniqueId", "")):
+        # A phone's webhook ID: this document is exported, and every user may read it.
+        raise InvalidData("A unique ID that starts with a secret is written with its device instead, as in example-phone/battery_level.")
     identity = tuple(sorted(ref.items()))
     if identity in seen or set(rule) - {"ref", "hidden", "settings"}:
         raise ValueError()
@@ -57,56 +63,62 @@ def validate_rule(rule, seen):
             continue
         if key == "new_entity_id" and valid_entity_id(value) and value.split(".", 1)[0] == ref["domain"]:
             continue
-        if key in {"hidden_by", "disabled_by"} and value in (None, "user"):
+        if key in BY_USER and value in (None, "user"):
             continue
         if key == "labels" and isinstance(value, list) and all(isinstance(label, str) and label for label in value):
             continue
         raise ValueError()
 
 
-DEFINITION = Section(FILE, validate_policy, default=EMPTY, public=True)
+def decode(content):
+    """Return one item per setting, since each can wait or fail alone, and one for being hidden in the panel."""
+    items = {}
+    for rule in decode_policy(content):
+        ref = json.dumps(rule["ref"], sort_keys=True)
+        for field, value in rule.get("settings", {}).items():
+            items[f"{ref}/{field}"] = {"value": sorted(value) if field == "labels" else value}
+        if rule.get("hidden"):
+            items[f"{ref}/{HIDDEN}"] = {"value": True}
+    return items
 
 
-class EntityPolicy:
-    def __init__(self, home, store):
-        self.home = home
-        self.store = store
-        self.lock = asyncio.Lock()
-        self.status = {"failures": [], "missing": []}
-        self.listeners = set()
+def encode(items):
+    rules = {}
+    for key, item in items.items():
+        ref, _, field = key.rpartition("/")
+        rule = rules.setdefault(ref, {"ref": json.loads(ref)})
+        if field == HIDDEN:
+            rule["hidden"] = True
+        else:
+            rule.setdefault("settings", {})[field] = item["value"]
+    return json.dumps(list(rules.values())).encode()
 
-    def register(self):
-        self.home.watch((EntitySetting, Area, Label), self.reconcile)
 
-    async def reconcile(self):
-        async with self.lock:
-            content, _, _ = await asyncio.to_thread(self.store.read, SECTION, FILE)
-            try:
-                rules = decode_policy(content)
-            except InvalidData as error:
-                self.publish({"failures": [], "missing": [], "error": str(error)})
-                return
-            failures, missing = [], []
-            for rule in rules:
-                ref = rule["ref"]
-                outcomes = {field: await self.home.ensure(EntitySetting(ref, field, value)) for field, value in rule.get("settings", {}).items()}
-                if any(outcome.state == WAITING for outcome in outcomes.values()):
-                    missing.append(ref)
-                errors = {field: outcome.reason for field, outcome in outcomes.items() if outcome.state == FAILED}
-                if errors:
-                    failures.append({"ref": ref, "errors": errors})
-            self.publish({"failures": failures, "missing": missing})
+def wanted(change, _secrets):
+    ref, _, field = change.key.rpartition("/")
+    # Only the panel hides it; the home has no part in that.
+    return None if field == HIDDEN else EntitySetting(json.loads(ref), field, change.item["value"])
 
-    def publish(self, status):
-        # Every run reports: an issue stored by an earlier HA run clears on the first clean run.
-        self.home.report(SECTION, [{"error": status["error"]}] if "error" in status else status["failures"])
-        if status == self.status:
-            return
-        self.status = status
-        for listener in tuple(self.listeners):
-            listener(status)
 
-    def subscribe(self, listener):
-        self.listeners.add(listener)
-        listener(self.status)
-        return lambda: self.listeners.discard(listener)
+def fields(setting):
+    # An integration or Home Assistant itself can hide and disable too, which nobody declares.
+    known = setting.known and (setting.field not in BY_USER or setting.value in (None, "user"))
+    return {"value": setting.value} if known else {}
+
+
+def status(pending):
+    """What the entity manager shows: the errors of each entity's settings, or the error of the whole document."""
+    failures = {}
+    for item in pending:
+        if item.section != SECTION or item.state == WAITING:
+            continue
+        if not item.key:
+            return {"failures": [], "error": item.reason}
+        ref, _, field = item.key.rpartition("/")
+        failures.setdefault(ref, {})[field] = item.reason
+    return {"failures": [{"ref": json.loads(ref), "errors": errors} for ref, errors in failures.items()]}
+
+
+ITEMS = Items(decode, encode, item_changes, wanted, fields, (EntitySetting, Area, Label), generated=lambda key: key.endswith("/new_entity_id"),
+              unique=lambda key: "value" if key.endswith("/new_entity_id") else None)
+DEFINITION = Section(FILE, validate_policy, default=EMPTY, public=True, items=ITEMS)

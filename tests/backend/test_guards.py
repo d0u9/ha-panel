@@ -16,6 +16,17 @@ FILE_EFFECTS = {"write_bytes", "write_text", "unlink", "rename", "replace", "rmd
 PROCESS_STARTS = {"system", "popen", "create_subprocess_exec", "create_subprocess_shell", "posix_spawn", "fork"}
 DIAGNOSTIC_MODULES = {"logging", "sys", "warnings"}
 MAX_LINES = 60
+# The functions that exchange data between the phases, as docs/project.md fixes them.
+HANDOFF = {
+    ("contract.py", "check"): ["contract"],
+    ("onboard.py", "onboard"): ["contract", "home", "settings"],
+    ("reconcile.py", "reconcile"): ["contract", "store", "owner"],
+    ("run.py", "run"): ["pending", "home", "store", "secrets", "settings", "logger"],
+    ("items.py", "item_changes"): ["before", "after"],
+}
+STARTUP = {"check", "contract", "onboard", "reconcile"}
+# Sections applied change by change; they only compute.
+CHANGE_DRIVEN = {"accounts.py", "registry_policy.py", "http_policy.py", "entity_policy.py", "devices.py", "integrations.py"}
 # What the layer may know of the panel: the terms the panel states its needs in.
 PANEL_TERMS = {"serving", "wanted"}
 
@@ -84,6 +95,26 @@ class GuardTest(unittest.TestCase):
         found = {(path.name, node.value) for path in ROOT.rglob("*.py") for node in ast.walk(ast.parse(path.read_text()))
                  if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.match(r"/(config|srv|home|Users|var|opt|etc|tmp)/", node.value)}
         self.assertEqual(found, set())
+
+    def test_the_handoff_functions_are_fixed(self):
+        found = {(path.name, node.name): [argument.arg for argument in node.args.args] for path, node in functions()
+                 if path.parent == ROOT and (path.name, node.name) in HANDOFF}
+        self.assertEqual(found, HANDOFF)
+
+    def test_runtime_never_imports_startup(self):
+        runtime = {path.name for path in ROOT.glob("*.py")} - ENTRY_POINT - {f"{name}.py" for name in STARTUP}
+        found = {name for name in runtime for level, imported in imports(ROOT / name) if level and imported in STARTUP}
+        self.assertEqual(found, set())
+
+    def test_only_the_onboarding_module_knows_the_steps_and_requests(self):
+        found = {str(path.relative_to(ROOT)) for path in ROOT.rglob("*.py") if re.search(r"api/onboarding|core_config|async_create_access_token", path.read_text())}
+        self.assertEqual(found, {"ha/onboarding.py"})
+
+    def test_a_change_driven_section_neither_watches_nor_retries(self):
+        self.assertEqual(CHANGE_DRIVEN, {path.name for path in ROOT.glob("*.py") if "items=ITEMS" in path.read_text()})
+        for name in CHANGE_DRIVEN:
+            self.assertEqual({imported for _, imported in imports(ROOT / name)} & {"asyncio", "retry"}, set())
+            self.assertNotIn(".watch(", (ROOT / name).read_text())
 
     def test_functions_stay_short(self):
         found = {f"{path.name}:{node.name}" for path, node in functions() if node.end_lineno - node.lineno >= MAX_LINES}

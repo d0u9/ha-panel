@@ -1,14 +1,12 @@
-"""Exercise registry reconciliation with invented HA registries."""
+"""Exercise the registry section, from the contract to invented HA registries."""
 
-import importlib
 import json
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
-from support import module
+from support import ContractCase, load_panel, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 
@@ -22,15 +20,25 @@ class Named:
     def get(self, key):
         return self.entries.get(key)
 
+    def check(self, name, key=None):
+        if any(entry.name == name for other, entry in self.entries.items() if other != key):
+            raise ValueError(f"The name {name} is already in use")
+
     def async_create(self, name):
+        self.check(name)
         self.writes += 1
         entry = SimpleNamespace(**{self.id_field: name.lower().replace(" ", "_")}, name=name, icon=None)
         self.entries[name] = entry
         return entry
 
     def async_update(self, key, **fields):
+        self.check(fields.get("name"), key)
         self.writes += 1
         self.entries[key].__dict__.update(fields)
+
+    def async_delete(self, key):
+        self.writes += 1
+        del self.entries[key]
 
 
 class Devices:
@@ -53,93 +61,257 @@ class Devices:
         next(e for e in self.children.values() if e.id == device_id).__dict__.update(fields)
 
 
-ISSUES = Mock()
-
-
-def load(areas, labels, devices):
+def load(issues, areas, labels, devices):
     areas.async_get_area, labels.async_get_label = areas.get, labels.get
     helpers = module(
         "homeassistant.helpers",
         area_registry=module("a", EVENT_AREA_REGISTRY_UPDATED="area", async_get=lambda hass: areas),
         label_registry=module("l", EVENT_LABEL_REGISTRY_UPDATED="label", async_get=lambda hass: labels),
         device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device", async_get=lambda hass: devices),
-        issue_registry=ISSUES,
+        issue_registry=issues,
     )
-    modules = {
+    # The layer also knows other kinds and serves pages; nothing here uses that.
+    others = {f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "entities", "accounts", "connections", "documents", "proxy", "release", "mqtt", "serve")}
+    panel = load_panel("registry_policy", others | {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": helpers,
-        # The layer also knows entities and accounts and connections and serves pages; nothing here uses that.
-        "test_ha_panel.ha.entities": Mock(KINDS={}),
-        "test_ha_panel.ha.accounts": Mock(KINDS={}),
-        "test_ha_panel.ha.connections": Mock(KINDS={}),
-        "test_ha_panel.ha.documents": Mock(KINDS={}),
-        "test_ha_panel.ha.proxy": Mock(KINDS={}),
-        "test_ha_panel.ha.release": Mock(KINDS={}),
-        "test_ha_panel.ha.mqtt": Mock(KINDS={}),
-        "test_ha_panel.ha.serve": Mock(),
-    }
-    with patch.dict(sys.modules, modules):
-        home = importlib.import_module("test_ha_panel.ha.home")
-        policy = importlib.import_module("test_ha_panel.registry_policy")
-    return lambda hass, store, logger: policy.RegistryPolicy(home.Home(hass), store, logger)
+    })
+    panel.accounts = others["test_ha_panel.ha.accounts"]
+    return panel
 
 
-class Hass:
-    def __init__(self):
-        self.bus = SimpleNamespace(async_listen=Mock())
-        self.config_entries = SimpleNamespace(async_entries=lambda: [SimpleNamespace(entry_id="entry-1")])
+MAC = ("mac", "00:00:00:00:00:01")
+PLUG = {"ref": {"connection": list(MAC)}, "name": "Example Plug", "area_id": "area_a"}
+DOCUMENT = {"areas": {"area_a": {"name": "Area A", "icon": "mdi:sofa"}}, "labels": {"label_a": {"name": "Label A"}}, "devices": [PLUG]}
 
 
-DOCUMENT = {
-    "areas": {"area_a": {"name": "Area A", "icon": "mdi:sofa"}},
-    "labels": {"label_a": {"name": "Label A"}},
-    "devices": [{"ref": {"connection": ["mac", "00:00:00:00:00:01"]}, "name": "Example Plug", "area_id": "area_a"}],
-}
+def changed(**fields):
+    return DOCUMENT | fields
 
 
-class RegistryPolicyTest(unittest.IsolatedAsyncioTestCase):
-    async def test_creates_names_places_and_waits_for_late_devices(self):
-        areas, labels, devices = Named("id"), Named("label_id"), Devices()
-        store = SimpleNamespace(read=lambda *args: (json.dumps(DOCUMENT).encode(), "", ""))
-        logger = Mock()
-        policy = load(areas, labels, devices)(Hass(), store, logger)
-        await policy.reconcile()
-        self.assertEqual((areas.get("area_a").name, areas.get("area_a").icon), ("Area A", "mdi:sofa"))
-        self.assertEqual(labels.get("label_a").name, "Label A")
-        self.assertEqual(policy.status["missing"], [DOCUMENT["devices"][0]["ref"]])
-        logger.warning.assert_not_called()
-        ISSUES.async_delete_issue.assert_called_with(policy.home.hass, "ha_panel", "unapplied_registry")
+class RegistryTest(ContractCase):
+    section, document = "registry", "registry.json"
 
-        devices.entries[("mac", "00:00:00:00:00:01")] = SimpleNamespace(id="device-1", name_by_user=None, area_id=None)
-        await policy.reconcile()
-        self.assertEqual(devices.updates, [("device-1", {"name_by_user": "Example Plug", "area_id": "area_a"})])
-        self.assertEqual(policy.status, {"failures": [], "missing": []})
-        ISSUES.async_delete_issue.assert_called_with(policy.home.hass, "ha_panel", "unapplied_registry")
-        writes = areas.writes, labels.writes
-        await policy.reconcile()
-        # Applying the same configuration again writes nothing.
-        self.assertEqual((len(devices.updates), areas.writes, labels.writes), (1, *writes))
+    def setUp(self):
+        super().setUp()
+        self.issues, self.areas, self.labels, self.devices = Mock(), Named("id"), Named("label_id"), Devices()
+        self.hass = SimpleNamespace(is_stopping=False, state="running", bus=SimpleNamespace(async_listen=Mock()),
+                                    config_entries=SimpleNamespace(async_entries=lambda: [SimpleNamespace(entry_id="entry-1")]))
+        self.panel = load(self.issues, self.areas, self.labels, self.devices)
 
-        plug = devices.entries[("mac", "00:00:00:00:00:01")]
-        devices.entries[("mac", "00:00:00:00:00:01")] = [plug, SimpleNamespace(id="device-2")]
-        await policy.reconcile()
-        self.assertEqual(policy.status["failures"], [{"device": DOCUMENT["devices"][0]["ref"], "error": "Matches 2 devices"}])
+    async def start(self, **options):
+        self.areas.writes = self.labels.writes = 0
+        self.devices.updates.clear()
+        await super().start(**options)
+
+    def writes(self):
+        return self.areas.writes, self.labels.writes, self.devices.updates
+
+    def plug(self):
+        return self.devices.entries.setdefault(MAC, SimpleNamespace(id="device-1", name_by_user=None, area_id=None))
+
+    async def installed(self):
+        self.plug()
+        self.declare(DOCUMENT)
+        await self.start()
+
+    async def test_creates_and_names_and_waits_for_a_late_device(self):
+        self.declare(DOCUMENT)
+        await self.start()
+        self.assertEqual((self.areas.get("area_a").name, self.areas.get("area_a").icon, self.labels.get("label_a").name), ("Area A", "mdi:sofa", "Label A"))
+        # Waiting is no failure: nothing is reported, and it is looked for again.
+        self.assertEqual((self.problems(), len(self.runner.pending)), ([], 1))
+        self.assertIsNotNone(self.runner.retry_timer.task)
+        self.logger.info.assert_called_once_with("Items wait for Home Assistant", extra={"section": "registry", "count": 1})
+        self.plug()
+        found = dict(call.args for call in self.hass.bus.async_listen.call_args_list)["device"]
+        # A device found while Home Assistant starts gets its turn once it started.
+        self.hass.state = "starting"
+        await found(None)
+        self.assertEqual(self.devices.updates, [])
+        self.hass.state = "running"
+        await found(None)
+        self.assertEqual(self.devices.updates, [("device-1", {"name_by_user": "Example Plug", "area_id": "area_a"})])
+        self.assertEqual(self.runner.pending, [])
+
+    async def test_an_area_the_home_had_not_saved_when_it_was_killed_is_made_again(self):
+        self.declare(changed(devices=[]))
+        await self.start(saved=False)
+        self.assertEqual((self.store.recorded_items("registry")[0], self.runner.pending), ({}, []))
+        # Killed: the next start has a home without the area and no memory of the last one.
+        self.runner = None
+        del self.areas.entries["area_a"]
+        await self.start()
+        self.assertEqual(self.areas.get("area_a").name, "Area A")
+        # Saved this time, so a deletion in Home Assistant stays.
+        del self.areas.entries["area_a"]
+        await self.start()
+        self.assertIsNone(self.areas.get("area_a"))
+
+    async def test_names_change_places(self):
+        names = lambda *order: {"areas": {f"area_{key}": {"name": name} for key, name in zip("abc", order)},
+                                "labels": {f"label_{key}": {"name": name} for key, name in zip("abc", order)}, "devices": []}
+        self.declare(names("One", "Two", "Three"))
+        await self.start()
+        # Two change places, then three in a circle, then one moves on to a name that another gives up.
+        for order in (("Two", "One", "Three"), ("Three", "Two", "One"), ("One", "Three", "Two"), ("Two", "Three", "Four"), ("Three", "Four", "Two"), ("Two", "Three", "Four"), ("Three", "Four", "Five")):
+            with self.subTest(order=order):
+                self.declare(names(*order))
+                await self.start()
+                await self.runner.attempt()
+                for registry in (self.areas, self.labels):
+                    self.assertEqual(tuple(entry.name for entry in registry.entries.values()), order)
+                self.assertEqual((self.problems(), self.runner.pending), ([], []))
+        # A new area takes the name of one that is removed.
+        document = names("Three", "Four", "Five")
+        for entries in (document["areas"], document["labels"]):
+            entries["new"] = entries.pop(next(iter(entries)))
+        self.declare(document)
+        await self.start()
+        self.assertEqual((self.areas.get("new").name, self.areas.get("area_a"), self.problems()), ("Three", None, []))
+
+    async def test_a_name_an_undeclared_area_has_is_reported_and_moves_nothing(self):
+        self.areas.async_create("mine").name = "Mine"
+        self.declare(changed(devices=[]))
+        await self.start()
+        self.declare(changed(areas={"area_a": {"name": "Mine"}}, devices=[]))
+        await self.start()
+        self.assertEqual((self.areas.get("area_a").name, self.areas.get("mine").name), ("Area A", "Mine"))
+        self.assertEqual([problem["item"] for problem in self.problems()], ["area/area_a"])
+
+    async def test_a_removal_saved_right_after_the_area_was_made_is_not_lost(self):
+        self.declare(changed(devices=[]))
+        await self.start(saved=False)
+        content = json.dumps(changed(areas={}, devices=[])).encode()
+        self.store.save(self.section, self.document, content, self.store.current_revision(self.section, self.document))
+        await self.runner.saved(self.section)
+        self.assertIsNone(self.areas.get("area_a"))
+
+    async def test_what_was_applied_is_recorded_when_the_home_stops_or_after_a_while(self):
+        self.declare(changed(devices=[]))
+        await self.start(saved=False)
+        self.panel.Home(self.hass).when_saved(30, self.runner.record_saved)
+        await dict(call.args for call in self.hass.bus.async_listen.call_args_list)["close"](None)
+        self.assertEqual(sorted(self.store.recorded_items("registry")[0]), ["area/area_a", "label/label_a"])
+
+    async def test_nothing_is_created_before_onboarding_makes_its_own_areas(self):
+        self.panel.accounts.onboarded.return_value = False
+        self.declare(DOCUMENT)
+        await self.start(owner="missing")
+        self.assertEqual((self.writes(), self.problems(), len(self.runner.pending)), ((0, 0, []), [], 3))
+        self.panel.accounts.onboarded.return_value = True
+        await self.runner.attempt()
+        self.assertEqual(set(self.areas.entries), {"area_a"})
+
+    async def test_edits_made_in_home_assistant_survive_an_unchanged_contract(self):
+        await self.installed()
+        self.areas.get("area_a").name, self.labels.get("label_a").icon, self.plug().area_id = "Den", "mdi:tag", None
+        await self.start()
+        self.assertEqual(self.writes(), (0, 0, []))
+
+    async def test_only_the_changed_field_is_applied(self):
+        await self.installed()
+        self.areas.get("area_a").name, self.plug().area_id = "Den", None
+        self.declare(changed(areas={"area_a": {"name": "Area A", "icon": "mdi:bed"}}, devices=[PLUG | {"name": "Lamp"}]))
+        await self.start()
+        self.assertEqual((self.areas.get("area_a").name, self.areas.get("area_a").icon), ("Den", "mdi:bed"))
+        self.assertEqual(self.devices.updates, [("device-1", {"name_by_user": "Lamp"})])
+        self.assertEqual(self.preserved(), [])
+
+    async def test_the_contract_wins_a_conflict_and_the_edit_is_preserved(self):
+        await self.installed()
+        self.areas.get("area_a").name = "Den"
+        self.declare(changed(areas={"area_a": {"name": "Area One", "icon": "mdi:sofa"}}))
+        await self.start()
+        self.assertEqual(self.areas.get("area_a").name, "Area One")
+        self.assertEqual([json.loads(document) for document in self.preserved()], [{"areas": {"area_a": {"name": "Den", "icon": "mdi:sofa"}}, "labels": {}, "devices": []}])
+
+    async def test_a_value_cleared_in_home_assistant_is_an_edit_and_an_ambiguous_device_is_none(self):
+        await self.installed()
+        self.areas.get("area_a").icon = None
+        self.devices.entries[MAC] = [self.plug(), SimpleNamespace(id="device-2")]
+        self.declare(changed(areas={"area_a": {"name": "Area A", "icon": "mdi:bed"}}, devices=[PLUG | {"name": "Lamp"}]))
+        await self.start()
+        self.assertEqual([json.loads(document) for document in self.preserved()], [{"areas": {"area_a": {"name": "Area A"}}, "labels": {}, "devices": []}])
+
+    async def test_a_new_home_keeps_no_copy_of_its_own_default_areas(self):
+        self.areas.async_create("area_a").name = "Default"
+        self.declare(DOCUMENT)
+        await self.start(owner="missing")
+        self.assertEqual((self.areas.get("area_a").name, self.preserved()), ("Area A", []))
+
+    async def test_removals_delete_areas_and_labels_and_reset_devices(self):
+        await self.installed()
+        self.areas.async_create("area_b")
+        self.declare({"areas": {}, "labels": {}, "devices": []})
+        await self.start()
+        self.assertEqual((set(self.areas.entries), self.labels.entries), ({"area_b"}, {}))
+        self.assertEqual(self.devices.updates, [("device-1", {"name_by_user": None, "area_id": None})])
+        self.assertEqual(self.runner.pending, [])
+
+    async def test_devices_leave_an_area_before_it_is_deleted_and_a_missing_one_is_done(self):
+        await self.installed()
+        order = []
+        self.areas.async_delete = lambda key: order.append(("area", list(self.devices.updates)))
+        self.declare({"areas": {}, "labels": {}, "devices": []})
+        await self.start()
+        self.assertEqual(order, [("area", [("device-1", {"name_by_user": None, "area_id": None})])])
+        self.declare(DOCUMENT)
+        await self.start()
+        self.devices.entries.clear()
+        self.declare(changed(devices=[]))
+        await self.start()
+        self.assertEqual(self.runner.pending, [])
+
+    async def test_a_value_home_assistant_never_had_is_no_edit(self):
+        self.areas.async_create("area_a").name = "Area A"
+        self.declare(DOCUMENT)
+        await self.start()
+        self.assertEqual((self.areas.get("area_a").icon, self.preserved()), ("mdi:sofa", []))
+
+    async def test_a_removed_field_goes_back_to_the_default(self):
+        await self.installed()
+        self.declare(changed(areas={"area_a": {"name": "Area A"}}, devices=[{"ref": PLUG["ref"], "name": "Example Plug"}]))
+        await self.start()
+        self.assertIsNone(self.areas.get("area_a").icon)
+        self.assertEqual(self.devices.updates, [("device-1", {"area_id": None})])
+
+    async def test_an_ambiguous_device_or_missing_area_fails_alone(self):
+        self.devices.entries[MAC] = [self.plug(), SimpleNamespace(id="device-2")]
+        self.declare(DOCUMENT)
+        await self.start()
+        self.assertEqual([problem["error"] for problem in self.problems()], ["Matches 2 devices"])
+        self.assertIsNotNone(self.areas.get("area_a"))
 
     async def test_child_devices_are_found_and_updated_through_their_own_registry_calls(self):
-        devices = Devices()
-        devices.children[(("example", "child"), "entry-1")] = SimpleNamespace(id="child-1", name_by_user=None, area_id=None)
-        document = {"areas": {}, "labels": {}, "devices": [{"ref": {"identifier": ["example", "child"]}, "name": "Example Lamp"}]}
-        store = SimpleNamespace(read=lambda *args: (json.dumps(document).encode(), "", ""))
-        policy = load(Named("id"), Named("label_id"), devices)(Hass(), store, Mock())
-        await policy.reconcile()
-        self.assertEqual(devices.updates, [("child-1", {"name_by_user": "Example Lamp"})])
-        self.assertEqual(policy.status, {"failures": [], "missing": []})
+        self.devices.children[(("example", "child"), "entry-1")] = SimpleNamespace(id="child-1", name_by_user=None, area_id=None)
+        self.declare(changed(devices=[{"ref": {"identifier": ["example", "child"]}, "name": "Example Lamp"}]))
+        await self.start()
+        self.assertEqual(self.devices.updates, [("child-1", {"name_by_user": "Example Lamp"})])
 
-    async def test_watches_start_and_every_kind_it_declares(self):
-        policy = load(Named("id"), Named("label_id"), Devices())(Hass(), Mock(), Mock())
-        policy.register()
-        events = [call.args[0] for call in policy.home.hass.bus.async_listen.call_args_list]
-        self.assertEqual(events, ["started", "area", "label", "device"])
+    async def test_an_export_has_what_the_home_has(self):
+        await self.installed()
+        self.areas.get("area_a").name, self.plug().name_by_user = "Den", None
+        del self.labels.entries["label_a"]
+        actual = json.loads((await self.runner.actual())["registry"])
+        self.assertEqual(actual, {"areas": {"area_a": {"name": "Den", "icon": "mdi:sofa"}}, "labels": {}, "devices": [{"ref": PLUG["ref"], "area_id": "area_a"}]})
+        self.panel.section.validate_registry(json.dumps(actual).encode())
+
+    async def test_an_export_leaves_out_what_was_neither_declared_nor_set(self):
+        self.plug()
+        self.declare(changed(devices=[{"ref": PLUG["ref"], "name": "Example Plug"}]))
+        await self.start()
+        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [{"ref": PLUG["ref"], "name": "Example Plug"}])
+        self.plug().name_by_user = None
+        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [])
+
+    async def test_a_document_survives_decoding_and_encoding(self):
+        section = self.panel.section
+        self.assertEqual(json.loads(section.encode(section.decode(json.dumps(DOCUMENT).encode()))), DOCUMENT)
+
+
+if __name__ == "__main__":
+    unittest.main()

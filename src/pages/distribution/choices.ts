@@ -12,7 +12,8 @@ export function createDistributionChoices(entities: Entities, registry: Registry
   const ids = [...new Set([...registry.entityIds(), ...Object.keys(entities)])];
   const named = (id: string) => registry.entity(id)?.name ?? entities[id]?.name ?? id;
   const references = ids.map((id) => ({
-    value: referenceFor(id, registry),
+    // What the hub resolves with Home Assistant is the unique ID there; without one, the entity ID.
+    value: registry.entity(id)?.uniqueId ? referenceFor(id, registry) : { entityId: id },
     label: `${named(id)} (${id})`,
   }));
   const names = ids.map((id) => ({ value: named(id), label: named(id) }));

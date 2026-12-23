@@ -1,0 +1,5 @@
+{
+  "alice": { "name": "Alice", "group": "owner" },
+  "bob": { "name": "Bob", "group": "user" },
+  "example-service": { "name": "Example service", "group": "read-only" }
+}

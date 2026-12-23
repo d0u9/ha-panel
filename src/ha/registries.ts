@@ -5,23 +5,35 @@ import type { RegistryEntries, RegistryKind } from "../core/registry";
 import { listCollection } from "./list";
 import { useCollection } from "./use-collection";
 
+// Some unique IDs start with a secret: those of a phone's sensors with its webhook ID, with which
+// anyone can send readings for the phone. It goes no further than here.
+const secretPrefix = /^[0-9a-f]{64}_/;
+
+function identity(uniqueId: string) {
+  return secretPrefix.test(uniqueId)
+    ? { uniqueOnDevice: uniqueId.replace(secretPrefix, "") }
+    : { uniqueId };
+}
+
 function labelIds(value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("Invalid registry labels.");
   return value.map(requiredString);
 }
 
-function integrationDomains(value: unknown): string[] {
-  if (value === undefined) return [];
+function identifiers(value: unknown) {
+  if (value === undefined) return { integrationDomains: [] };
   if (!Array.isArray(value)) throw new Error("Invalid device identifiers.");
-  const domains = value.map((identifier) => {
+  const pairs = value.map((identifier) => {
     if (!Array.isArray(identifier) || identifier.length !== 2) {
       throw new Error("Invalid device identifier.");
     }
-    requiredString(identifier[1]);
-    return requiredString(identifier[0]);
+    return [requiredString(identifier[0]), requiredString(identifier[1])] as const;
   });
-  return Array.from(new Set(domains));
+  return {
+    integrationDomains: Array.from(new Set(pairs.map(([domain]) => domain))),
+    integrationId: pairs.length === 1 ? pairs[0][1] : undefined,
+  };
 }
 
 export const registryDefinitions: {
@@ -39,7 +51,7 @@ export const registryDefinitions: {
         id: requiredString(entity_id),
         registryId: requiredString(row.id),
         platform: requiredString(row.platform),
-        uniqueId: requiredString(row.unique_id),
+        ...identity(requiredString(row.unique_id)),
         name: optionalString(row.name),
         originalName: optionalString(row.original_name),
         icon: optionalString(row.icon),
@@ -59,7 +71,7 @@ export const registryDefinitions: {
         id: requiredString(row.id),
         name:
           optionalString(row.name_by_user) ?? optionalString(row.name) ?? requiredString(row.id),
-        integrationDomains: integrationDomains(row.identifiers),
+        ...identifiers(row.identifiers),
         manufacturer: optionalString(row.manufacturer),
         model: optionalString(row.model),
         softwareVersion: optionalString(row.sw_version),

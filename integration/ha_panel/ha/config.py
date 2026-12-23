@@ -20,8 +20,7 @@ CONFIG_SCHEMA = vol.Schema(
         vol.Required("title"): cv.string,
         vol.Required("users"): {cv.string: [cv.string]},
         vol.Optional("n8n"): vol.Schema({vol.Required("base_url"): n8n_url, vol.Required("token"): cv.string}),
-        vol.Optional("desired"): cv.string,
-        vol.Optional("credentials"): cv.string,
+        vol.Optional("contract"): cv.string,
     })},
     extra=vol.ALLOW_EXTRA,
 )

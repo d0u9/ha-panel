@@ -1,10 +1,10 @@
-"""Apply administrator-authored areas, labels and device placement."""
+"""The administrator-authored areas, labels and device placement."""
 
-import asyncio
 import json
 
+from .items import Items, item_changes
 from .store import InvalidData, Section, valid_string
-from .wanted import FAILED, WAITING, Area, Device, Label
+from .wanted import Area, Device, Label
 
 SECTION = "registry"
 FILE = "registry.json"
@@ -55,55 +55,53 @@ def validate_registry(content):
     decode_registry(content)
 
 
-DEFINITION = Section(FILE, validate_registry, default=EMPTY)
+def decode(content):
+    """Return the areas and labels, then the devices placed in them, each under a key that names its kind."""
+    document = decode_registry(content)
+    return (
+        {f"area/{key}": entry for key, entry in document["areas"].items()}
+        | {f"label/{key}": entry for key, entry in document["labels"].items()}
+        | {device_key(device["ref"]): {name: value for name, value in device.items() if name != "ref"} for device in document["devices"]}
+    )
 
 
-def declared(document):
-    """Yield each declared object with the key it is reported under; areas come before the devices placed in them."""
-    for kind, wanted, entries in (("area", Area, document["areas"]), ("label", Label, document["labels"])):
-        for key, entry in entries.items():
-            yield kind, key, wanted(key, **entry)
-    for device in document["devices"]:
-        yield "device", device["ref"], Device(device["ref"], {field: value for field, value in device.items() if field != "ref"})
+def device_key(ref):
+    (kind, pair), = ref.items()
+    return f"device/{kind}/{json.dumps(pair)}"
 
 
-class RegistryPolicy:
-    def __init__(self, home, store, logger):
-        self.home = home
-        self.store = store
-        self.logger = logger
-        self.lock = asyncio.Lock()
-        self.status = {"failures": [], "missing": []}
+def device_ref(name):
+    kind, _, pair = name.partition("/")
+    return {kind: json.loads(pair)}
 
-    def register(self):
-        self.home.watch((Area, Label, Device), self.reconcile)
 
-    async def reconcile(self):
-        async with self.lock:
-            content, _, _ = await asyncio.to_thread(self.store.read, SECTION, FILE)
-            try:
-                document = decode_registry(content)
-            except InvalidData as error:
-                self.report({"failures": [{"error": str(error)}], "missing": []})
-                return
-            failures, missing = [], []
-            for kind, key, wanted in declared(document):
-                outcome = await self.home.ensure(wanted)
-                if outcome.state == WAITING:
-                    missing.append(key)
-                elif outcome.state == FAILED:
-                    failures.append({kind: key, "error": outcome.reason})
-            self.report({"failures": failures, "missing": missing})
-
-    def report(self, status):
-        # Every run reports: an issue stored by an earlier HA run clears on the first clean run.
-        self.home.report(SECTION, status["failures"])
-        if status == self.status:
-            return
-        self.status = status
-        if status["failures"]:
-            self.logger.warning("Registry configuration not fully applied", extra=status)
-        elif status["missing"]:
-            self.logger.info("Registry configuration waits for objects HA does not have yet", extra=status)
+def encode(items):
+    document = {"areas": {}, "labels": {}, "devices": []}
+    for key, item in items.items():
+        kind, _, name = key.partition("/")
+        # Only a device's area may be declared as none.
+        item = {field: value for field, value in item.items() if value is not None or field == "area_id"}
+        if kind == "device":
+            document["devices"] += [{"ref": device_ref(name)} | item] if item else []
         else:
-            self.logger.info("Registry configuration applied")
+            document[f"{kind}s"][name] = item
+    return json.dumps(document).encode()
+
+
+def wanted(change, _secrets):
+    kind, _, name = change.key.partition("/")
+    item = change.item
+    if kind == "device":
+        whole = change.before is None or change.after is None
+        return Device(device_ref(name), item if whole else {field: item.get(field) for field in change.fields})
+    return {"area": Area, "label": Label}[kind](name, item["name"], item.get("icon"), None if change.before is None else change.fields)
+
+
+def fields(found):
+    if isinstance(found, Device):
+        return found.settings
+    return {"name": found.name, "icon": found.icon}
+
+
+ITEMS = Items(decode, encode, item_changes, wanted, fields, (Area, Label, Device), unique=lambda key: None if key.startswith("device/") else "name")
+DEFINITION = Section(FILE, validate_registry, default=EMPTY, items=ITEMS)

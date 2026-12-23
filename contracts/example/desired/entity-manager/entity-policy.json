@@ -1,0 +1,7 @@
+[
+  {
+    "ref": { "domain": "sensor", "platform": "esphome", "uniqueId": "example-battery" },
+    "settings": { "labels": ["battery"], "area_id": "living_room" }
+  },
+  { "ref": { "entityId": "sensor.example_uptime" }, "hidden": true }
+]

@@ -27,10 +27,9 @@ export const entityPolicyFile = "entity-policy.json";
 export const entityPolicySection = "entity-manager";
 
 export function referenceFor(id: string, registry: RegistryModel): EntityReference {
-  const entry = registry.entity(id);
-  return entry?.platform && entry.uniqueId
-    ? { domain: entityDomain(id), platform: entry.platform, uniqueId: entry.uniqueId }
-    : { entityId: id };
+  const platform = registry.entity(id)?.platform;
+  const uniqueId = registry.uniqueId(id);
+  return platform && uniqueId ? { domain: entityDomain(id), platform, uniqueId } : { entityId: id };
 }
 
 export function referenceKey(ref: EntityReference) {

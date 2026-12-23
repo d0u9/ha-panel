@@ -1,27 +1,24 @@
-"""Exercise reconciliation with an invented HA registry."""
+"""Exercise the entity section, from the contract to an invented HA entity registry."""
 
-import importlib
+import asyncio
 import json
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
-from support import module
+from support import ContractCase, load_panel, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 
 
-ISSUES = Mock()
-
-
-def load_policy(registry, available_areas):
+def load(issues, registry, available_areas):
     package = module("test_ha_panel", __path__=[str(ROOT)])
     entity_registry = module(
         "homeassistant.helpers.entity_registry",
         EVENT_ENTITY_REGISTRY_UPDATED="entity_registry_updated",
         async_get=lambda hass: registry,
+        async_entries_for_device=lambda registry, device, include_disabled_entities: registry.on_device,
         RegistryEntryDisabler=str,
         RegistryEntryHider=str,
     )
@@ -42,10 +39,12 @@ def load_policy(registry, available_areas):
         "homeassistant.exceptions": module("homeassistant.exceptions", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module(
             "homeassistant.helpers", entity_registry=entity_registry,
-            area_registry=area_registry, label_registry=label_registry, issue_registry=ISSUES,
-            device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device_registry_updated"),
+            area_registry=area_registry, label_registry=label_registry, issue_registry=issues,
+            device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device_registry_updated",
+                                   async_get=lambda hass: SimpleNamespace(async_get_devices=lambda identifiers: hass.devices.get(next(iter(identifiers)), []))),
         ),
         # The layer also knows accounts and connections and serves pages; nothing here uses that.
+        "test_ha_panel.ha.onboarding": Mock(KINDS={}),
         "test_ha_panel.ha.accounts": Mock(KINDS={}),
         "test_ha_panel.ha.connections": Mock(KINDS={}),
         "test_ha_panel.ha.documents": Mock(KINDS={}),
@@ -54,10 +53,9 @@ def load_policy(registry, available_areas):
         "test_ha_panel.ha.mqtt": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
     }
-    with patch.dict(sys.modules, modules):
-        home = importlib.import_module("test_ha_panel.ha.home")
-        policy = importlib.import_module("test_ha_panel.entity_policy")
-    return lambda hass, store: policy.EntityPolicy(home.Home(hass), store)
+    panel = load_panel("entity_policy", modules)
+    panel.accounts = modules["test_ha_panel.ha.accounts"]
+    return panel
 
 
 class Registry:
@@ -66,7 +64,7 @@ class Registry:
         self.updates = []
 
     def async_get_entity_id(self, domain, platform, unique_id):
-        if self.entry and (domain, platform, unique_id) == ("sensor", "example", "example-unique"):
+        if self.entry and (domain, platform, unique_id) == ("sensor", "example", "example/unique"):
             return self.entry.entity_id
         return None
 
@@ -80,49 +78,224 @@ class Registry:
         return self.entry
 
 
-class ReconciliationTest(unittest.IsolatedAsyncioTestCase):
-    async def test_discovery_retries_independent_settings_and_renames_idempotently(self):
-        registry = Registry()
-        areas = set()
-        ref = {"domain": "sensor", "platform": "example", "uniqueId": "example-unique"}
-        rules = [{"ref": ref, "hidden": True, "settings": {
-            "area_id": "example-area", "name": "Example renamed",
-            "new_entity_id": "sensor.example_renamed", "disabled_by": None,
-        }}]
-        store = SimpleNamespace(read=lambda *args: (json.dumps(rules).encode(), "", "application/json"))
+REF = {"domain": "sensor", "platform": "example", "uniqueId": "example/unique"}
+SETTINGS = {"area_id": "area_a", "name": "Example renamed", "new_entity_id": "sensor.example_renamed", "labels": ["b", "a"], "disabled_by": None}
+OTHER = {"ref": {"entityId": "sensor.example_other"}, "hidden": True}
 
-        hass = SimpleNamespace(bus=SimpleNamespace(async_listen=Mock()))
-        policy = load_policy(registry, areas)(hass, store)
-        policy.register()
-        self.assertEqual(hass.bus.async_listen.call_count, 4)
-        listener = Mock()
-        stop = policy.subscribe(listener)
 
-        await policy.reconcile()
-        self.assertEqual(registry.updates, [])
-        self.assertEqual(policy.status["missing"], [ref])
-        ISSUES.async_delete_issue.assert_called_with(hass, "ha_panel", "unapplied_entity-manager")
-        registry.entry = SimpleNamespace(
-            entity_id="sensor.example_original", area_id=None, name=None, disabled_by="user"
-        )
-        await policy.reconcile()
-        self.assertEqual(registry.entry.name, "Example renamed")
-        self.assertEqual(registry.entry.entity_id, "sensor.example_renamed")
-        self.assertIsNone(registry.entry.disabled_by)
-        self.assertEqual(policy.status["failures"][0]["ref"], ref)
-        self.assertIn("area_id", policy.status["failures"][0]["errors"])
-        areas.add("example-area")
-        await policy.reconcile()
-        self.assertEqual(registry.entry.area_id, "example-area")
-        self.assertEqual(policy.status, {"failures": [], "missing": []})
-        ISSUES.async_delete_issue.assert_called_with(hass, "ha_panel", "unapplied_entity-manager")
-        update_count = len(registry.updates)
-        await policy.reconcile()
-        self.assertEqual(len(registry.updates), update_count)
-        store.read = lambda *_: (b"{}", None, None)
-        await policy.reconcile()
-        self.assertEqual(policy.status["error"], "Invalid entity policy.")
-        self.assertIn("Invalid entity policy.", ISSUES.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
+SECRET, EARLIER = "0123456789abcdef" * 4, "fedcba9876543210" * 4
+
+
+def rule(**settings):
+    return {"ref": REF, "settings": settings}
+
+
+class EntityTest(ContractCase):
+    section, document = "entity-manager", "entity-policy.json"
+
+    def setUp(self):
+        super().setUp()
+        self.issues, self.registry, self.areas = Mock(), Registry(), {"area_a"}
+        self.hass = SimpleNamespace(is_stopping=False, state="running", bus=SimpleNamespace(async_listen=Mock()), devices={},
+                                    config_entries=SimpleNamespace(async_get_entry=lambda _id: SimpleNamespace(data={"example_id": SECRET})))
+        self.panel = load(self.issues, self.registry, self.areas)
+
+    async def start(self, **options):
+        self.registry.updates.clear()
+        await super().start(**options)
+
+    def discover(self, **fields):
+        self.registry.entry = SimpleNamespace(**({"entity_id": "sensor.example_original", "area_id": None, "name": None, "icon": None,
+                                                  "labels": set(), "hidden_by": None, "disabled_by": "user"} | fields))
+        return self.registry.entry
+
+    def written(self):
+        return {name: value for _, settings in self.registry.updates for name, value in settings.items()}
+
+    def test_only_entity_ids_are_unique(self):
+        unique = self.panel.section.ITEMS.unique
+        self.assertEqual({key: unique(key) for key in self.panel.section.decode(json.dumps([rule(name="A", new_entity_id="sensor.a")]).encode())},
+                         {f"{json.dumps(REF, sort_keys=True)}/name": None, f"{json.dumps(REF, sort_keys=True)}/new_entity_id": "value"})
+
+    async def test_settings_wait_for_their_entity_and_fail_alone(self):
+        self.areas.clear()
+        self.declare([rule(**SETTINGS) | {"hidden": True}, OTHER])
+        await self.start()
+        shown = Mock()
+        stop = self.runner.subscribe(self.panel.section.status, shown)
+        # What only the panel hides needs nothing from the home; waiting is no failure.
+        self.assertEqual((len(self.runner.pending), self.problems()), (len(SETTINGS), []))
+        entry = self.discover()
+        await self.runner.attempt()
+        self.assertEqual((entry.name, entry.entity_id, entry.labels, entry.disabled_by), ("Example renamed", "sensor.example_renamed", {"a", "b"}, None))
+        failure = {"failures": [{"ref": REF, "errors": {"area_id": "Area is missing."}}]}
+        self.assertEqual([call.args[0] for call in shown.call_args_list], [{"failures": []}, failure])
+        # Told once, however often it is tried.
+        await self.runner.attempt()
+        self.assertEqual(shown.call_count, 2)
+        self.areas.add("area_a")
+        await self.runner.attempt()
+        self.assertEqual((entry.area_id, self.runner.pending, shown.call_args.args[0]), ("area_a", [], {"failures": []}))
         stop()
-        self.assertEqual(policy.listeners, set())
-        self.assertTrue(rules[0]["hidden"])
+        self.assertEqual(self.runner.listeners, {})
+
+    async def test_an_entity_whose_unique_id_starts_with_a_secret_is_named_by_its_device(self):
+        ref = {"domain": "sensor", "platform": "example", "uniqueId": "example-phone/battery_level"}
+        self.declare([{"ref": ref, "settings": {"name": "Battery"}}])
+        await self.start()
+        self.assertEqual((len(self.runner.pending), self.problems()), (1, []))
+        # The app registered twice; the entity of the earlier registration is still there.
+        entry = self.discover()
+        entry.__dict__.update(domain="sensor", platform="example", config_entry_id="entry-1", unique_id=f"{EARLIER}_battery_level")
+        self.registry.on_device = [entry]
+        self.hass.devices[("example", "example-phone")] = [SimpleNamespace(id="device-1")]
+        await self.runner.attempt()
+        self.assertEqual((len(self.runner.pending), entry.name), (1, None))
+        entry.unique_id = f"{SECRET}_battery_level"
+        await self.runner.attempt()
+        self.assertEqual((self.runner.pending, entry.name), ([], "Battery"))
+        self.assertNotIn(SECRET, json.dumps(json.loads((await self.runner.actual())["entity-manager"])))
+
+    def test_a_unique_id_that_starts_with_a_secret_is_refused_without_quoting_it(self):
+        with self.assertRaises(self.panel.section.InvalidData) as refused:
+            self.panel.section.validate_policy(json.dumps([{"ref": REF | {"uniqueId": f"{SECRET}_battery_level"}, "hidden": True}]).encode())
+        self.assertNotIn(SECRET, str(refused.exception))
+
+    async def test_edits_made_in_home_assistant_survive_and_only_a_changed_setting_is_applied(self):
+        entry = self.discover(disabled_by=None)
+        self.declare([rule(**SETTINGS)])
+        await self.start()
+        # The entity ID and empty labels of a new entity are no edits.
+        self.assertEqual(self.preserved(), [])
+        entry.name, entry.area_id = "Edited", None
+        await self.start()
+        self.assertEqual(self.written(), {})
+        self.declare([rule(**SETTINGS | {"labels": ["a"], "icon": "mdi:eye"})])
+        await self.start()
+        self.assertEqual((self.written(), entry.name, self.preserved()), ({"labels": {"a"}, "icon": "mdi:eye"}, "Edited", []))
+
+    async def test_the_contract_wins_a_conflict_and_the_edit_is_preserved(self):
+        entry = self.discover(disabled_by=None)
+        self.declare([rule(name="One", disabled_by=None)])
+        await self.start()
+        entry.name = "Edited"
+        self.declare([rule(name="Two", disabled_by=None)])
+        await self.start()
+        self.assertEqual((entry.name, [json.loads(document) for document in self.preserved()]), ("Two", [[rule(name="Edited")]]))
+
+    async def test_a_setting_first_declared_as_none_keeps_a_copy_of_what_it_clears(self):
+        self.discover()
+        self.declare([rule(disabled_by=None)])
+        await self.start()
+        self.assertEqual([json.loads(document) for document in self.preserved()], [[rule(disabled_by="user")]])
+
+    async def test_removed_settings_go_back_to_the_default_except_the_entity_id(self):
+        entry = self.discover()
+        self.declare([rule(**SETTINGS), OTHER])
+        await self.start()
+        self.declare([])
+        await self.start()
+        self.assertEqual((entry.name, entry.area_id, entry.labels, entry.entity_id), (None, None, set(), "sensor.example_renamed"))
+        self.assertEqual((self.runner.pending, self.store.recorded_items("entity-manager")[0]), ([], {}))
+
+    async def test_an_export_has_the_values_of_the_home_and_keeps_those_it_cannot_tell(self):
+        entry = self.discover()
+        self.declare([rule(name="One", labels=["a"], disabled_by=None), OTHER])
+        await self.start()
+        entry.name, entry.labels, entry.disabled_by = "Edited", {"b", "a"}, "integration"
+        actual = json.loads((await self.runner.actual())["entity-manager"])
+        self.assertEqual(actual, [rule(name="Edited", labels=["a", "b"], disabled_by=None), OTHER])
+        self.registry.entry = None
+        self.assertEqual(json.loads((await self.runner.actual())["entity-manager"]), [rule(name="One", labels=["a"], disabled_by=None), OTHER])
+
+    async def test_a_save_starts_from_what_the_home_has(self):
+        entry = self.discover(disabled_by=None)
+        self.declare([rule(name="One", icon="mdi:eye")])
+        await self.start()
+        entry.name = "Edited"
+        shown = json.loads((await self.runner.actual("entity-manager"))["entity-manager"])
+        self.assertEqual(shown, [rule(name="Edited", icon="mdi:eye")])
+
+        async def save(document):
+            self.registry.updates.clear()
+            self.store.save(self.section, self.document, json.dumps(document).encode(), self.store.current_revision(self.section, self.document))
+            await self.runner.saved(self.section)
+
+        await save([rule(name="Edited", icon="mdi:tag")])
+        self.assertEqual((self.written(), entry.name), ({"icon": "mdi:tag"}, "Edited"))
+        # Going back to the value first applied is a change too.
+        entry.name = "Edited again"
+        await save([rule(name="Edited", icon="mdi:tag")])
+        self.assertEqual((self.written(), self.preserved()), ({"name": "Edited"}, []))
+
+        self.assertEqual(await self.runner.actual("other"), {})
+
+    async def test_a_save_leaves_what_is_still_pending_compared_with_what_was_applied(self):
+        entry = self.discover(disabled_by=None)
+        self.declare([rule(area_id="area_a")])
+        await self.start()
+        self.declare([rule(area_id="area_b")])
+        await self.start()
+        entry.area_id = "area_c"
+        await self.runner.saved(self.section)
+        (_, applied), = self.store.recorded_items(self.section)[0].items()
+        self.assertEqual((applied, len(self.runner.pending)), ({"value": "area_a"}, 1))
+
+    async def test_displaced_edits_of_one_contract_share_a_copy(self):
+        entry = self.discover(disabled_by=None)
+        self.declare([rule(name="One", icon="mdi:eye")])
+        await self.start()
+        entry.name, entry.icon = "Edited", "mdi:pencil"
+        self.declare([rule(name="Two", icon="mdi:tag")])
+        await self.start()
+        self.assertEqual([json.loads(document) for document in self.preserved()], [[rule(name="Edited", icon="mdi:pencil")]])
+
+    async def test_nothing_is_replaced_without_its_copy(self):
+        entry = self.discover(disabled_by=None)
+        self.declare([rule(name="One")])
+        await self.start()
+        entry.name = "Edited"
+        self.declare([rule(name="Two")])
+        self.panel.store.PanelStore.preserve_conflict, preserve = Mock(side_effect=PermissionError(13, "Permission denied")), self.panel.store.PanelStore.preserve_conflict
+        await self.start()
+        self.assertEqual((entry.name, [problem["error"] for problem in self.problems()]), ("Edited", ["The files could not be used: Permission denied."]))
+        self.panel.store.PanelStore.preserve_conflict = preserve
+        await self.runner.attempt()
+        self.assertEqual((entry.name, len(self.preserved()), self.runner.pending), ("Two", 1, []))
+
+    async def test_many_changes_of_the_home_are_answered_by_one_attempt(self):
+        self.declare([rule(name="One")])
+        await self.start()
+        attempts, attempt = [], self.runner.attempt
+
+        async def counted():
+            attempts.append(1)
+            await attempt()
+
+        self.runner.attempt = counted
+        await self.runner.lock.acquire()
+        changes = [asyncio.create_task(self.runner.changed()) for _ in range(20)]
+        await asyncio.sleep(0)
+        self.runner.lock.release()
+        await asyncio.gather(*changes)
+        await self.runner.changed()
+        self.assertEqual(len(attempts), 2)
+
+    async def test_nothing_is_set_before_onboarding(self):
+        self.discover()
+        self.panel.accounts.onboarded.return_value = False
+        self.declare([rule(**SETTINGS)])
+        await self.start(owner="missing")
+        self.assertEqual((self.written(), self.problems()), ({}, []))
+
+    async def test_an_unreadable_document_is_shown(self):
+        self.declare([])
+        await self.start()
+        path = self.root / "data/entity-manager/entity-policy.json"
+        path.write_text("{}")
+        await self.runner.saved("entity-manager")
+        self.assertEqual(self.panel.section.status(self.runner.pending), {"failures": [], "error": "Invalid entity policy."})
+
+
+if __name__ == "__main__":
+    unittest.main()

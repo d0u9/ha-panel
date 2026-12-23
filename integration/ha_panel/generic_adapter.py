@@ -1,13 +1,9 @@
-"""Device declarations of an integration with no adapter of its own: the device is only confirmed."""
+"""Device declarations of an integration with no adapter of its own: the device is confirmed, with its key when it is encrypted."""
 
 
 def valid(device):
-    return set(device) == {"mac"}
+    return {"mac"} <= set(device) <= {"mac", "encrypted"} and isinstance(device.get("encrypted", False), bool)
 
 
-def requires_secret(_device, _keyed):
-    return False
-
-
-def export_device(device, _keyed):
-    return device
+def requires_secret(device):
+    return device.get("encrypted", False)

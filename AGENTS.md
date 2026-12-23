@@ -249,17 +249,22 @@ that a sensor, attribute, value type, service or operation is present.
   documented identities and relationships. Never guess a replacement from a
   similar name, device class or location. A new or unknown kind must remain
   discoverable, with generic handling for the capabilities actually available.
-- **Continuous reconciliation of desired configuration.** On startup, after a
-  connection is restored, after relevant HA discovery or registry changes, and
-  after an administrator changes configuration, reconcile the authored desired
-  state with the current HA state. Apply supported, resolvable settings
-  idempotently. An empty inventory, missing reference, unavailable entity,
-  unsupported capability or partially applied configuration must not prevent
-  startup or the independent configuration of other objects. Report unresolved,
-  unsupported and failed settings, preserve the authored intent, and retry
+- **Change-driven reconciliation of desired configuration.** Apply to HA only
+  what changed in the authored desired state since it was last applied,
+  removals included, and apply each change once. An unchanged declaration is
+  never enforced again: edits made in HA survive restarts, reconnects,
+  reinstalls and upgrades. When both changed the same value, the authored state
+  wins and the displaced version is preserved. Never touch an object that was
+  never declared. Apply supported, resolvable settings idempotently. An empty
+  inventory, missing reference, unavailable entity, unsupported capability or
+  partially applied configuration must not prevent startup or the independent
+  configuration of other objects. Report unresolved, unsupported and failed
+  settings, preserve the authored intent, and retry what is not applied yet
   when the relevant conditions change. Disappearance alone must never delete
   authored configuration or silently redirect it to another object. An
   administrator can explicitly reassign or remove an unresolved reference.
+  [Startup and deployment](docs/project.md#startup-and-deployment) defines the
+  details.
 - **Reproducible configuration across deployments.** Export authored desired
   configuration and its required assets through a complete, declarative
   configuration contract that the configuration repository can supply on a
@@ -283,7 +288,8 @@ and caches remain project-local; exported layouts go to the user-selected
 destination. HA owns its runtime state. Test HA data is rebuildable and may live on the operating-system disk without backups. This exception does not apply to production.
 
 The integration owns `/config/ha_panel/data/` and its authenticated interface, including
-`.applied-desired.json` and `.conflicts/` (preserved versions until administrator resolution).
+`.applied-desired.json`, `.applied.json` (what was last applied; its existence marks an
+installation that is not new) and `.conflicts/` (preserved versions until administrator resolution).
 HA owns `/config/automations.yaml`, `/config/scripts.yaml` and `/config/scenes.yaml`.
 The integration applies declared replacements through `store.py` and reloads HA; edits in HA
 use those same files and export reads them directly. They remain on HA configuration storage.
@@ -362,12 +368,18 @@ registry).
   `src/backend/`; `src/backend/` only `src/core/` and `src/ha/channel.ts`;
   `src/ha/` only `src/core/`.
 - **Backend modules, from the bottom up.** `wanted.py`, `serving.py` and `retry.py` hold the
-  panel's terms and mechanisms and import nothing of the panel. `store.py` owns files and
-  knows no feature. `ha/` imports only `wanted.py` and `serving.py`. A feature module
-  (`environment.py`, `entity_policy.py`, `registry_policy.py`, `http_policy.py`,
-  `accounts.py`, `devices.py`, `integrations.py`, `native_yaml.py`) owns its section: its
-  rules, its `Section` and its reconciler. `api.py` and `distribution.py` serve the frontend.
-  `__init__.py` alone lists the features and connects them.
+  panel's terms and mechanisms and import nothing of the panel. `store.py` owns files and knows no
+  feature. `ha/` imports only `wanted.py` and `serving.py`. A feature module (`environment.py`,
+  `entity_policy.py`, `registry_policy.py`, `http_policy.py`, `accounts.py`, `devices.py`,
+  `integrations.py`, `native_yaml.py`) owns its section: its rules, its `Section` and its
+  reconciler; a change-driven one (`accounts.py`, `registry_policy.py`, `entity_policy.py`,
+  `devices.py`, `integrations.py`, `http_policy.py`) has `Items` in place of a reconciler.
+  `items.py` says what differs and what is pending, `onboard.py` (startup) completes the first-run
+  setup of a new home, `reconcile.py` (startup) merges the contract,
+  and `run.py` (runtime) applies what is pending. `api.py` and `distribution.py` serve the
+  frontend. `features.py` alone lists the features. `contract.py` validates a contract with them
+  and `check.py` is its command; neither needs a running HA. `installed.py` marks an installation
+  that is not new. `__init__.py` connects everything.
 - **Three parts, one meeting place each.** Frontend, backend and Home Assistant
   meet only at the [declared boundaries](docs/project.md#boundaries). New code
   never adds an HA import, field, event or command outside the compatibility
@@ -412,7 +424,8 @@ registry).
 ## Logging
 
 - **Backend:** Python's `logging`, the standard facade; HA binds it and its configuration sets
-  level and destination. Only `__init__.py` creates the logger and passes it on.
+  level and destination. Only `__init__.py` creates the logger and passes it on. HA prints only the
+  message, so that logger appends the record's fields through `log_fields.py`.
 - **Browser:** `Logger` in `src/core/log.ts`, read with `useLogger` and silent by default.
   `src/main.tsx` binds it to the console through `src/app/console-logger.ts`; the browser
   filters by level.
@@ -459,4 +472,4 @@ rules kept by review. Keep it current with every change.
 
 A change that cannot keep a rule adds its line here.
 
-- None.
+- Change-driven reconciliation: in `store.py` a changed section that is not change-driven replaces the whole stored section.

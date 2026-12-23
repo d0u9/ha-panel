@@ -1,12 +1,17 @@
 """Register the home's editable YAML documents as sections of the configuration package."""
 
 import asyncio
+from functools import partial
 
 import yaml
 
 from .retry import PendingRetry
 from .store import InvalidData, Section
 from .wanted import APPLIED, FAILED, LoadedDocument
+
+
+# The type of each document's content; the entries of a list are told apart by their id.
+SHAPES = {"automations": list, "scripts": dict, "scenes": list}
 
 
 def validate_yaml(content, expected):
@@ -16,13 +21,17 @@ def validate_yaml(content, expected):
         raise InvalidData("Invalid YAML document.") from error
     if document is not None and not isinstance(document, expected):
         raise InvalidData("Invalid YAML document shape.")
+    if isinstance(document, list):
+        ids = [str(entry["id"]) for entry in document if isinstance(entry, dict) and entry.get("id")]
+        if len(ids) != len(document) or len(ids) != len(set(ids)):
+            raise InvalidData("Every entry needs an id of its own.")
+
+
+DEFINITIONS = {name: Section(f"{name}.yaml", partial(validate_yaml, expected=shape), default=str(shape()).encode()) for name, shape in SHAPES.items()}
 
 
 def sections(home):
-    return {
-        document.name: Section(document.file.name, lambda value, shape=document.shape: validate_yaml(value, shape), external_path=document.file)
-        for document in home.current(LoadedDocument)
-    }
+    return {document.name: DEFINITIONS[document.name]._replace(external_path=document.file) for document in home.current(LoadedDocument)}
 
 
 class NativeYamlPolicy:

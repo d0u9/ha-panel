@@ -8,6 +8,10 @@
       "title": "HA Panel {section} configuration is not fully applied",
       "description": "Some declared objects could not be updated in Home Assistant. HA Panel keeps the configuration and retries when the registries change or the configuration is saved. Objects Home Assistant has not discovered yet are not listed: their settings apply when they appear. Details: {details}"
     },
+    "concern": {
+      "title": "HA Panel found an account with more rights than declared",
+      "description": "HA Panel does not change this by itself. If you gave the rights in Home Assistant, ignore this. Otherwise change the account's group in Home Assistant. It is checked at every start. Details: {details}"
+    },
     "desired": {
       "title": "HA Panel {section} deployment package could not be applied",
       "description": "The deployment package could not be applied. Review the configuration and retry. Details: {details}"

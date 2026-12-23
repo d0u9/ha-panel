@@ -1,15 +1,14 @@
-"""Exercise account reconciliation against an invented HA user list."""
+"""Exercise the accounts section, from the contract to an invented HA user list."""
 
-import importlib
+import io
 import json
 from pathlib import Path
-import sys
-import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
+import zipfile
 
-from support import module
+from support import ContractCase, load_panel, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 
@@ -39,6 +38,8 @@ class Provider:
             raise InvalidAuth
 
     async def async_change_password(self, username, password):
+        if username not in self.passwords:
+            raise InvalidUser
         self.passwords[username] = password
         self.changed.append(username)
 
@@ -50,6 +51,17 @@ def login(username, provider="homeassistant"):
 def user(username, group="system-users", provider="homeassistant", **fields):
     values = {"id": f"id-{username}", "credentials": [login(username, provider)], "name": username.title(), "is_active": True, "is_owner": False, "system_generated": False}
     return SimpleNamespace(**(values | fields), groups=[SimpleNamespace(id=group)])
+
+
+def owner():
+    return user("alice", "system-admin", is_owner=True)
+
+
+# Every list names the owner.
+OWNER = {"alice": {"name": "Alice", "group": "owner"}}
+OWNER_PASSWORD = {"alice": "a-pass"}
+BOB = {"bob": {"name": "Bob", "group": "user"}}
+PASSWORDS = OWNER_PASSWORD | {"bob": "b-pass"}
 
 
 class Auth:
@@ -90,6 +102,7 @@ def load(issues, provider, onboarded):
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         # The layer also knows registries and connections and serves pages; nothing here uses that.
+        "test_ha_panel.ha.onboarding": Mock(KINDS={}),
         "test_ha_panel.ha.connections": Mock(KINDS={}),
         "test_ha_panel.ha.documents": Mock(KINDS={}),
         "test_ha_panel.ha.proxy": Mock(KINDS={}),
@@ -99,103 +112,295 @@ def load(issues, provider, onboarded):
         "test_ha_panel.ha.registries": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
     }
-    with patch.dict(sys.modules, modules):
-        home = importlib.import_module("test_ha_panel.ha.home")
-        return importlib.import_module("test_ha_panel.accounts"), home.Home, onboarding
+    panel = load_panel("accounts", modules)
+    panel.onboarding = onboarding
+    return panel
 
 
-class AccountPolicyTest(unittest.IsolatedAsyncioTestCase):
-    async def run_policy(self, users, declared, passwords, stored=None, onboarded=True):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        credentials = Path(folder.name, "credentials.json")
-        credentials.write_text(json.dumps({"accounts": passwords}))
-        store = SimpleNamespace(read=lambda *args: (json.dumps(declared).encode(), "", ""))
-        self.issues, self.provider, self.auth = Mock(), Provider(stored or {}), Auth(users)
-        self.hass = SimpleNamespace(auth=self.auth, bus=SimpleNamespace(async_listen=Mock()), async_create_task=Mock())
-        accounts, home, self.onboarding = load(self.issues, self.provider, onboarded)
-        self.logger = Mock()
-        self.policy = accounts.AccountPolicy(home(self.hass), store, self.logger, str(credentials))
-        await self.policy.reconcile()
+class AccountsTest(ContractCase):
+    section, document = "accounts", "accounts.json"
 
-    def problems(self):
-        return json.loads(self.issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])
+    def home(self, users, passwords=None, onboarded=True):
+        self.issues, self.provider, self.auth = Mock(), Provider(passwords or {}), Auth(users)
+        self.hass = SimpleNamespace(auth=self.auth, bus=SimpleNamespace(async_listen=Mock()), async_create_task=Mock(), is_stopping=False,
+                                    data={"ha_panel": {"user_save_seconds": 0}})
+        self.panel = load(self.issues, self.provider, onboarded)
 
-    async def test_missing_account_is_created_and_undeclared_one_deactivated(self):
-        owner = user("alice", "system-admin", is_owner=True)
-        await self.run_policy([owner, user("carol")], {"alice": {"name": "Alice", "group": "admin"}, "bob": {"name": "Bob", "group": "read-only"}},
-                              {"alice": "a-pass", "bob": "b-pass"}, {"alice": "a-pass"})
-        self.assertEqual(self.auth.created, [("Bob", ["system-read-only"])])
+    async def start(self, **options):
+        for writes in (self.auth.created, self.auth.updates, self.provider.changed):
+            writes.clear()
+        await super().start(**options)
+
+    def written(self):
+        return self.auth.created + self.auth.updates + self.provider.changed
+
+    async def installed(self, *others):
+        """An installation where alice, bob and others exist as declared."""
+        self.home([owner(), user("bob"), *others], PASSWORDS)
+        self.declare(OWNER | BOB, PASSWORDS)
+        await self.start()
+
+    async def test_only_what_the_contract_declares_is_touched_and_only_once(self):
+        self.home([owner(), user("carol")], OWNER_PASSWORD)
+        self.declare(OWNER | BOB, PASSWORDS)
+        await self.start()
+        self.assertEqual(self.written(), [("Bob", ["system-users"])])
         self.assertEqual(self.provider.passwords["bob"], "b-pass")
-        self.assertEqual(self.auth.updates, [("carol", {"is_active": False})])
-        self.issues.async_delete_issue.assert_called_once()
-        changes = [call.kwargs["extra"] for call in self.logger.info.call_args_list]
-        self.assertEqual(changes, [{"change": "deactivated"}, {"change": "created"}])
-        await self.policy.reconcile()
-        # Applying the same accounts again writes nothing.
-        self.assertEqual((len(self.auth.created), len(self.auth.updates), self.provider.changed, self.logger.info.call_count), (1, 1, [], 2))
+        self.assertEqual(self.runner.pending, [])
+        self.assertIsNone(self.runner.stop_listening)
+        await self.start()
+        self.assertEqual(self.written(), [])
 
-    async def test_logins_of_other_providers_and_system_users_are_left_alone(self):
-        await self.run_policy([user("carol", provider="command_line"), user("system", system_generated=True)], {}, {})
-        self.assertEqual(self.auth.updates, [])
+    async def test_edits_made_in_home_assistant_survive_an_unchanged_contract(self):
+        await self.installed()
+        bob = self.auth.users[1]
+        bob.name, bob.is_active, self.provider.passwords["bob"] = "Robert", False, "edited"
+        await self.start()
+        self.assertEqual((self.written(), bob.name, bob.is_active, self.provider.passwords["bob"]), ([], "Robert", False, "edited"))
 
-    async def test_changed_password_group_and_state_are_put_back(self):
-        await self.run_policy([user("bob", is_active=False)], {"bob": {"name": "Bob", "group": "read-only"}}, {"bob": "b-pass"}, {"bob": "edited"})
-        self.assertEqual(self.provider.changed, ["bob"])
-        self.assertEqual(self.auth.updates, [("bob", {"name": "Bob", "is_active": True, "group_ids": ["system-read-only"]})])
+    async def test_only_the_changed_field_is_applied(self):
+        await self.installed()
+        bob = self.auth.users[1]
+        bob.name, self.provider.passwords["bob"] = "Robert", "edited"
+        self.declare(OWNER | {"bob": {"name": "Bob", "group": "read-only"}}, PASSWORDS)
+        await self.start()
+        self.assertEqual(self.written(), [("bob", {"group_ids": ["system-read-only"]})])
+        self.assertEqual((bob.name, self.provider.passwords["bob"]), ("Robert", "edited"))
+        self.assertEqual(self.store.conflict_versions("accounts"), [])
 
-    async def test_owner_keeps_its_group_and_account_without_password_is_reported(self):
-        owner = user("alice", "system-admin", is_owner=True, name="Alice")
-        await self.run_policy([owner], {"alice": {"name": "Alice", "group": "user"}, "bob": {"name": "Bob", "group": "user"}}, {"alice": "a-pass"}, {"alice": "a-pass"})
-        self.assertEqual(self.auth.updates, [])
-        self.assertEqual(self.problems()["failures"], [{"account": "bob", "error": "No password in the credentials file."}])
+    async def test_the_contract_wins_a_conflict_and_the_edit_is_preserved(self):
+        await self.installed()
+        self.auth.users[1].name = "Robert"
+        self.declare(OWNER | {"bob": {"name": "Bobby", "group": "user"}}, PASSWORDS)
+        await self.start()
+        self.assertEqual(self.written(), [("bob", {"name": "Bobby"})])
+        self.assertEqual([json.loads(document) for document in self.preserved()], [{"bob": {"name": "Robert", "group": "user"}}])
 
-    async def test_without_a_list_no_account_is_managed_but_an_empty_one_closes_them(self):
-        await self.run_policy([user("carol")], None, {})
-        self.assertEqual(self.auth.updates, [])
-        self.issues.async_create_issue.assert_not_called()
-        self.policy.store.read = lambda *args: (b"{}", "", "")
-        await self.policy.reconcile()
-        self.assertEqual(self.auth.updates, [("carol", {"is_active": False})])
+    async def test_a_removed_account_is_deactivated_and_one_never_declared_is_not(self):
+        await self.installed(user("carol"))
+        self.declare(OWNER, OWNER_PASSWORD)
+        await self.start()
+        self.assertEqual(self.written(), [("bob", {"is_active": False})])
+        self.declare(OWNER | BOB, PASSWORDS)
+        await self.start()
+        self.assertEqual(self.written(), [("bob", {"is_active": True})])
 
-    async def test_a_missing_document_reads_as_no_list(self):
-        accounts, _, _ = load(Mock(), Provider({}), True)
-        store = importlib.import_module("test_store").PanelStore
-        with tempfile.TemporaryDirectory() as folder:
-            content, _, _ = store(Path(folder).resolve(), {"accounts": accounts.DEFINITION}).read("accounts", "accounts.json")
-        self.assertIsNone(accounts.decode_accounts(content))
-        self.assertEqual(accounts.required_secrets(content), [])
+    async def test_the_first_contract_keeps_a_copy_of_what_it_replaces(self):
+        self.home([owner(), user("bob", name="Robert")], PASSWORDS)
+        self.declare(OWNER | BOB, PASSWORDS)
+        await self.start()
+        self.assertEqual(self.written(), [("bob", {"name": "Bob"})])
+        self.assertEqual(len(self.store.conflict_versions("accounts")), 1)
 
-    async def test_unreadable_configuration_is_reported_and_touches_no_account(self):
-        await self.run_policy([user("carol")], [], {})
-        self.assertEqual(self.auth.updates, [])
-        self.assertEqual(self.problems()["failures"], [{"error": "Invalid account configuration."}])
-        self.policy.store.read = lambda *args: (b"{}", "", "")
-        Path(self.policy.credentials).write_text("{broken")
-        await self.policy.reconcile()
-        self.assertEqual(self.auth.updates, [])
-        self.assertEqual(self.problems()["failures"], [{"error": "Credentials file is not JSON."}])
+    async def test_logins_of_other_providers_are_left_alone(self):
+        await self.installed(user("bob", provider="command_line", name="Other"))
+        self.assertEqual(json.loads((await self.runner.actual())["accounts"]), OWNER | BOB)
+        self.declare(OWNER, OWNER_PASSWORD)
+        await self.start()
+        self.assertEqual((self.written(), self.auth.users[2].is_active), ([("bob", {"is_active": False})], True))
 
-    async def test_nothing_is_touched_before_onboarding(self):
-        await self.run_policy([user("carol")], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, onboarded=False)
-        self.assertEqual((self.auth.created, self.auth.updates), ([], []))
-        self.policy.register()
-        (event, started), = (call.args for call in self.hass.bus.async_listen.call_args_list)
-        self.assertEqual(event, "started")
+    async def test_a_missing_section_folder_removes_nothing(self):
+        await self.installed()
+        (self.contract / "desired/accounts/accounts.json").unlink()
+        (self.contract / "desired/accounts").rmdir()
+        await self.start()
+        self.assertEqual((self.written(), self.stored()), ([], OWNER | BOB))
+
+    async def test_a_changed_password_is_applied_and_never_recorded(self):
+        await self.installed()
+        self.declare(OWNER | BOB, PASSWORDS | {"bob": "new-pass"})
+        await self.start()
+        self.assertEqual((self.written(), self.provider.passwords["bob"]), (["bob"], "new-pass"))
+        for path in (self.root / "data").rglob("*"):
+            if path.is_file():
+                self.assertNotIn(b"-pass", path.read_bytes())
+
+    async def test_panel_and_contract_changes_are_both_kept(self):
+        await self.installed()
+        edited = OWNER | {"bob": {"name": "Robert", "group": "user"}}
+        self.store.save("accounts", "accounts.json", json.dumps(edited).encode(), self.store.current_revision("accounts", "accounts.json"))
+        await self.runner.saved("accounts")
+        self.assertEqual(self.written(), [("bob", {"name": "Robert"})])
+        self.assertEqual(self.store.statuses()["accounts"]["status"], "modified")
+        self.declare(OWNER | {"bob": {"name": "Bob", "group": "admin"}}, PASSWORDS)
+        await self.start()
+        self.assertEqual(self.stored()["bob"], {"name": "Robert", "group": "admin"})
+        self.assertEqual(self.written(), [("bob", {"group_ids": ["system-admin"]})])
+
+    async def test_an_item_that_failed_or_was_interrupted_is_applied_by_the_next_start(self):
+        self.home([owner()], OWNER_PASSWORD)
+        self.declare(OWNER | BOB, PASSWORDS)
+        self.auth.async_create_user = AsyncMock(side_effect=RuntimeError("busy"))
+        await self.start()
+        self.assertEqual(self.problems(), [{"item": "bob", "error": "busy"}])
+        await self.runner.attempt()
+        # Logged once, and without the account's name.
+        self.logger.warning.assert_called_once_with("Items not applied", extra={"section": "accounts", "count": 1, "refused": []})
+        self.assertIsNotNone(self.runner.retry_timer.task)
+        del self.auth.async_create_user
+        await self.start()
+        self.assertEqual((self.written(), self.problems()), ([("Bob", ["system-users"])], []))
+
+    async def test_no_account_is_made_before_the_owner(self):
+        # Home Assistant would make the first one the owner.
+        self.home([])
+        self.declare(BOB | OWNER, PASSWORDS)
+        await self.start(owner="missing")
+        self.assertEqual((self.written(), self.problems(), len(self.runner.pending)), ([], [], 2))
+        self.auth.users.append(owner())
+        self.provider.passwords |= OWNER_PASSWORD
+        await self.runner.attempt()
+        self.assertEqual((self.auth.created, self.runner.pending), ([("Bob", ["system-users"])], []))
+
+    async def test_another_owner_is_refused_and_the_other_accounts_still_apply(self):
+        self.home([owner(), user("bob")], PASSWORDS)
+        self.declare({"alice": {"name": "Alice", "group": "admin"}, "bob": {"name": "Bob", "group": "owner"}, "carol": {"name": "Carol", "group": "user"}},
+                     PASSWORDS | {"carol": "c-pass"})
+        await self.start()
+        self.assertEqual(self.problems(), [{"item": "bob", "error": "Home Assistant has another owner."}])
+        self.assertEqual(self.written(), [("Carol", ["system-users"])])
+        # Only a changed declaration tries again.
+        self.assertIsNone(self.runner.retry_timer.task)
+
+    async def test_an_invalid_contract_or_unreadable_password_file_touches_nothing(self):
+        await self.installed()
+        self.declare(BOB, PASSWORDS)
+        await self.start()
+        self.assertEqual((self.written(), self.stored()), ([], OWNER | BOB))
+        self.assertEqual(self.problems(), [{"error": "Exactly one account must have the group owner, found 0."}])
+        self.declare(OWNER | BOB, PASSWORDS)
+        (self.contract / "credentials.json").write_text("{broken")
+        await self.start()
+        self.assertEqual((self.written(), self.problems()), ([], [{"error": "Credentials file is not JSON."}]))
+
+    async def test_a_missing_password_is_named_by_its_account(self):
+        self.home([owner()], OWNER_PASSWORD)
+        self.declare(OWNER | BOB, OWNER_PASSWORD)
+        await self.start()
+        self.assertEqual((self.written(), self.problems()), ([], [{"item": "bob", "error": "Its secret is missing in the credentials file."}]))
+
+    async def test_nothing_is_written_before_onboarding(self):
+        self.home([], onboarded=False)
+        self.declare(OWNER | BOB, PASSWORDS)
+        await self.start(owner="missing")
+        self.assertEqual((self.written(), self.problems(), len(self.runner.pending)), ([], [], 2))
+        started = dict(call.args for call in self.hass.bus.async_listen.call_args_list)["started"]
         await started(None)
-        self.onboarding.async_add_listener.assert_called_once()
-        self.onboarding.async_add_listener.call_args.args[1]()
-        self.hass.async_create_task.call_args.args[0].close()
+        self.panel.onboarding.async_add_listener.assert_called_once()
+
+    async def test_a_reset_home_gets_everything_again(self):
+        await self.installed()
+        self.home([owner()], OWNER_PASSWORD)
+        await self.start(owner="missing")
+        self.assertEqual(self.written(), [("Bob", ["system-users"])])
+
+    async def test_a_stored_list_in_the_older_format_is_replaced_and_preserved(self):
+        self.home([owner(), user("bob")], PASSWORDS)
+        self.declare(OWNER | BOB, PASSWORDS)
+        old = json.dumps({"alice": {"name": "Alice", "group": "admin"}} | BOB)
+        (self.root / "data/accounts").mkdir(parents=True)
+        (self.root / "data/accounts/accounts.json").write_text(old)
+        await self.start()
+        self.assertEqual((self.stored(), self.written()), (OWNER | BOB, []))
+        self.assertEqual(self.preserved(), [old])
+
+    async def test_an_unreadable_record_stops_every_change(self):
+        await self.installed()
+        self.declare(OWNER, OWNER_PASSWORD)
+        for record in ("{broken", '{"accounts": {"items": []}}', "[]"):
+            (self.root / "data/.applied.json").write_text(record)
+            with self.assertRaises(self.panel.store.InvalidData):
+                self.panel.store.PanelStore(self.root / "data", {}).recorded()
+        store = self.panel.store.PanelStore(self.root / "data", {"accounts": self.panel.section.DEFINITION})
+        pending = self.panel.reconcile.reconcile(self.contract, store, "existing")
+        self.assertEqual({item.state for item in pending}, {"refused"})
+        self.assertEqual((self.root / "data/.applied.json").read_text(), "[]")
+
+    async def test_without_a_contract_nothing_is_managed(self):
+        self.home([owner(), user("carol")])
+        await self.start(contract=False)
+        self.assertEqual((self.written(), self.problems()), ([], []))
+
+    async def test_an_export_has_the_accounts_as_the_home_has_them(self):
+        await self.installed(user("carol"))
+        self.auth.users[1].name = "Robert"
+        actual = await self.runner.actual()
+        self.assertEqual(json.loads(actual["accounts"]), OWNER | {"bob": {"name": "Robert", "group": "user"}})
+        with zipfile.ZipFile(io.BytesIO(self.store.export_package("accounts", actual))) as archive:
+            self.assertEqual(archive.read("accounts/accounts.json"), actual["accounts"])
+            self.assertEqual(archive.read("secrets-required").decode(), "accounts/alice\naccounts/bob")
+
+    async def test_an_account_gets_its_password_only_once_its_user_is_saved(self):
+        self.home([owner()], OWNER_PASSWORD)
+        self.declare(OWNER | BOB, PASSWORDS)
+        saves = []
+
+        async def saved(seconds):
+            saves.append((seconds, list(self.auth.created), "bob" in self.provider.passwords))
+
+        self.hass.data["ha_panel"]["user_save_seconds"] = 7
+        with patch.object(self.panel.ha.accounts.asyncio, "sleep", saved):
+            await self.start()
+        self.assertEqual(saves, [(7, [("Bob", ["system-users"])], False)])
+        self.assertEqual(self.provider.passwords["bob"], "b-pass")
+
+    async def test_nothing_is_created_or_recorded_while_home_assistant_stops(self):
+        self.home([owner()], OWNER_PASSWORD)
+        self.declare(OWNER | BOB, PASSWORDS)
+        self.hass.is_stopping = True
+        await self.start()
+        self.assertEqual((self.written(), self.store.recorded_items("accounts")), ([], ({}, {})))
+        # Stopping in the middle: no password without a saved user, and no record.
+        self.hass.is_stopping = False
+        create = self.auth.async_create_user
+
+        async def create_and_stop(*args, **options):
+            self.hass.is_stopping = True
+            return await create(*args, **options)
+
+        self.auth.async_create_user = create_and_stop
+        await self.start()
+        self.assertEqual(("bob" in self.provider.passwords, "bob" in self.store.recorded_items("accounts")[0]), (False, False))
+        self.auth.async_create_user, self.hass.is_stopping = create, False
+        await self.start()
+        self.assertEqual((self.provider.passwords["bob"], self.runner.pending, len(self.auth.users)), ("b-pass", [], 2))
+
+    async def test_a_recorded_account_whose_user_was_lost_is_finished_in_its_group(self):
+        await self.installed()
+        self.auth.users.pop()
+        await self.start()
+        self.assertEqual(self.auth.created, [("Bob", ["system-users"])])
+        # One deleted in Home Assistant has no password either and stays deleted.
+        self.auth.users.pop()
+        del self.provider.passwords["bob"]
+        await self.start()
+        self.assertEqual(self.written(), [])
+
+    async def test_an_account_with_more_rights_than_declared_is_shown_and_not_changed(self):
+        await self.installed(user("carol", "system-admin"))
+        self.auth.users[1].groups = [SimpleNamespace(id="system-users"), SimpleNamespace(id="system-admin")]
+        await self.start()
+        shown = [call.args[2] for call in self.issues.async_create_issue.call_args_list if call.kwargs["translation_key"] == "concern"]
+        self.assertEqual((shown, self.written()), (["concern_accounts_bob"], []))
+        # Declared so, it is no concern.
+        self.declare(OWNER | {"bob": {"name": "Bob", "group": "admin"}}, PASSWORDS)
+        await self.start()
+        self.assertNotIn("concern", [call.kwargs["translation_key"] for call in self.issues.async_create_issue.call_args_list])
 
     async def test_login_left_without_a_user_is_finished(self):
-        await self.run_policy([], {"bob": {"name": "Bob", "group": "user"}}, {"bob": "b-pass"}, {"bob": "stale"})
+        self.home([owner()], OWNER_PASSWORD | {"bob": "stale"})
+        self.declare(OWNER | BOB, PASSWORDS)
+        await self.start()
         self.assertEqual(self.auth.created, [("Bob", ["system-users"])])
         self.assertEqual(self.provider.passwords["bob"], "b-pass")
 
     def test_account_contract(self):
-        accounts, _, _ = load(Mock(), Provider({}), True)
-        accounts.validate(b'{"bob": {"name": "Bob", "group": "read-only"}}')
-        for content in (b'{"Bob": {"name": "Bob", "group": "user"}}', b'{"bob": {"name": "Bob", "group": "owner"}}', b'{"bob": {"name": "Bob"}}', b"[]"):
+        accounts = load(Mock(), Provider({}), True).section
+        accounts.validate(json.dumps(OWNER | {"bob": {"name": "Bob", "group": "read-only"}}).encode())
+        bob = {"name": "Bob", "group": "user"}
+        for document in (OWNER | {"Bob": bob}, OWNER | {"bob": {"name": "Bob", "group": "other"}}, OWNER | {"bob": {"name": "Bob"}},
+                         OWNER | {"bob": bob | {"group": "owner"}}, {"bob": bob}, {}, [], None):
+            content = json.dumps(document).encode()
             with self.assertRaises(accounts.InvalidData):
                 accounts.validate(content)
 

@@ -15,7 +15,7 @@ sys.modules[package.__name__] = package
 
 from ha_panel_api_test import accounts, api, devices, entity_policy, environment, http_policy, registry_policy  # noqa: E402
 from ha_panel_api_test.serving import Caller, Request, Route  # noqa: E402
-from ha_panel_api_test.store import PanelStore, Section  # noqa: E402
+from ha_panel_api_test.store import InvalidData, PanelStore, Section  # noqa: E402
 
 ALICE, BOB = Caller("alice", True), Caller("bob", False)
 RULES = json.dumps([{"ref": {"entityId": "sensor.example_temperature"}, "hidden": True}]).encode()
@@ -35,7 +35,7 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         native = Section("example.yaml", lambda _: None, external_path=Path(folder.name).resolve() / "example.yaml")
         self.store = PanelStore(Path(folder.name).resolve() / "data", {"example": native, entity_policy.SECTION: entity_policy.DEFINITION})
         self.reconciler, self.home = Mock(reconcile=AsyncMock()), Mock()
-        self.api = api.PanelApi(self.home, self.store, {"entity-manager": self.reconciler})
+        self.api = api.PanelApi(self.home, self.store, {"entity-manager": self.reconciler}, AsyncMock(return_value={}))
         self.offers = self.api.offers(None)
 
     async def call(self, method, path, caller=ALICE, params=None, **request):
@@ -60,6 +60,16 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         cancel()
         self.reconciler.reconcile.assert_awaited()
 
+    async def test_a_document_is_read_as_the_home_has_it_with_the_stored_revision(self):
+        stored = await self.call("get", "/{section}/{filename}", BOB, self.document())
+        self.api.actual = AsyncMock(return_value={"entity-manager": RULES})
+        read = await self.call("get", "/{section}/{filename}", BOB, self.document())
+        self.assertEqual((read.content, read.headers["ETag"]), (RULES, stored.headers["ETag"]))
+        self.api.actual.assert_awaited_once_with("entity-manager")
+        # What the home cannot tell completely is shown as stored.
+        self.api.actual = AsyncMock(return_value={"entity-manager": InvalidData("unreadable")})
+        self.assertEqual(await self.call("get", "/{section}/{filename}", BOB, self.document()), stored)
+
     async def test_refusals_have_their_own_status(self):
         put = ("put", "/{section}/{filename}")
         self.assertEqual((await self.call(*put, params=self.document(), content=RULES)).status, 428)
@@ -71,7 +81,7 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
 
     def test_only_what_every_page_shows_is_public(self):
         definitions = {module.SECTION: module.DEFINITION for module in (accounts, entity_policy, environment, http_policy, registry_policy)}
-        definitions[devices.SECTION] = devices.definition(None)
+        definitions[devices.SECTION] = devices.DEFINITION
         self.assertEqual({name for name, section in definitions.items() if section.public}, {"entity-manager", "environment"})
 
     async def test_a_section_save_needs_distinct_named_files(self):

@@ -1,11 +1,11 @@
-"""Apply administrator-authored reverse proxy settings."""
+"""The administrator-authored reverse proxy settings."""
 
-import asyncio
 import ipaddress
 import json
 
+from .items import Items, item_changes
 from .store import InvalidData, Section
-from .wanted import APPLIED, FAILED, WAITING, Outcome, Proxy
+from .wanted import Proxy
 
 SECTION = "http"
 FILE = "http.json"
@@ -34,30 +34,23 @@ def validate_http(content):
     decode_http(content)
 
 
-DEFINITION = Section(FILE, validate_http, default=EMPTY)
+def decode(content):
+    """The settings are one item with one field: they are tried together, so they change together."""
+    settings = decode_http(content)
+    return {"proxy": {"settings": settings}} if settings else {}
 
 
-class HttpPolicy:
-    def __init__(self, home, store, logger):
-        self.home = home
-        self.store = store
-        self.logger = logger
-        self.lock = asyncio.Lock()
+def encode(items):
+    return json.dumps(items["proxy"]["settings"] if items else {}).encode()
 
-    def register(self):
-        # Never earlier: applying restarts the home, and restarting before startup finishes leaves it half started.
-        self.home.watch((), self.reconcile)
 
-    async def reconcile(self):
-        async with self.lock:
-            content, _, _ = await asyncio.to_thread(self.store.read, SECTION, FILE)
-            try:
-                settings = decode_http(content)
-                outcome = await self.home.ensure(Proxy(settings)) if settings else Outcome(APPLIED)
-            except InvalidData as error:
-                outcome = Outcome(FAILED, str(error))
-            if outcome.state == WAITING:
-                self.logger.info("HTTP configuration not applied yet", extra={"reason": outcome.reason})
-            elif outcome.change:
-                self.logger.info("HTTP configuration changed", extra={"change": outcome.change})
-            self.home.report(SECTION, [{"error": outcome.reason}] if outcome.state == FAILED else [])
+def wanted(change, _secrets):
+    return Proxy(change.item["settings"])
+
+
+def fields(proxy):
+    return {"settings": proxy.settings}
+
+
+ITEMS = Items(decode, encode, item_changes, wanted, fields, (Proxy,), restarts=True)
+DEFINITION = Section(FILE, validate_http, default=EMPTY, items=ITEMS)

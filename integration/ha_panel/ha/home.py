@@ -1,27 +1,56 @@
 """The home as the panel sees it, backed by a running Home Assistant."""
 
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.const import EVENT_HOMEASSISTANT_CLOSE, EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.event import async_call_later
 
-from ..wanted import APPLIED, FAILED, Outcome
-from . import accounts, connections, documents, entities, mqtt, proxy, registries
+from ..wanted import APPLIED, FAILED, WAITING, Outcome
+from . import accounts, connections, documents, entities, mqtt, onboarding, proxy, registries
 from .issues import UNAPPLIED, report_issue
 from .release import check_release
 from .serve import serve, serve_file, serve_page
 
-KINDS = {kind: entry for module in (accounts, connections, documents, entities, mqtt, proxy, registries) for kind, entry in module.KINDS.items()}
+KINDS = {kind: entry for module in (accounts, connections, documents, entities, mqtt, onboarding, proxy, registries) for kind, entry in module.KINDS.items()}
+
+STOPPING = Outcome(WAITING, "Home Assistant is stopping.")
 
 
 class Home:
     def __init__(self, hass):
         self.hass = hass
 
+    def onboarded(self):
+        return accounts.onboarded(self.hass)
+
     async def ensure(self, wanted):
         """Bring one wanted object about and return its Outcome; an object already as wanted is not written."""
+        return await self.change(KINDS[type(wanted)], "ensure", wanted)
+
+    async def drop(self, wanted):
+        """Undo one wanted object and return its Outcome; one already gone is not touched."""
+        return await self.change(KINDS[type(wanted)], "drop", wanted)
+
+    async def change(self, kind, change, wanted):
+        if kind.after_onboarding and not self.onboarded():
+            return Outcome(WAITING, "Waiting for onboarding.")
+        if self.hass.is_stopping:
+            return STOPPING
         try:
-            return await KINDS[type(wanted)].ensure(self.hass, wanted) or Outcome(APPLIED)
+            outcome = await getattr(kind, change)(self.hass, wanted) or Outcome(APPLIED)
         except (ValueError, HomeAssistantError) as error:
-            return Outcome(FAILED, str(error))
+            outcome = Outcome(FAILED, str(error))
+        # What changes while Home Assistant stops may miss its last save, so it does not count as applied.
+        return STOPPING if self.hass.is_stopping else outcome
+
+    async def unfinished(self, wanted):
+        """Whether an interruption left this object half made; it is then made again."""
+        check = KINDS[type(wanted)].unfinished
+        return check is not None and await check(self.hass, wanted)
+
+    async def look(self, wanted):
+        """Return this object as the home has it, or None when it has none."""
+        return await KINDS[type(wanted)].look(self.hass, wanted)
 
     async def read(self, kind):
         """Return every object of this kind the home has."""
@@ -35,7 +64,9 @@ class Home:
         """Await changed() when an object of these kinds changes and once Home Assistant started and is set up; return the cancel."""
 
         async def run(*_event):
-            await changed()
+            # started() comes for what changes earlier. What is changed then is saved only minutes later.
+            if self.hass.state is CoreState.running:
+                await changed()
 
         async def started(_event):
             # Home Assistant offers no cancel for this listener; an empty cancels means the watch ended.
@@ -44,6 +75,21 @@ class Home:
 
         cancels = [self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, started)]
         cancels += [stop for kind in kinds for stop in KINDS[kind].listen(self.hass, run)]
+
+        def cancel():
+            while cancels:
+                cancels.pop()()
+
+        return cancel
+
+    def when_saved(self, seconds, saved):
+        """Await saved() once Home Assistant wrote what was changed until now, so many seconds later or once it stopped; return the cancel."""
+
+        async def run(_now):
+            cancel()
+            await saved()
+
+        cancels = [async_call_later(self.hass, seconds, run), self.hass.bus.async_listen(EVENT_HOMEASSISTANT_CLOSE, run)]
 
         def cancel():
             while cancels:

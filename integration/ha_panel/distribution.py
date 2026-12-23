@@ -12,8 +12,9 @@ class N8nUnavailable(Exception):
 
 
 class DistributionGateway:
-    def __init__(self, session, settings, timeout_seconds):
-        self.session = session
+    def __init__(self, open_session, settings, timeout_seconds):
+        # Opened when used: Home Assistant cannot open its session without a network, and the panel starts without one.
+        self.open_session = open_session
         self.settings = settings
         self.timeout_seconds = timeout_seconds
 
@@ -22,7 +23,7 @@ class DistributionGateway:
             raise N8nUnavailable("n8n is not configured.")
         path = f"/webhook/hub/distribution/ha/{operation}"
         try:
-            async with self.session.request(
+            async with self.open_session().request(
                 "GET" if block is None else "POST",
                 self.settings["base_url"] + path,
                 headers={"Authorization": f"Bearer {self.settings['token']}"},
@@ -35,7 +36,7 @@ class DistributionGateway:
                 if not isinstance(result, dict):
                     raise N8nUnavailable("Invalid n8n response.")
                 return result
-        except (ClientError, TimeoutError, ValueError) as error:
+        except (ClientError, OSError, ValueError) as error:
             # Only the kind: the text can name the address, which stays in the backend.
             raise N8nUnavailable(f"n8n is unavailable: {type(error).__name__}.") from error
 

@@ -13,7 +13,7 @@ with patch.dict(sys.modules, {"users_ha_panel": package, "homeassistant": None})
     users = importlib.import_module("users_ha_panel.users")
     wanted = importlib.import_module("users_ha_panel.wanted")
 
-ACCOUNTS = [wanted.ExistingAccount("alice", "id-alice", False), wanted.ExistingAccount("bob", "id-bob", True)]
+ACCOUNTS = [wanted.ExistingAccount("alice", "id-alice", False, True), wanted.ExistingAccount("bob", "id-bob", True, False)]
 
 
 class UsersTest(unittest.IsolatedAsyncioTestCase):

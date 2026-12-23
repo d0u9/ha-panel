@@ -12,6 +12,14 @@ class Kind(NamedTuple):
     read: Callable | None = None
     # The same for a kind Home Assistant answers at once, from any thread.
     current: Callable | None = None
+    # Async; returns the home's version of one wanted object, or None when it has none.
+    look: Callable | None = None
+    # Async; the counterpart of ensure. An object already gone is dropped.
+    drop: Callable | None = None
+    # Async; whether an interruption left this object half made in a way that must not stay.
+    unfinished: Callable | None = None
+    # Whether it waits for onboarding, which makes the owner and default areas and would clash with these.
+    after_onboarding: bool = False
 
 
 def on_events(*events):

@@ -51,10 +51,12 @@ def answered(handle):
 
 
 class PanelApi:
-    def __init__(self, home, store, reconcilers):
+    def __init__(self, home, store, reconcilers, actual):
         self.home = home
         self.store = store
         self.reconcilers = reconcilers
+        # Async; returns the documents of sections whose values the home has.
+        self.actual = actual
         self.listeners = set()
 
     def offers(self, policy_status):
@@ -82,7 +84,13 @@ class PanelApi:
         definition = self.store.sections.get(section)
         if definition and not definition.public and not request.caller.admin:
             raise Rejected(403)
-        content, version, mime = await asyncio.to_thread(self.store.read, section, request.params["filename"])
+        filename = request.params["filename"]
+        content, version, mime = await asyncio.to_thread(self.store.read, section, filename)
+        if definition and definition.items and filename == definition.document:
+            # As the home has it now, so that an edit starts from that; the revision stays the stored document's.
+            # What it cannot tell completely is shown as stored; the export reports why.
+            current = (await self.actual(section)).get(section)
+            content = current if isinstance(current, bytes) else content
         return Reply(content=content, mime=mime, headers=NO_STORE | {"ETag": version, "X-Content-Type-Options": "nosniff"})
 
     @answered
@@ -112,7 +120,7 @@ class PanelApi:
     @answered
     async def export(self, request):
         section = request.query.get("section")
-        content = await asyncio.to_thread(self.store.export_package, section)
+        content = await asyncio.to_thread(self.store.export_package, section, await self.actual())
         name = f"ha-panel-{section}.zip" if section else "ha-panel-config.zip"
         return Reply(content=content, mime="application/zip",
                      headers=NO_STORE | {"Content-Disposition": f'attachment; filename="{name}"'})

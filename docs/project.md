@@ -82,6 +82,280 @@ distribution configuration.
 - `panel.config` holds one section per subpage, read only by that subpage.
   It holds authored settings, never page data.
 
+## Startup and deployment
+
+The configuration repository places files; `ha_panel` does the rest inside Home Assistant. Nothing
+outside HA calls HA to set it up. This section is the decided design. Steps 1 and 2 of
+[its steps](#steps) and onboarding are implemented. Until the others are, [Data](#data) and Phase 4 describe what
+the code does, and this section wins where they differ.
+
+### Terms
+
+Use these words, and no synonyms, in code, documentation and messages.
+
+| Term       | Meaning                                                                                |
+| ---------- | -------------------------------------------------------------------------------------- |
+| contract   | The files the configuration repository supplies, in the format this repository defines |
+| check      | Validates the contract; needs no running HA                                            |
+| preflight  | The configuration repository's step in the container before HA starts                  |
+| seed files | The empty `automations.yaml`, `scripts.yaml` and `scenes.yaml` that HA needs to start  |
+| onboarding | HA's own first-run setup, which creates the owner; it happens once                     |
+| owner      | HA's own term for its first administrator; there is one, and it cannot be deactivated  |
+| reconcile  | Works out what changed since the contract was last applied, removals included          |
+| record     | What was last applied, kept in the panel data store                                    |
+| pending    | A change that is not applied to HA yet                                                 |
+
+### Who does what
+
+| Configuration repository                                    | This repository                                |
+| ----------------------------------------------------------- | ---------------------------------------------- |
+| Supplies the contract and mounts it read-only               | Defines the contract and its validation        |
+| Runs `check` before installation                            | Provides the `check` command                   |
+| Owns `preflight`: when it runs, and creating the seed files | Says how to recognise an existing installation |
+| Sends notifications, through an automation                  | Reports problems in Repairs                    |
+
+### Contract
+
+[The contract page](contract.md) defines what both sides rely on: the files, the `contract` setting,
+the `check` command, what `preflight` does and how it recognises a new installation.
+
+- On a new installation an invalid contract keeps HA from starting; nothing is running yet, so
+  nothing is lost. On an existing one HA always starts, whatever the contract holds.
+- Whether seed files exist does not say whether an installation is new: one may have been deleted.
+- `reconcile` uses the validation of `check`. On an existing installation a section that fails it is
+  `refused` and stays as last applied; the other sections still apply.
+
+### Phases
+
+| Phase     | Work                        | Afterwards                        |
+| --------- | --------------------------- | --------------------------------- |
+| Before HA | `preflight`                 | The process ends                  |
+| Startup   | `onboard`, then `reconcile` | Contract and secrets are released |
+| Runtime   | `run`, pages, saves         | Never reads `desired/`            |
+
+- Startup never writes the declared state to HA and never waits for a device or connection. It
+  works out the pending items and hands them on.
+- Most starts do nothing: onboarding is complete and the contract is unchanged.
+- Runtime code never imports startup code.
+
+### Handoff between phases
+
+Phases exchange data, never calls into each other. The data may change; the functions that
+exchange it are fixed.
+
+| From, to           | What is handed over                                                          |
+| ------------------ | ---------------------------------------------------------------------------- |
+| check, its caller  | exit code                                                                    |
+| onboard, reconcile | the owner: `created` at this start, `existing`, or `missing` with the reason |
+| startup, runtime   | one list of `Pending` items                                                  |
+
+A `Pending` item holds its section, its key, the wanted state or its removal, a reason and one of
+three states. It never holds a secret; `run` looks it up by the item.
+
+| State     | What `run` does                                                 |
+| --------- | --------------------------------------------------------------- |
+| `waiting` | Tries when HA changes accordingly, and every `retry_seconds`    |
+| `failed`  | Reports it and tries every `retry_seconds`                      |
+| `refused` | Reports it and does not try again until the declaration changes |
+
+The fixed functions:
+
+| Function                                               | Does                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `check(contract)`                                      | Returns the problems of a contract                                                   |
+| `onboard(contract, home, settings)`                    | Creates the owner, completes onboarding, returns the owner's state and why it failed |
+| `reconcile(contract, store, owner)`                    | Merges the contract into the store and returns the `Pending` items                   |
+| `run(pending, home, store, secrets, settings, logger)` | The one executor: applies, records, retries and reports items                        |
+| `changes(before, after)`                               | One pure function per section: the items that differ, removals included              |
+
+- `settings` is the data a phase needs: `onboarding.json` (time limit and language) for `onboard`,
+  `timing.json` for `run`.
+  `secrets` reads one secret by name when asked. The entry point passes both, and the logger.
+- Handoff goes one way: a later phase never calls an earlier one.
+- Sections only compute. No section has its own retry or HA subscription. When nothing is pending,
+  `run` holds neither.
+- `run` returns its one executor. A save in the panel stores the section and hands its changes to
+  it.
+- A new need changes the data, not this list. Adding a function, or changing what one takes or
+  returns, needs the user's approval.
+- The data changes in place, without versions: both sides ship in the same release.
+
+### Onboarding
+
+- Everything HA-specific is in the compatibility layer, `integration/ha_panel/ha/onboarding.py`:
+  the steps, their requests, the token, the session and the reason codes. `onboard` only asks the
+  home for an `Owner`, declared in `wanted.py`, through `ensure`, and learns whether it was created,
+  existed or is missing. When HA changes its onboarding, only that module changes.
+- `onboard` runs inside HA's process during `async_setup`, with a time limit, and issues its own
+  token through HA's authentication. It makes no login attempt, so HA logs no failed one.
+- It uses an HTTP session of its own. HA's shared session needs zeroconf and fails without network.
+- It continues from the first step that is not complete. When an interruption kept the owner's
+  password but lost the user, which HA saves later, that password is removed and the owner made again.
+  This is done also when every step is saved as complete. A home that has users but no owner is left
+  alone: HA makes only its first user the owner.
+- Accounts, areas, labels and device placement wait for onboarding: it creates the owner and default
+  areas, which would clash with declared ones made before it.
+- The language is `en`: HA derives the IDs of its default areas from it. Each user still chooses the
+  language of the interface. The language and the time limit are in `onboarding.json`.
+- A failure is logged once, as a warning with the step and a reason code, and HA starts. The log
+  names no account. HA's own wizard is then the way to finish; items wait until it is, and apply
+  without a restart.
+- A contract that names a different owner than HA has is `refused` for that item; the other items
+  still apply. Ownership is never transferred automatically.
+
+### What is reconciled
+
+```
+contract --if changed, merge--> stored sections --minus the record--> pending --run--> HA
+panel save ---------------------------^
+```
+
+- **Only a change is applied.** A section or secret that is unchanged is not compared with HA, so an
+  edit made in HA survives restarts, reinstalls and HA upgrades.
+- **Only the changed part is applied.** An item HA has but the contract never declared is never
+  touched.
+- **Each change is applied once.** After that HA may be edited freely. A device that is not
+  discovered yet stays pending until it appears, is set once and is then left alone.
+- **The contract wins a conflict.** There is one when the contract changes or removes something that
+  was also edited in HA or the panel. The displaced version goes to `data/.conflicts/` first. A home
+  that had no owner at this start was not edited: its own default areas are replaced without a copy.
+- **A failed or interrupted item stays pending.** The record changes per item, after it succeeded
+  and HA saved it: HA keeps a new area in memory for ten seconds or longer. An item is therefore
+  recorded `save_seconds` after the last change, when HA stops in order, or before the next save in
+  the panel. After a crash in between it is applied again, which changes nothing when HA has it, but
+  replaces an edit of the same item made in those seconds; its version is preserved.
+  Pending is always recomputed at startup from the stored sections and the record, never saved;
+  this also keeps panel saves and removals that were not applied yet.
+- **Nothing counts while HA stops.** What changes then may miss HA's last save, so it is neither
+  started nor recorded, and the next start does it.
+- **No account before the owner.** HA makes the first user the owner, whoever that is. While HA has
+  no owner, every account waits.
+- **No password without a user.** At sign-in HA makes a user of its own, an administrator, for a
+  password that has none. An account's user is therefore made and saved before its password, and one
+  found without its user is made again in its declared group, whatever the record says. An account
+  deleted in HA has no password left and stays deleted.
+- **More rights than declared are shown, not changed.** An account declared below administrator
+  that is one in HA is raised in Repairs at every start, one issue per account: HA does not say
+  whether an administrator or a sign-in gave the rights. Decided on 2026-12-24.
+- **A panel edit starts from what HA has.** The API gives a change-driven document with HA's current
+  values. A save therefore applies what the administrator changed, also when that is a value applied
+  before, and leaves the rest of HA alone.
+- **HA's own files.** Automations, scripts and scenes are stored only in HA's YAML files, so `run`
+  writes their entries there through `store.py` and reloads them. What is pending for them is the
+  merged contract minus the applied entries.
+- **MQTT.** The form of HA replaces the whole connection, so it also gets what stays, and stored
+  certificates are kept. A setting or secret that is no longer declared is cleared; an option is not,
+  because its default is not known. Which secret changed is not known either, so one changed secret
+  sets them all. A broker HA has but nothing declares is neither changed nor exported. HA tests the
+  connection before it takes new settings; from then on they are applied, and a broker that is
+  unreachable later is HA's to report.
+- **Order.** Areas and labels come before what refers to them. Removals run after every change,
+  backwards through the sections, so that nothing refers to an area when it is deleted. The proxy
+  settings come last, because they restart HA; items that only wait do not hold them back.
+  Onboarding does, for `retry_seconds`: a restart would cut it off, but the wizard may need the proxy
+  settings. They are recorded only after the restart confirms them; a failed trial is `refused`.
+- **Names that change places.** HA allows an area name, label name or entity ID only once. When
+  declared items hold each other's new one, `run` gives them another for the moment and tries again.
+  One that an undeclared object holds is reported, and nothing moves.
+- **What HA does not have is not set back.** A device or entity removed from the contract while HA
+  does not know it is done with: waiting for it would never end for a retired one. If it returns, HA
+  brings back the name and area it remembers.
+
+How finely `changes` compares:
+
+| Section                                     | Unit                                               |
+| ------------------------------------------- | -------------------------------------------------- |
+| accounts, registry, entity-manager, devices | each field of each item; each setting of an entity |
+| automations, scenes                         | the whole entry, by `id`; one without is refused   |
+| scripts                                     | the whole entry, by its name                       |
+| environment, http                           | the whole section                                  |
+| integrations                                | each setting, and the names of the secrets         |
+
+What a removal from the contract does:
+
+| Removed                   | In HA                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| Account                   | Deactivated, never deleted: its user ID and person link remain, HA ends its sign-ins |
+| Area, label               | Deleted                                                                              |
+| Automation, script, scene | Deleted                                                                              |
+| Device placement          | Its declared name and area go back to HA's default; the device stays                 |
+| Device, integration       | Its config entry is removed; adding it back means connecting it again                |
+| Entity setting            | Back to HA's default; an entity ID stays, because others refer to it                 |
+| A whole section folder    | Nothing: the section is no longer managed. An empty document removes all             |
+
+### Record
+
+- `/config/ha_panel/data/.applied.json`, written only by `store.py`: the contract last merged, each
+  applied item with its value, and the HA release series last accepted.
+- The recorded contents answer whether the contract changed and what changed. A hash of them is
+  computed when compared, never stored: it would be a second copy of the same fact.
+- Secrets are recorded only as salted `scrypt` hashes, to notice a changed one. HA keeps its own
+  password hashes under `/config` too. `run` reads `credentials.json` when it applies an item that
+  needs a secret, and keeps nothing.
+- When HA had no owner at this start (`created` or `missing`), HA is new or was reset, so the
+  recorded items are ignored and everything is applied again. The test is the owner, not whether
+  onboarding is complete: a new HA release may add an onboarding step to an existing home.
+- Change-driven sections neither read nor change the earlier `.applied-desired.json`. Once step 3 is
+  done nothing uses it, and an administrator may delete it. The first start with the new record
+  applies the whole contract and removes nothing. What it replaces goes to `data/.conflicts/`.
+- A stored section in an older format is replaced by the contract, and the file goes to
+  `data/.conflicts/`. Accepted on 2026-12-24 as an exception to refusing old data: the contract is
+  the source of the section, and nothing of the old file is read into the new one.
+
+### Export
+
+HA may differ from what the panel stored, so an export reads the actual values back for accounts,
+areas, labels, devices, entity settings, integrations and the proxy. An item that is still pending
+exports its stored value. An object the contract or panel never declared is not exported.
+
+### HA upgrades
+
+The new container starts on the same `/config`. The record is there, onboarding is complete and the
+contract is unchanged, so nothing is applied and no edit is lost.
+
+| After the upgrade                      | `ha_panel`                        | The administrator sees     |
+| -------------------------------------- | --------------------------------- | -------------------------- |
+| The release series is in `tested.json` | Works as usual                    | Nothing                    |
+| It is not                              | Shows pages, writes nothing to HA | A Repairs issue to confirm |
+| `ha_panel` cannot start                | Raises an error and stops         | HA's setup failure notice  |
+
+- HA itself always keeps running.
+- The pause belongs to `run`, not to an item: while paused it tries nothing, on no event or timer.
+  Contract changes and panel saves are still stored and pending. Confirming accepts that release
+  series; so does a panel release that lists it.
+- A new installation is not paused: it has no edits to lose, and without its proxy settings the
+  administrator may be unable to sign in and confirm.
+- Going back to an older HA needs a backup of `/config`. The record returns with it, and the next
+  start compares it with the current contract.
+- Issues are raised once HA has started, so that an automation that forwards them is listening.
+
+### Tests and guards
+
+- The fixed functions and their parameters equal the list above; runtime modules import no startup
+  module; no section module watches HA or retries; only `ha/onboarding.py` names an onboarding step
+  or request.
+- A repeated start with an unchanged contract calls nothing in HA. Each change and removal is tested
+  with an edit made in HA beside it, and with an interruption before the record is written.
+- `mise run compat` also covers an installation on an empty `/config`, and an upgrade from the
+  previous release that keeps edits made in HA, in the stable and beta images.
+- [The regression list](regression.md) holds the cases that need a real Home Assistant, and which of
+  them a change calls for.
+
+### Steps
+
+Each step is reviewed on its own, and updates the module list and storage policy in `AGENTS.md`, the
+[ownership table](ownership.md) and the guard inventory for what it adds.
+
+1. Section definitions that need no running HA, the contract format and `check` (done).
+2. The record, `changes`, `Pending` and `run`, with the accounts section (done).
+3. The other sections one by one, each with its removal and its export from HA (automations, scripts and
+   scenes remain).
+4. `onboard` (done), the pause after an upgrade, issues raised only once HA has started, and the
+   `compat` cases.
+
+The configuration repository then moves to the contract, adds `preflight` and the notification
+automation, and drops its setup script.
+
 ## Boundaries
 
 Three parts: the frontend, the backend and Home Assistant. Each pair meets in
@@ -113,23 +387,27 @@ terms; nothing else knows Home Assistant. No Home Assistant field, event,
 command, exception or object crosses the boundary. When Home Assistant changes
 how a capability works, only the layer changes.
 
-| Side    | Interface | Asks for                                                                                      |
-| ------- | --------- | --------------------------------------------------------------------------------------------- |
-| Browser | `session` | user ID, administrator, dark mode, openable pages                                             |
-| Browser | `home`    | entities with their value, names, placement and settings; area and label choices              |
-| Browser | `history` | the samples of one entity over a range                                                        |
-| Browser | `health`  | problems, updates, backup times and sources that could not be read                            |
-| Browser | `channel` | the signed-in connection `src/backend/` sends requests and receives messages through          |
-| Backend | `read`    | every object of one kind the home has                                                         |
-| Backend | `ensure`  | one wanted object; answers applied, waiting or failed with a reason                           |
-| Backend | `watch`   | a call when objects of given kinds change and once Home Assistant started; returns the cancel |
-| Backend | `report`  | a section's failures shown to administrators; none clears them                                |
-| Backend | `serve`   | pages and API handlers; a handler gets the user ID, the administrator flag and the content    |
+| Side    | Interface    | Asks for                                                                                      |
+| ------- | ------------ | --------------------------------------------------------------------------------------------- |
+| Browser | `session`    | user ID, administrator, dark mode, openable pages                                             |
+| Browser | `home`       | entities with their value, names, placement and settings; area and label choices              |
+| Browser | `history`    | the samples of one entity over a range                                                        |
+| Browser | `health`     | problems, updates, backup times and sources that could not be read                            |
+| Browser | `channel`    | the signed-in connection `src/backend/` sends requests and receives messages through          |
+| Backend | `read`       | every object of one kind the home has                                                         |
+| Backend | `ensure`     | one wanted object; answers applied, waiting or failed with a reason                           |
+| Backend | `drop`       | the counterpart of `ensure`; an account is deactivated, and one already gone is no error      |
+| Backend | `look`       | one wanted object as the home has it, or nothing                                              |
+| Backend | `unfinished` | whether an interruption left one object half made, so that it is made again                   |
+| Backend | `onboarded`  | whether HA's first-run setup is complete                                                      |
+| Backend | `watch`      | a call when objects of given kinds change and once Home Assistant started; returns the cancel |
+| Backend | `report`     | a section's failures shown to administrators; none clears them                                |
+| Backend | `serve`      | pages and API handlers; a handler gets the user ID, the administrator flag and the content    |
 
 - Browser results are loading, ready or failed with a reason. The browser
   interfaces only read. Their types are in `src/core/`: `session.ts`,
   `entity.ts`, `registry.ts`, `history.ts`, `health.ts` and `channel.ts`.
-- Backend kinds are area, label, device, entity, account, connected device, broker, proxy
+- Backend kinds are owner, area, label, device, entity, account, connected device, broker, proxy
   and YAML document. `wanted.py` declares them, and `serving.py` what `serve` offers; each has one entry in the
   layer's registry of kinds.
 - The layer uses Home Assistant's documented interfaces. A capability without
@@ -137,6 +415,10 @@ how a capability works, only the layer changes.
   - Proxy settings (`ha/proxy.py`): Home Assistant documents only its settings
     page. The panel uses the store behind that page. Accepted on 2026-12-22:
     without it every reinstall needs the setting made by hand.
+  - Onboarding: Home Assistant documents no way to complete it from an
+    integration. The panel uses the interface HA's own wizard uses, only in
+    `ha/onboarding.py`. Accepted on 2026-12-23: without it every new
+    installation needs the wizard by hand.
 - Every operation is idempotent: repeating it reaches the same result, and an
   object already as wanted is not written. This holds for the panel API too.
 - Reasons and logs never contain a password or key.
@@ -166,9 +448,9 @@ Code and data are separate. Changing data never needs a new build.
   `/config/ha_panel/data/`. The only package entries outside the directory
   are the YAML file and the link `/config/custom_components/ha_panel` pointing
   to `../ha_panel/code`.
-- Deployed intent: the optional `ha_panel.desired` setting names a read-only
-  directory that the configuration repository supplies, such as
-  `/config/ha_panel/desired/`. It has one folder per store section with the
+- Deployed intent: the optional `ha_panel.contract` setting names the read-only
+  directory of the [contract](#contract) that the configuration repository
+  supplies. Its `desired/` has one folder per store section with the
   section document and asset names. At startup the integration validates each section
   and writes it through the store only when that section's package revision
   differs from the one last applied, recorded in
@@ -178,8 +460,7 @@ Code and data are separate. Changing data never needs a new build.
   Settings shows the conflict until an administrator explicitly resolves each preserved
   version. Exporting does not resolve it. A section that fails validation is reported
   independently and retried at the next startup.
-- Integration credentials: the optional `ha_panel.credentials` setting names a
-  read-only JSON file the configuration repository supplies. It is read on
+- Integration credentials: the contract's `credentials.json`. It is read on
   each reconcile and never enters the store, the desired tree or an export. The export
   includes `secrets-required`, listing credential references only. A full export reports
   unreadable sections in `export-errors.json` and includes all readable sections.
@@ -410,10 +691,13 @@ independence, reconciliation and persistence rules in [AGENTS.md](../AGENTS.md).
 
 Entity Manager stores only authored rules under the existing panel data store
 (`/config/ha_panel/data/entity-manager/entity-policy.json`). Registered references use HA's domain,
-integration platform and unique ID. Runtime-only references use an explicit
-entity ID. HA remains the source of current registry metadata and live state.
-The integration reconciles requested HA settings on startup, saves and registry
-changes. Visibility is evaluated from the current references across panel views.
+integration platform and unique ID. Where that starts with a secret, as a phone's sensor does with its
+webhook ID, the reference has the device's identifier in its place, as in `example-phone/battery_level`;
+`src/ha/registries.ts` and `integration/ha_panel/ha/entities.py` translate. Runtime-only references use an
+explicit entity ID. HA remains the source of current registry metadata and live state.
+The integration applies requested HA settings once, as
+[Startup and deployment](#startup-and-deployment) defines, and waits for entities
+HA has not discovered. Visibility is evaluated from the current references across panel views.
 Local tests cover discovery, rename, reconciliation, conditional saves and navigation. Backend
 verification on the test HA deployment passed; browser verification passed.
 
@@ -498,8 +782,10 @@ Publication remains declared pending source and publication migration.
 
 Goal: retire the configuration repository's one-shot setup script. Each step
 removes one part of it, is deployed and verified on its own, and leaves one
-writer per fact. Dashboards and panels the script creates are replaced by
-this panel and are deleted, never migrated.
+writer per fact. The items below record what is built; [Startup and
+deployment](#startup-and-deployment) is what replaces the rest. Dashboards and
+panels the script creates are replaced by this panel and are deleted, never
+migrated.
 
 1. Install `ha_panel` from the configuration repository (done): the latest release archive,
    checked against its GitHub SHA-256 digest, and the `ha_panel:` YAML block.
@@ -517,16 +803,15 @@ this panel and are deleted, never migrated.
    once their integration adds them, so they move with the integrations.
 5. Add a registry section (done): `registry/registry.json` declares areas
    and labels by ID with name and icon, and devices by an HA identifier or
-   connection pair with name and area. It is reconciled at startup, on
-   device, area and label registry changes and on save. Undeclared areas
+   connection pair with name and area. Only what changed is applied, as
+   [Startup and deployment](#startup-and-deployment) defines. Undeclared areas
    and labels are left alone; missing devices are logged and applied when
    they appear.
    An `http/http.json` section (done) declares `use_x_forwarded_for` and
-   `trusted_proxies`; an empty object leaves HA's HTTP settings alone. After
-   startup and on save, ha_panel stores a differing setting as HA's pending
-   HTTP configuration and restarts HA, which tries it; the next startup
-   promotes it. A failed trial is reported, not retried, until the section
-   is saved again.
+   `trusted_proxies`; an empty object leaves HA's HTTP settings alone. A
+   changed setting is stored as HA's pending HTTP configuration and HA
+   restarts to try it; the next startup promotes it. A failed trial is
+   reported, not retried, until the section changes.
    Automations, scripts and scenes use HA-native `automations.yaml`, `scripts.yaml`
    and `scenes.yaml` in the HA configuration directory. The deployment must include these
    files through HA configuration. The corresponding package sections read and write the
@@ -552,8 +837,8 @@ this panel and are deleted, never migrated.
    by its MAC in either case, as `{"esphome": [...], "xiaomi_miio":
    [...]}`. Each integration has one adapter that validates its devices and
    connects them; adding an integration is one adapter for its
-   document and one module in the compatibility layer, each with one registry entry. Secrets come from the read-only file the optional
-   `ha_panel.credentials` setting names, keyed the same way. ESPHome: an
+   document and one module in the compatibility layer, each with one registry entry. Secrets come from the contract's
+   `credentials.json`, keyed the same way. ESPHome: an
    optional host and port for devices mDNS cannot reach and whether the
    device may call HA actions; HA's discovery flow is confirmed, a device is
    added by host otherwise, HA's reauthentication flow gets the declared key
@@ -561,10 +846,12 @@ this panel and are deleted, never migrated.
    device is added manually without the Xiaomi cloud, and reconfigured only
    when HA's host or token differs. An integration without an adapter of its
    own gets the generic one: it confirms HA's discovery flow when that asks
-   for nothing and reports a form that needs input. An unknown integration
-   and a device ignored in HA are reported. The reconciler runs at startup, on save,
-   on discovery and on entry changes of these integrations. Removing a device
-   from the list never deletes its HA entry. Entity renames are dropped.
+   for nothing, or for the key of a device declared as encrypted, and reports a form that needs other
+   input. An unknown integration
+   and a device ignored in HA are reported. Only what changed is applied, as
+   [Startup and deployment](#startup-and-deployment) defines: a changed ESPHome key waits until HA
+   asks for it, a changed address is reconfigured, `allow_actions` is touched only when declared, and
+   a device removed from the list loses its HA entry. Entity renames are dropped.
    The ESPHome Bluetooth adapter's child device keeps HA's name and no area.
    Disabled entities moved to the entity-manager section. The integrations section
    declares MQTT broker and options form answers with a `secrets` list of credential
@@ -573,15 +860,14 @@ this panel and are deleted, never migrated.
    pending configuration exports its authored intent. ESPHome exports include `encrypted: true`
    when an encryption key is required.
 7. Done: HA has no configuration for accounts or skipping onboarding, so the
-   `accounts` section declares each login (name, group admin, read-only or
-   user) and passwords come from the credentials file under `accounts`. After
-   onboarding, at startup and on save, missing accounts are created, group,
-   name and active state are put back, a password that no longer validates
-   is reset, and undeclared accounts are deactivated, never deleted; the
-   owner keeps its group. Without an `accounts` document no account is
-   managed; an empty one declares that none but the owner may sign in. While the section or the credentials file cannot be
-   read, no account is touched and the error is reported. The deployment's onboarding (first install only)
-   stays the one bootstrap step. The credentials file lives outside `/config`
+   `accounts` section declares each login (name, group owner, admin, read-only or
+   user; exactly one owner) and passwords come from the credentials file under `accounts`. After
+   onboarding only what changed since it was last applied is applied, as
+   [Startup and deployment](#startup-and-deployment) defines; the
+   owner keeps its group, and a declared owner other than HA's is refused. Without
+   an `accounts` document no account is managed. While the section or the credentials file cannot be
+   read, no account is touched and the error is reported. `ha_panel` creates the owner at the
+   first start, as [Onboarding](#onboarding) says. The credentials file lives outside `/config`
    so HA backups never hold it.
 
 Acceptance:
@@ -614,8 +900,9 @@ Acceptance:
 | User-to-subpage table, keyed by account name    | configuration repository    |
 | Floor plan image and layout                     | panel data store in HA      |
 | Entity visibility and requested overrides       | panel data store in HA      |
-| Deployed panel package (`ha_panel.desired`)     | configuration repository    |
 | Last applied package and content revisions      | panel data store in HA      |
+| Contract format and its validation              | this repository             |
+| Contract contents, preflight and seed files     | configuration repository    |
 | Preserved conflict versions                     | panel data store in HA      |
 | Editable automation, script and scene YAML      | Home Assistant native YAML  |
 | Active MQTT broker configuration                | Home Assistant config entry |

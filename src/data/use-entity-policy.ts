@@ -12,7 +12,7 @@ import {
 } from "./entity-policy";
 import { useRegistries } from "./use-registries";
 
-const required: readonly RegistryKind[] = ["entities"];
+const required: readonly RegistryKind[] = ["entities", "devices"];
 const empty = [] as const;
 
 export function useEntityPolicy() {

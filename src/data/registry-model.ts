@@ -42,6 +42,13 @@ export function createRegistryModel(entries: RegistryEntries) {
 
   return {
     entity: (id: string) => entities.get(id),
+    /** What identifies an entity also after a rename or in a new installation; never a secret. */
+    uniqueId(entityId: string) {
+      const entity = entities.get(entityId);
+      if (!entity?.uniqueOnDevice) return entity?.uniqueId;
+      const device = devices.get(entity.deviceId ?? "")?.integrationId;
+      return device && `${device}/${entity.uniqueOnDevice}`;
+    },
     entityIds: () => Array.from(entities.keys()),
     areaOptions: () => Array.from(areas.values()),
     labelOptions: () => Array.from(labels.values()),

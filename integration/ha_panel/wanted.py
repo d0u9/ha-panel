@@ -5,10 +5,15 @@ import re
 from typing import NamedTuple
 
 APPLIED, WAITING, FAILED = "applied", "waiting", "failed"
+# Not tried again until its declaration changes.
+REFUSED = "refused"
+
+# What a start finds of the home's owner.
+CREATED, EXISTING, MISSING = "created", "existing", "missing"
 
 
 class Outcome(NamedTuple):
-    """How far a wanted object is: applied, waiting for something to appear, or failed."""
+    """How far a wanted object is: applied, waiting for something to appear, failed or refused."""
 
     state: str
     # Why it is not applied.
@@ -22,24 +27,35 @@ def valid_entity_id(value):
     return isinstance(value, str) and len(value) <= 255 and re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", value) is not None
 
 
+def valid_mac(value):
+    """Whether this is a MAC address as the panel writes it, in lower case."""
+    return isinstance(value, str) and re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", value) is not None
+
+
 def valid_port(value):
     return type(value) is int and 0 < value < 65536
 
 
 class Area(NamedTuple):
+    """An area; fields names what to set on one the home already has, None everything."""
+
     id: str
     name: str
     icon: str | None = None
+    fields: frozenset | None = None
 
 
 class Label(NamedTuple):
+    """A label; fields as for an Area."""
+
     id: str
     name: str
     icon: str | None = None
+    fields: frozenset | None = None
 
 
 class Device(NamedTuple):
-    """A device found by one identifier or connection pair; settings holds only what was declared."""
+    """A device found by one identifier or connection pair; settings holds what to set, None for the home's default."""
 
     ref: dict
     settings: dict
@@ -51,32 +67,45 @@ class EntitySetting(NamedTuple):
     ref: dict
     field: str
     value: str | list | None
+    # Whether the home has the entity, when this is what it has.
+    known: bool = True
 
 
-GROUPS = ("admin", "read-only", "user")
+OWNER = "owner"
+GROUPS = (OWNER, "admin", "read-only", "user")
 
 
 class Account(NamedTuple):
-    """A login that can sign in with this password; the owner keeps its own group."""
+    """A login that can sign in with this password; the owner keeps its own group.
+
+    fields names what to set on a login the home already has, "password" included; None sets everything and lets it sign in.
+    """
 
     username: str
     name: str
     group: str
     password: str
+    fields: frozenset | None = None
 
 
-class ClosedAccount(NamedTuple):
-    """A login that cannot sign in; it is not deleted, so asking for the Account again restores it."""
+class Owner(NamedTuple):
+    """The first account of a new home, with its first-run setup complete; that may take so many seconds."""
 
     username: str
+    name: str
+    password: str
+    # Of the names of the areas the home makes; each user chooses the language of the interface.
+    language: str
+    seconds: float
 
 
 class ExistingAccount(NamedTuple):
-    """A login the home has; managed says whether the panel may close it."""
+    """A login the home has; managed says whether the panel may close it, owner whether it is the home's owner."""
 
     username: str
     user_id: str
     managed: bool
+    owner: bool
 
 
 class ConnectedDevice(NamedTuple):
@@ -86,39 +115,33 @@ class ConnectedDevice(NamedTuple):
     mac: str
     settings: dict
     secret: str | None = None
+    # What to set on a device the home is connected to already, "secret" included; None sets everything.
+    fields: frozenset | None = None
+
+    def sets(self, *fields):
+        return self.fields is None or not self.fields.isdisjoint(fields)
 
 
-class ExistingDevice(NamedTuple):
-    """A device an integration talks to; keyed says whether the home holds an encryption key for it."""
-
-    integration: str
-    mac: str
-    keyed: bool
-
-
-BROKER_SETTINGS = {"broker", "port", "username", "client_id", "keepalive", "protocol", "transport",
-                   "tls_insecure", "tls_version", "ws_path", "use_tls", "certificate"}
-# The values of the certificate setting that are a choice; any other is the certificate itself, a secret.
-BROKER_CERTIFICATE_CHOICES = (None, "", "auto", "off")
-BROKER_OPTIONS = {"discovery", "discovery_prefix", "discovery_qos", "birth_message", "will_message"}
-BROKER_SECRETS = {"password", "client_cert", "client_key", "client_key_password", "ws_headers", "ca_cert", "certificate"}
+BROKER_SETTINGS = {"broker", "port", "username", "client_id", "keepalive", "protocol", "transport", "tls_insecure", "ws_path",
+                   "certificate", "certificate_file", "client_cert_file", "client_key_file"}
+# The certificate setting that is a choice, the system's own authorities; any other is the certificate itself, a secret.
+SYSTEM_CERTIFICATES = "auto"
+# What the home publishes when it connects or is lost: topic, payload, qos and retain; an empty message is none.
+BROKER_MESSAGES = {"birth_message", "will_message"}
+BROKER_OPTIONS = {"discovery", "discovery_prefix", "discovery_qos"} | BROKER_MESSAGES
+BROKER_SECRETS = {"password", "ws_headers", "certificate", "client_cert", "client_key"}
 
 
 class Broker(NamedTuple):
-    """The home's one MQTT broker connection; a secret not given is cleared."""
+    """The home's one MQTT broker connection, with every declared setting, option and secret."""
 
     settings: dict
     options: dict
     secrets: dict
-
-
-class ExistingBroker(NamedTuple):
-    """The current broker connection: the names of its secrets, and of fields the panel does not know."""
-
-    settings: dict
-    options: dict
-    secrets: frozenset
-    unknown: frozenset
+    # What to set on a connection the home already has, None everything; one no longer declared is cleared, but an option stays.
+    fields: frozenset | None = None
+    # Names of stored fields the panel does not know, when this is what the home has; its secrets then have no values.
+    unknown: frozenset = frozenset()
 
 
 class Proxy(NamedTuple):
@@ -134,8 +157,7 @@ class LoadedDocument(NamedTuple):
 
 
 class ExistingDocument(NamedTuple):
-    """A YAML document the home keeps: its file and the type of its content."""
+    """A YAML document the home keeps, and its file."""
 
     name: str
     file: Path
-    shape: type

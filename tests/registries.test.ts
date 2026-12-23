@@ -1,8 +1,10 @@
 import type { Connection } from "home-assistant-js-websocket";
 import { expect, it, vi } from "vitest";
 import fixtures from "../examples/registries.json";
+import { referenceFor } from "../src/data/entity-policy";
 import { createRegistryModel } from "../src/data/registry-model";
 import { registryCollection, registryDefinitions } from "../src/ha/registries";
+import { createDistributionChoices } from "../src/pages/distribution/choices";
 
 function exampleModel() {
   return createRegistryModel({
@@ -84,6 +86,34 @@ it("decodes documented registry envelopes and rejects malformed data", () => {
     { id: "floor-a", name: "Example" },
   ]);
   expect(() => registryDefinitions.labels.decode([{ label_id: "example" }])).toThrow();
+});
+
+it("keeps a secret at the start of a unique ID to itself and names the entity by its device", () => {
+  const secret = "0123456789abcdef".repeat(4);
+  const entities = registryDefinitions.entities.decode([
+    {
+      entity_id: "sensor.example_phone_battery",
+      id: "example-registry",
+      platform: "example_app",
+      unique_id: `${secret}_battery_level`,
+      device_id: "device-a",
+    },
+  ]);
+  const devices = registryDefinitions.devices.decode([
+    { id: "device-a", name: "Example phone", identifiers: [["example_app", "example-phone"]] },
+  ]);
+  expect(JSON.stringify(entities)).not.toContain(secret);
+  const id = "sensor.example_phone_battery";
+  const found = createRegistryModel({ entities, devices, areas: [], floors: [], labels: [] });
+  expect(referenceFor(id, found)).toEqual({
+    domain: "sensor",
+    platform: "example_app",
+    uniqueId: "example-phone/battery_level",
+  });
+  // Without its device there is no such name; the entity ID holds no secret either.
+  const alone = createRegistryModel({ entities, devices: [], areas: [], floors: [], labels: [] });
+  expect(referenceFor(id, alone)).toEqual({ entityId: id });
+  expect(createDistributionChoices({}, found).forField("/ref")[0].value).toEqual({ entityId: id });
 });
 
 it("shares registry subscriptions, refreshes on events and reconnect, and unsubscribes after the grace period", async () => {
