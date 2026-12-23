@@ -20,7 +20,9 @@ jobs:
         tag: [stable, beta]
     steps:
       - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - run: npm ci
-      - run: npm run build
+      # mise downloads from GitHub, which limits requests without a token.
+      - run: bin/mise run setup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: bin/mise run build
       - run: sh dev/compat.sh ${{ matrix.tag }}

@@ -2,6 +2,10 @@
 
 from pathlib import Path
 import re
+import shutil
+import sys
+import tempfile
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +37,23 @@ class RulesTest(unittest.TestCase):
     def test_shell_scripts_write_through_their_output_module(self):
         found = {f"{path.name}: {line.strip()}" for folder in ("scripts", "dev") for path in (ROOT / folder).rglob("*.sh") if path.name != "output.sh"
                  for line in path.read_text().splitlines() if re.match(r"\s*(echo|printf)\b", line) and not re.search(r"> \"\$\w+/", line)}
+        self.assertEqual(found, set())
+
+    def test_the_tools_running_the_checks_are_the_projects_own(self):
+        tools = ROOT / ".mise"
+        self.assertTrue(Path(sys.base_prefix).resolve().is_relative_to(tools), "Run mise run check.")
+        for tool in ("node", "npm", "python3"):
+            self.assertTrue(Path(shutil.which(tool)).is_relative_to(tools), tool)
+        for folder in (Path.home(), Path(tempfile.gettempdir())):
+            self.assertTrue(folder.is_relative_to(tools), folder)
+        # A mise outside the project reads mise.toml too, and would install tools it declares there.
+        self.assertEqual(set(tomllib.loads((ROOT / "mise.toml").read_text())), {"tasks"})
+
+    def test_scripts_and_workflows_reach_the_tools_through_bin_npm(self):
+        files = [*(ROOT / "scripts").glob("*.sh"), *(ROOT / "dev").glob("*.sh"), *(ROOT / ".github/workflows").glob("*.yml")]
+        outside = re.compile(r"(?<![\w/.-])(?:npm|npx|node|python3?|pip3?|corepack|mise) ")
+        found = {f"{path.name}: {line.strip()}" for path in files for line in path.read_text().splitlines()
+                 if outside.search(line) and not line.lstrip().startswith("#") and "docker exec" not in line}
         self.assertEqual(found, set())
 
 

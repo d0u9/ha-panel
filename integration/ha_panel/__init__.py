@@ -59,7 +59,7 @@ async def async_setup(hass, config):
     for reconciler in reconcilers.values():
         reconciler.register()
     home.serve(PanelApi(home, store, reconcilers).offers(policy.subscribe))
-    home.serve(DistributionGateway(async_get_clientsession(hass), config[DOMAIN].get("n8n"), LOGGER).offers())
+    home.serve(DistributionGateway(async_get_clientsession(hass), config[DOMAIN].get("n8n")).offers())
     title = config[DOMAIN]["title"]
     module_url = f"/ha_panel/ha-panel.js?v={digest}"
 

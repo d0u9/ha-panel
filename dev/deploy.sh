@@ -17,7 +17,7 @@ case "$host" in
   ""|-*|*[!a-zA-Z0-9_.@-]*) fail "Invalid SSH host." 2 ;;
 esac
 ssh "$host" "test -d '$dir'"
-(cd "$root" && npm run build)
+"$root/bin/npm" run build
 rsync -a "$root/dev/ha/compose.yaml" "$root/dev/ha/configuration.yaml" "$host:$dir/"
 tar -C "$root/dist" -cf - code ha_panel.yaml -C "$root/dev/ha" custom_components | ssh "$host" "
   cd '$dir' &&

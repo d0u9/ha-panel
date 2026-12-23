@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run npm, and through it node and python3, with the project's own tools. The tasks in
+# mise.toml call it; run those: mise run check.
+# The first run downloads them. Tools, caches and everything a tool keeps in a home or temporary
+# directory go to .mise/, so deleting the project leaves nothing behind.
+set -eu
+root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+mkdir -p .mise/home .mise/tmp
+unset XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
+HOME="$root/.mise/home" TMPDIR="$root/.mise/tmp" MISE_ENV=project exec "$root/bin/mise" exec -- npm "$@"

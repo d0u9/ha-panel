@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:deploy": "sh dev/deploy.sh",
     "release:local": "sh scripts/local-release.sh",
     "build": "tsc --noEmit && vite build && node scripts/package.mjs",
     "test": "vitest run",

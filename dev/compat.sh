@@ -1,6 +1,6 @@
 #!/bin/sh
 # Start a throwaway Home Assistant container with the built integration from
-# dist/code and fail when ha_panel does not set up. Run after npm run build.
+# dist/code and fail when ha_panel does not set up. Run after mise run build.
 # The argument is the image tag to test, such as stable or 2026.12.2.
 set -eu
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)

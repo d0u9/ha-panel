@@ -37,3 +37,6 @@ pnpm-debug.log*
 .idea/
 *.swp
 *.swo
+
+# The project's own tools and their caches (bin/npm)
+.mise/

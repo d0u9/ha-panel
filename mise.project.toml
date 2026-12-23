@@ -1,0 +1,9 @@
+# The project's own tools. bin/npm installs them, their caches and mise itself under .mise/, so
+# deleting this directory removes everything. The name keeps a mise outside the project from
+# reading this file and installing the tools elsewhere.
+[tools]
+node = "26.15.0"
+python = "3.14.8"
+
+[env]
+NPM_CONFIG_UPDATE_NOTIFIER = "false"

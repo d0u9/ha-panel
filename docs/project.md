@@ -322,9 +322,9 @@ reported by the browser affect the export without changing draft history.
 HomeDash hides pins on a size mismatch. The panel keeps them visible at
 the declared aspect so the administrator can correct the dimensions.
 
-Run `npm run check:contracts -- /path/to/homedash-glance` against the
+Run `mise run check:contracts /path/to/homedash-glance` against the
 intended checkout. Set `HOMEDASH_GLANCE_ROOT` to include this comparison
-in `npm run check`. JSON comparison ignores formatting and object key order.
+in `mise run check`. JSON comparison ignores formatting and object key order.
 Other contract files must match byte for byte. Without a checkout, the
 test suite uses the vendored samples and vectors.
 
@@ -634,7 +634,7 @@ Acceptance:
 - Releases publish the code package with a SHA-256 checksum. The archive
   root is the integration directory, mounted read-only as
   `custom_components/ha_panel`; the data directory is HA's
-  `ha_panel/data/`, independent of where the code sits. `npm run release:local` builds the same archive from the working
+  `ha_panel/data/`, independent of where the code sits. `mise run package` builds the same archive from the working
   tree for testing, versioned `0.0.0-dev+<commit>` (`.dirty` with uncommitted
   changes); only tagged releases are committed to the configuration
   repository. Installation replaces code only and preserves the data directory.
@@ -648,21 +648,31 @@ Acceptance:
 
 ## Tooling
 
-- mise pins tool versions (`mise.toml`); the npm lockfile pins packages.
+- The project brings its own tools. `bin/npm` runs npm with the node and Python that
+  `mise.project.toml` pins. The first run downloads them, and mise itself through the
+  generated `bin/mise`, into `.mise/`, which also holds every cache; packages are in
+  `node_modules/`. Deleting the repository leaves nothing behind. The npm lockfile pins packages.
+- A machine needs only a POSIX shell, bash, git, tar, `shasum` and curl; deploying also uses ssh
+  and rsync, and `dev/compat.sh` Docker.
+- Commands are the tasks in `mise.toml`; `mise tasks` lists them. `mise run setup` prepares a
+  fresh checkout: it downloads mise, node, Python and the npm packages. Every other task starts
+  with it, and it does nothing unless something is missing or a pinned version changed. The file declares no tool, so a
+  mise on the machine installs none; it keeps only its own trust and history records.
+  `bin/mise run dev` does the same without one, and without those records.
 - Language and framework: TypeScript, React and Tailwind CSS.
 - HA subscriptions: `home-assistant-js-websocket`, bundled into
   `ha-panel.js` because HA does not expose it to custom panels.
 - Lint and format: Biome.
 - Bundler: Vite. Tests: Vitest. Type check: TypeScript 7 (`tsc --noEmit`;
   Vite strips types when building).
-- CI: GitHub Actions with `jdx/mise-action`. Every push runs `npm run
-  check`; a `v*` tag also publishes the package archive and its SHA-256 checksum.
+- CI: GitHub Actions with the same tasks, through `bin/mise`. Every push runs the
+  `check` task; a `v*` tag also publishes the package archive and its SHA-256 checksum.
 
 ## Development
 
 ### Local preview
 
-Run `npm run dev` and open the local preview URL printed by Vite. Vite serves the
+Run `mise run dev` and open the local preview URL printed by Vite. Vite serves the
 development-only `index.html` and the same `hapanel-root` custom element
 used in production. It reloads source and fixture changes during development.
 
@@ -715,7 +725,7 @@ the panel or let a page access the raw connection or store.
 
 `tests/preview.test.ts` checks the host contract, data projection, routing
 and fixture references. `tests/guards.test.ts` enforces the data-layer and
-production/preview boundaries. `npm run check` runs local checks and the
+production/preview boundaries. `mise run check` runs local checks and the
 production build without needing the official demo site or a running HA.
 
 ### Dev HA integration
@@ -727,7 +737,7 @@ to real devices, a Matter server or a broker. Its fixtures are external to the
 production build. To deploy the integration build, run:
 
 ```sh
-npm run dev:deploy -- <ssh-host> <deployment-directory>
+mise run dev:deploy <ssh-host> <deployment-directory>
 ```
 
 Both parameters are required. The script replaces the integration code, registers
@@ -740,7 +750,7 @@ backups. Production does not use this exception.
 
 ### Production build
 
-`npm run build` emits `dist/code/ha-panel.js` and the integration package from `src/main.tsx`. Neither
+`mise run build` emits `dist/code/ha-panel.js` and the integration package from `src/main.tsx`. Neither
 the preview entry nor its config, demo script or invented entity fixtures
 is a dependency of that bundle. Production release and installation follow
 the delivery process above.

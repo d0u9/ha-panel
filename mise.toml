@@ -1,2 +1,65 @@
-[tools]
-node = "26.15.0"
+# The project's commands: mise run check. Without mise on the machine: bin/mise run check.
+# No tool is declared here, because the mise that reads this file would install it outside the
+# project. Each task runs through bin/npm, which uses the tools of mise.project.toml in .mise/.
+
+# Downloads whatever is missing and does nothing when all is there; the other tasks start with it.
+[tasks.setup]
+description = "Prepare a fresh checkout: mise, node, Python and the npm packages"
+run = [
+  "bin/npm ci",
+  "bin/npm exec -c 'node --version && python3 --version'",
+  "touch .mise/ready",
+]
+sources = ["bin/mise", "mise.project.toml", "package-lock.json"]
+outputs = [".mise/ready", "node_modules/.package-lock.json"]
+
+[tasks.dev]
+description = "Start the local preview"
+depends = ["setup"]
+run = "bin/npm run dev --"
+
+[tasks.check]
+description = "Run every check: contracts, lint, tests and build"
+depends = ["setup"]
+run = "bin/npm run check"
+
+[tasks.lint]
+description = "Check formatting and lint rules"
+depends = ["setup"]
+run = "bin/npm run lint"
+
+[tasks.format]
+description = "Apply formatting and lint fixes"
+depends = ["setup"]
+run = "bin/npm run format"
+
+[tasks.test]
+description = "Run the frontend tests"
+depends = ["setup"]
+run = "bin/npm run test --"
+
+[tasks."test:backend"]
+description = "Run the backend tests"
+depends = ["setup"]
+run = "bin/npm run test:backend --"
+
+[tasks.build]
+description = "Build the integration into dist/code"
+depends = ["setup"]
+run = "bin/npm run build"
+
+[tasks."check:contracts"]
+description = "Compare the HomeDash contracts with a checkout: <path>"
+depends = ["setup"]
+run = "bin/npm run check:contracts --"
+
+[tasks.package]
+description = "Pack the working tree for testing"
+depends = ["setup"]
+run = "bin/npm run release:local"
+
+# Not through bin/npm: ssh needs the user's own home for its configuration and keys.
+[tasks."dev:deploy"]
+description = "Deploy to the test Home Assistant: <ssh-host> <directory>"
+depends = ["setup"]
+run = "sh dev/deploy.sh"

@@ -53,6 +53,7 @@ something without a row adds the row and its owner in the same change.
 | Keep a failing part from breaking the panel                             | `src/core/ErrorBoundary.tsx`                                                                                                                               | `try` around rendering                                              |
 | Find the message contracts an output offers this page                   | `usableContracts` in `src/pages/distribution/model.ts`                                                                                                     | scans of the catalog's contracts                                    |
 | Decide who may read a section                                           | `Section.public` in `integration/ha_panel/store.py`                                                                                                        | access inferred from other section fields                           |
+| Run npm, node or Python                                                 | a task in `mise.toml`, over `bin/npm`                                                                                                                      | tools installed on the machine                                      |
 | Log a diagnostic in the browser                                         | `useLogger` in `src/core/log.ts`                                                                                                                           | `console` calls or an empty `catch`                                 |
 | Tell the user of a shell script its result or final error               | `result` and `fail` in `scripts/output.sh`                                                                                                                 | `echo` or `printf` in scripts                                       |
 | Find entity rows by search text and facet                               | `matchingRows` in `src/pages/entity-manager/model.ts`                                                                                                      | filters in components                                               |
@@ -164,6 +165,8 @@ Guarded now:
 - `tests/backend/test_rules.py` checks that every file the rules and this document name
   exists, that every guard is listed here, that repository text is English, and that shell
   scripts write through `scripts/output.sh`.
+  It also checks that the checks run on the project's own tools in `.mise/` and that
+  scripts and workflows reach them through `bin/npm`.
 - `tests/guards.test.ts` rejects mutable state at module level and checks that error texts, entity
   IDs, date formats and error boundaries stay with their owners. `tests/error-boundary.test.ts`
   covers how a failure is shown and retried.

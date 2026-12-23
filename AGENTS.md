@@ -682,8 +682,13 @@ before the code.
   version shims. The configuration repository changes its table format when
   it moves to the panel version that needs it.
 - A function stays within 60 lines, in the backend too, unless it is one flat table.
-- Run `npm run check` (Biome lint and format check, Vitest, type check and
-  build) before every commit. `npm run format` applies Biome's fixes. CI runs
+- **The project brings its own tools — mandatory.** Commands are the tasks in `mise.toml`, such
+  as `mise run check`. They go through `bin/npm`, which runs npm, node and Python from `.mise/`,
+  where it installs them with their caches and mise itself. Nothing is installed or cached
+  outside the repository, so deleting the directory removes everything. Never run a tool
+  from the machine instead. `tests/backend/test_rules.py` guards it.
+- Run `mise run check` (Biome lint and format check, Vitest, type check and
+  build) before every commit. `mise run format` applies Biome's fixes. CI runs
   the same check on every push.
 
 ## Guards

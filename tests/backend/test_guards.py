@@ -61,9 +61,10 @@ class GuardTest(unittest.TestCase):
         self.assertEqual({path.name for path, call in calls() if isinstance(call.func, ast.Name) and call.func.id == "print"}, set())
 
     def test_only_the_store_changes_files_and_nothing_starts_a_process(self):
-        # str.replace has two arguments and no os; every other effect is found by its name alone.
+        # Of the functions named replace, only str.replace takes two arguments without belonging to os.
         found = {path.name for path, call in calls() if isinstance(call.func, ast.Attribute) and call.func.attr in FILE_EFFECTS
-                 and not (call.func.attr == "replace" and getattr(call.func.value, "id", "") != "os")}
+                 and not (call.func.attr == "replace" and len(call.args) > 1 and getattr(call.func.value, "id", "") != "os")}
+        found |= {path.name for path, call in calls() if getattr(call.func, "id", "") == "open"}
         self.assertEqual(found, FILE_OWNER)
         self.assertEqual({path.name for path in ROOT.rglob("*.py") if any(name == "subprocess" for _, name in imports(path))}, set())
 
