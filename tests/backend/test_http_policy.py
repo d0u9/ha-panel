@@ -4,19 +4,15 @@ import importlib
 import json
 from pathlib import Path
 import sys
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
+
+from support import module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 WANTED = {"use_x_forwarded_for": True, "trusted_proxies": ["10.0.0.0/24"]}
 BASE = {"server_port": 8123, "use_x_forwarded_for": False, "created_at": "t", "error": None, "error_message": None}
-
-
-def module(name, **fields):
-    result = ModuleType(name)
-    result.__dict__.update(fields)
-    return result
 
 
 class HttpStore:

@@ -14,7 +14,7 @@ something without a row adds the row and its owner in the same change.
 | Read current entity bindings for Environment views                      | `src/pages/environment/usePlacedEntities.ts`                                                                                                               | resolving the same marker bindings separately in each view          |
 | History, statistics, registries                                         | `hass.connection` websocket commands                                                                                                                       | a second websocket, REST calls, a stored token                      |
 | Subscribe to HA data                                                    | `getCollection` from `home-assistant-js-websocket`                                                                                                         | reference counting, grace timers or reconnect handling by hand      |
-| Call a service                                                          | `hass.callService`                                                                                                                                         | a raw websocket `call_service` message                              |
+| Call a Home Assistant service                                           | a `Kind` in `integration/ha_panel/ha/`, asked through `Home.ensure`                                                                                        | service calls from the browser or a feature module                  |
 | Observe frontend HA updates                                             | `src/ha/hass-store.ts` through the hooks in `src/ha/home.ts`                                                                                               | rerendering the React root for every HA update                      |
 | Identify the current user                                               | `hass.user`                                                                                                                                                | user lookups by name                                                |
 | Mount the panel from HA or local preview                                | `src/ha/host.ts` (`PanelHost`, `HassSnapshot`)                                                                                                             | a second host contract or provider-specific page API                |
@@ -44,7 +44,12 @@ something without a row adds the row and its owner in the same change.
 | Read and apply editable HA YAML                                         | `integration/ha_panel/native_yaml.py` via `PanelStore`, over `integration/ha_panel/ha/documents.py`                                                        | duplicate YAML in panel data                                        |
 | Reconcile and export integration-level configuration                    | `integration/ha_panel/integrations.py` and integration adapters, over `integration/ha_panel/ha/mqtt.py`                                                    | direct config entry mutation                                        |
 | Schedule a retry for a pending configuration operation                  | `integration/ha_panel/retry.py` (`PendingRetry`)                                                                                                           | per-reconciler timers or periodic polling                           |
-| Add a store section a feature owns                                      | `PanelStore(root, sections)` in `integration/ha_panel/store.py`                                                                                            | feature checks inside `store.py`                                    |
+| Add a store section a feature owns                                      | the feature module's `SECTION` and `DEFINITION`, listed in `integration/ha_panel/__init__.py`                                                              | feature checks inside `store.py`                                    |
+| Read a section's record of applied configuration                        | `PanelStore.applied_record` in `integration/ha_panel/store.py`                                                                                             | reading an older record format                                      |
+| Log a diagnostic in the browser                                         | `useLogger` in `src/core/log.ts`                                                                                                                           | `console` calls or an empty `catch`                                 |
+| Tell the user of a shell script its result or final error               | `result` and `fail` in `scripts/output.sh`                                                                                                                 | `echo` or `printf` in scripts                                       |
+| Find entity rows by search text and facet                               | `matchingRows` in `src/pages/entity-manager/model.ts`                                                                                                      | filters in components                                               |
+| List readings as cards or as a table                                    | `src/pages/environment/list/ReadingList.tsx`                                                                                                               | a second reading list                                               |
 | Read administrator-supplied secrets (device keys, passwords)            | `integration/ha_panel/credentials.py`                                                                                                                      | secrets in the panel store, desired tree or export                  |
 | Report desired configuration that is not fully applied                  | `integration/ha_panel/ha/issues.py`                                                                                                                        | per-reconciler Repairs calls or log-only reports                    |
 | Discover and present the complete entity management inventory           | `src/pages/entity-manager/model.ts`                                                                                                                        | static entity lists or separate registry joins in components        |
@@ -146,15 +151,28 @@ Guarded now:
   placement vectors from `contracts/homedash/`, a copy of the owner's files
   that is never edited here.
 
-Each rule below gets its test with the first code it applies to; until then
-it is kept by review.
+- `tests/backend/test_guards.py` also confines the logging library to the entry point and
+  file changes to `store.py`, keeps feature names out of the store, and rejects absolute host
+  paths, processes, functions over 60 lines and function bodies written twice.
+- `tests/backend/test_rules.py` checks that every file the rules and this document name
+  exists, that every guard is listed here, that repository text is English, and that shell
+  scripts write through `scripts/output.sh`.
+- `tests/guards.test.ts` confines `console` to `src/app/console-logger.ts`, rejects a
+  `catch` handler that ignores its error, and keeps interface text out of components.
 
-| Rule                             | Planned guard | Why none yet             |
-| -------------------------------- | ------------- | ------------------------ |
-| Ownership table matches the code | table check   | only `hass` owners exist |
+Deliberate duplication, not to be merged:
+
+- `Area` and `Label` in `integration/ha_panel/wanted.py`: the type is the kind, and each
+  follows its own registry.
+- Section rules in the backend and in `src/data/entity-policy.ts`: the backend decides; the
+  frontend check only helps the user before a save.
 
 Rules no test can see, kept by review:
 
+- Duplicate function bodies and record shapes in TypeScript: the installed tools offer the
+  tests no parser, and text matching would need constant patches.
+- Whether a logged field or an error text carries a secret: a statement about values.
+- One reason to change per module: a judgement about concerns.
 - Hiding is not access control: a statement about wording, not code shape.
 - Subscribe and unsubscribe in pairs: cleanup pairing is not visible to a
   source scan.

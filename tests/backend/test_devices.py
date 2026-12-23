@@ -5,18 +5,14 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from support import module
+
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 MAC = "aa:bb:cc:dd:ee:01"
-
-
-def module(name, **fields):
-    result = ModuleType(name)
-    result.__dict__.update(fields)
-    return result
 
 
 class InvalidData(ValueError):

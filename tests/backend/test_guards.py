@@ -9,6 +9,11 @@ ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 LAYER = ROOT / "ha"
 # Home Assistant calls the entry point; nothing else outside the layer knows it.
 ENTRY_POINT = {"__init__.py"}
+# Every write, move and deletion of a file goes through the store's atomic, conditional functions.
+FILE_OWNER = {"store.py"}
+FILE_EFFECTS = {"write_bytes", "write_text", "unlink", "rename", "replace", "rmdir", "mkdir", "touch", "symlink_to", "mkstemp", "remove", "rmtree"}
+DIAGNOSTIC_MODULES = {"logging", "sys", "warnings"}
+MAX_LINES = 60
 # What the layer may know of the panel: the terms the panel states its needs in.
 PANEL_TERMS = {"serving", "wanted"}
 
@@ -27,6 +32,19 @@ def knows_home_assistant(path):
         name.split(".")[0] in ("homeassistant", "voluptuous") for level, name in imports(path) if level == 0)
 
 
+def nodes(kind):
+    for path in ROOT.rglob("*.py"):
+        yield from ((path, node) for node in ast.walk(ast.parse(path.read_text())) if isinstance(node, kind))
+
+
+def calls():
+    return nodes(ast.Call)
+
+
+def functions():
+    return nodes((ast.FunctionDef, ast.AsyncFunctionDef))
+
+
 class GuardTest(unittest.TestCase):
     def test_only_the_layer_knows_home_assistant(self):
         found = {str(path.relative_to(ROOT)) for path in ROOT.rglob("*.py") if LAYER not in path.parents and knows_home_assistant(path)}
@@ -35,6 +53,44 @@ class GuardTest(unittest.TestCase):
     def test_the_layer_knows_only_the_panel_terms(self):
         found = {name for path in LAYER.rglob("*.py") for level, name in imports(path) if level > 1}
         self.assertLessEqual(found, PANEL_TERMS)
+
+    def test_only_the_entry_point_chooses_the_logging_library(self):
+        found = {str(path.relative_to(ROOT)) for path in ROOT.rglob("*.py")
+                 if any(level == 0 and name.split(".")[0] in DIAGNOSTIC_MODULES for level, name in imports(path))}
+        self.assertEqual(found, ENTRY_POINT)
+        self.assertEqual({path.name for path, call in calls() if isinstance(call.func, ast.Name) and call.func.id == "print"}, set())
+
+    def test_only_the_store_changes_files_and_nothing_starts_a_process(self):
+        # str.replace has two arguments and no os; every other effect is found by its name alone.
+        found = {path.name for path, call in calls() if isinstance(call.func, ast.Attribute) and call.func.attr in FILE_EFFECTS
+                 and not (call.func.attr == "replace" and getattr(call.func.value, "id", "") != "os")}
+        self.assertEqual(found, FILE_OWNER)
+        self.assertEqual({path.name for path in ROOT.rglob("*.py") if any(name == "subprocess" for _, name in imports(path))}, set())
+
+    def test_the_store_names_no_feature(self):
+        sections = set()
+        for path in ROOT.glob("*.py"):
+            sections |= set(re.findall(r'^SECTION = "([^"]+)"', path.read_text(), re.M))
+        self.assertGreaterEqual(len(sections), 7)
+        source = (ROOT / "store.py").read_text()
+        self.assertEqual({name for name in sections if f'"{name}"' in source}, set())
+        self.assertEqual({name for level, name in imports(ROOT / "store.py") if level}, set())
+
+    def test_no_absolute_host_path_in_the_code(self):
+        found = {(path.name, node.value) for path in ROOT.rglob("*.py") for node in ast.walk(ast.parse(path.read_text()))
+                 if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.match(r"/(config|srv|home|Users|var|opt|etc|tmp)/", node.value)}
+        self.assertEqual(found, set())
+
+    def test_functions_stay_short(self):
+        found = {f"{path.name}:{node.name}" for path, node in functions() if node.end_lineno - node.lineno >= MAX_LINES}
+        self.assertEqual(found, set())
+
+    def test_no_function_body_is_written_twice(self):
+        bodies = {}
+        for path, node in functions():
+            if len(node.body) > 1:
+                bodies.setdefault(ast.dump(ast.Module(node.body, [])), []).append(f"{path.name}:{node.name}")
+        self.assertEqual([names for names in bodies.values() if len(names) > 1], [])
 
 
 if __name__ == "__main__":

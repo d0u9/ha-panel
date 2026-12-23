@@ -22,8 +22,8 @@ distribution configuration.
   from `/ha_panel/` without login, so it carries no deployment data.
 - **Live HA data.** States come from `hass.states` and update on push. History,
   statistics and the area, device and entity registries come from
-  `hass.connection` websocket commands. Services are called with
-  `hass.callService`. Nothing is copied into a static snapshot.
+  `hass.connection` websocket commands. Only the
+  backend calls services. Nothing is copied into a static snapshot.
 - **One stream per data source.** However many elements show the same data,
   the panel holds one HA subscription for it, shared through a
   reference-counted collection (`getCollection` from

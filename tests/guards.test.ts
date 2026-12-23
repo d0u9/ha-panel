@@ -301,3 +301,24 @@ it("keeps the panel API in its own modules, the same on both sides", () => {
     messages(backendApi + backendDistribution),
   );
 });
+
+it("writes diagnostics only through the logger that main.tsx binds", () => {
+  const using = (pattern: RegExp) =>
+    sources.filter(({ code }) => pattern.test(code)).map(({ file }) => file);
+  expect(using(/\bconsole\s*\./)).toEqual(["app/console-logger.ts"]);
+  expect(using(/\bconsoleLogger\b/).sort()).toEqual(["app/console-logger.ts", "main.tsx"]);
+  expect(using(/\.catch\(\s*\(\)\s*=>/)).toEqual([]);
+});
+
+it("keeps text shown to users in the locale catalogs", () => {
+  const attribute = /\b(?:aria-label|title|placeholder|alt)=(?:"[^"]*[A-Za-z]|\{`[A-Z])/;
+  const property = /\b(?:title|label): "[^"]*[A-Za-z]/;
+  const element = /<\/?[a-z][^<>]*(?<!=)>\s*[A-Z][a-z]+[^<>{}=;()]*(?:<\/|\{)/;
+  const line = /^\s+[A-Z][a-z]+(?: [a-z]+)*(?:[.…]| \{.*)?$/m;
+  expect(
+    sources
+      .filter(({ file }) => file.endsWith(".tsx") || file === "pages/environment/entities.ts")
+      .filter(({ code }) => [attribute, property, element, line].some((text) => text.test(code)))
+      .map(({ file }) => file),
+  ).toEqual([]);
+});

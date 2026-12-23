@@ -460,8 +460,9 @@ that a sensor, attribute, value type, service or operation is present.
   binding layer. A documented HA domain or device class may select a renderer
   through its registry; an unknown kind still has a generic representation.
 - Query or subscribe through the existing data layer. Resolve supported actions
-  from runtime capability metadata and HA service declarations; call a service
-  through `hass.callService` only with its resolved target and parameters.
+  from runtime capability metadata and HA service declarations. Only the backend's
+  compatibility layer calls a service, with its resolved target and parameters;
+  the browser interfaces only read.
 - Authored configuration may declare references and requested behavior.
   Runtime state, available data and capabilities belong to HA. Development
   fixtures are invented, external to production, and never serve as defaults.
@@ -533,6 +534,17 @@ host reads its own fixture and configuration files. `dev/deploy.sh` owns the
 Dev deployment file transfers and container lifecycle. No panel page writes
 HA configuration or state files directly.
 
+Storage facts by environment:
+
+- **Production:** the state above sits under HA's `/config`. The host path, partition and
+  disk behind it, and the backup's, are deployment facts, so the configuration repository
+  records them; this repository never does.
+- **Test HA:** the named volume in `dev/ha/compose.yaml`, rebuildable, without backups.
+- **Local preview and CI:** none.
+
+In the backend only `integration/ha_panel/store.py` writes, moves or deletes files.
+`tests/backend/test_guards.py` guards it.
+
 ## Panel model — mandatory
 
 - **All panel data lives in one place.** Everything the panel saves, for
@@ -588,6 +600,13 @@ registry).
   `src/data/` or a page. `src/data/` imports only `src/core/`, `src/ha/` and
   `src/backend/`; `src/backend/` only `src/core/` and `src/ha/channel.ts`;
   `src/ha/` only `src/core/`.
+- **Backend modules, from the bottom up.** `wanted.py`, `serving.py` and `retry.py` hold the
+  panel's terms and mechanisms and import nothing of the panel. `store.py` owns files and
+  knows no feature. `ha/` imports only `wanted.py` and `serving.py`. A feature module
+  (`environment.py`, `entity_policy.py`, `registry_policy.py`, `http_policy.py`,
+  `accounts.py`, `devices.py`, `integrations.py`, `native_yaml.py`) owns its section: its
+  rules, its `Section` and its reconciler. `api.py` and `distribution.py` serve the frontend.
+  `__init__.py` alone lists the features and connects them.
 - **Three parts, one meeting place each.** Frontend, backend and Home Assistant
   meet only at the [declared boundaries](docs/project.md#boundaries). New code
   never adds an HA import, field, event or command outside the compatibility
@@ -614,6 +633,8 @@ registry).
   filtering, layout merging and export are pure functions with tests.
   Components call them and render. Values that can be computed are never
   stored.
+- **User text lives in catalogs.** Text the interface shows comes from the `en.json` beside
+  the module that shows it. `tests/guards.test.ts` guards the components.
 - **Render on own change only.** Home Assistant passes a new `hass` on every
   state change. A component re-renders only when the state objects it
   depends on change; state objects are immutable, so comparing identity is
@@ -626,6 +647,20 @@ registry).
   automatically, including imperative chart rendering.
 - **Portals stay in the shadow root.** Portal targets come from the
   `PortalContainer` context.
+
+## Logging
+
+- **Backend:** Python's `logging`, the standard facade; HA binds it and its configuration sets
+  level and destination. Only `__init__.py` creates the logger and passes it on.
+- **Browser:** `Logger` in `src/core/log.ts`, read with `useLogger` and silent by default.
+  `src/main.tsx` binds it to the console through `src/app/console-logger.ts`; the browser
+  filters by level.
+- **Shell:** `scripts/output.sh` writes a script's result and its final error.
+- **Levels:** `info` for a change made or a state that waits, `warning` for something that
+  failed while the panel carries on.
+- An error that may quote a credential is logged by its type only.
+
+`tests/backend/test_guards.py`, `tests/backend/test_rules.py` and `tests/guards.test.ts` guard this.
 
 ## Ownership
 
@@ -644,7 +679,7 @@ before the code.
 - Formats change in place: the `panel.config` schema has no aliases or
   version shims. The configuration repository changes its table format when
   it moves to the panel version that needs it.
-- A function stays within 60 lines, unless it is one flat table.
+- A function stays within 60 lines, in the backend too, unless it is one flat table.
 - Run `npm run check` (Biome lint and format check, Vitest, type check and
   build) before every commit. `npm run format` applies Biome's fixes. CI runs
   the same check on every push.
