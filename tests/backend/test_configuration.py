@@ -1,14 +1,10 @@
-"""Exercise retries, configuration flows and native YAML documents with invented HA data."""
+"""Exercise retries and configuration flows with invented HA data."""
 
 import asyncio
-from pathlib import Path
-from types import SimpleNamespace
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, Mock
 
-from test_devices import Hass, InvalidData, load
-from test_store import PanelStore
+from test_devices import InvalidData, load
 
 
 class PendingRetryTest(unittest.IsolatedAsyncioTestCase):
@@ -61,31 +57,3 @@ class ConfigurationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(outcome.state, "failed")
         self.assertIn("Rejected at broker", outcome.reason)
         self.assertEqual(manager.aborted, ["own"])
-
-    async def test_native_yaml_reload_waits_for_service_then_acknowledges(self):
-        issues = Mock()
-        native, home_class = load(issues, "native_yaml")
-        with TemporaryDirectory() as folder:
-            base = Path(folder).resolve()
-            hass = Hass(None)
-            hass.config = SimpleNamespace(path=lambda filename: str(base / filename))
-            hass.services = SimpleNamespace(has_service=Mock(return_value=False), async_call=AsyncMock())
-            store = PanelStore(base / "data", native.sections(home_class(hass)))
-            desired = base / "desired" / "automations"
-            desired.mkdir(parents=True)
-            (desired / "automations.yaml").write_bytes(b"[]")
-            store.apply_desired(desired.parent)
-            policy = native.NativeYamlPolicy(home_class(hass), store, "automations", 60)
-            policy.register()
-            registered = dict(call.args for call in hass.bus.async_listen.call_args_list)["service_registered"]
-            await policy.reconcile()
-            issues.async_create_issue.assert_not_called()
-            hass.services.async_call.assert_not_called()
-            self.assertTrue(store.pending("automations"))
-            hass.services.has_service.return_value = True
-            await registered(SimpleNamespace(data={"domain": "automation", "service": "reload"}))
-            hass.services.async_call.assert_awaited_once_with("automation", "reload", {}, blocking=True)
-            self.assertIsNone(store.pending("automations"))
-            (base / "data" / ".applied-desired.json").write_text('{"automations": "0123"}')
-            await policy.reconcile()
-            self.assertIn("unsupported format", issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"])

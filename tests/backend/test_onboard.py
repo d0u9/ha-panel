@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from support import module
+from support import YAML, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 STEPS = ["user", "core_config", "analytics", "integration"]
@@ -139,7 +139,7 @@ class OnboardTest(unittest.IsolatedAsyncioTestCase):
             "onboard_ha_panel.ha": module("onboard_ha_panel.ha", __path__=[str(ROOT / "ha")]),
             "onboard_ha_panel.ha.accounts": module("accounts", create_account=create_account, logins=logins, onboarded=HomeAssistant.onboarded),
             "onboard_ha_panel.ha.issues": module("issues", DOMAIN="ha_panel"),
-            "yaml": module("yaml", safe_load=json.loads, YAMLError=ValueError),
+            "yaml": YAML,
             "yarl": module("yarl", URL=Address),
             "aiohttp": module("aiohttp", ClientSession=hass.session, TCPConnector=Mock(), ClientError=OSError, ClientConnectorError=ConnectorError),
             "homeassistant": module("homeassistant"),

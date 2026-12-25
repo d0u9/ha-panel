@@ -8,7 +8,7 @@ from pathlib import Path
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import entity_policy, native_yaml
+from . import entity_policy
 from .api import PanelApi
 from .conflicts import report_conflicts
 from .contract import credentials_file, desired_folder
@@ -43,7 +43,6 @@ async def async_setup(hass, config):
     module = code / "ha-panel.js"
     digest = await hass.async_add_executor_job(lambda: sha256(module.read_bytes()).hexdigest())
     timing, onboarding = await hass.async_add_executor_job(lambda: [json.loads((code / name).read_text()) for name in ("timing.json", "onboarding.json")])
-    retry_seconds = timing["retry_seconds"]
     hass.data[DOMAIN] = timing
     home = Home(hass)
     await home.check_release()
@@ -74,10 +73,7 @@ async def async_setup(hass, config):
     pending = await hass.async_add_executor_job(reconcile, contract, store, owner)
     runner = run(pending, home, store, partial(read_secret, credentials), timing, LOGGER)
     report_conflicts(home, await hass.async_add_executor_job(store.statuses))
-    reconcilers = {name: native_yaml.NativeYamlPolicy(home, store, name, retry_seconds) for name in native_yaml.DEFINITIONS}
-    for reconciler in reconcilers.values():
-        reconciler.register()
-    reconcilers |= {section: SavedSection(runner, section) for section in runner.sections}
+    reconcilers = {section: SavedSection(runner, section) for section in runner.sections}
     home.serve(PanelApi(home, store, reconcilers, runner.actual).offers(partial(runner.subscribe, entity_policy.status)))
     home.serve(DistributionGateway(partial(async_get_clientsession, hass), config[DOMAIN].get("n8n"), timing["n8n_timeout_seconds"]).offers())
     title = config[DOMAIN]["title"]

@@ -27,7 +27,8 @@ def reconcile(contract, store, owner):
             # The section stays as last applied; what was pending before still is.
             pending.append(Pending(section, "", None, REFUSED, error_text(error)))
         pending += outstanding(store, section, secrets)
-    return [item._replace(fresh=owner != EXISTING) for item in pending]
+    # The home's own files outlive its reset, and may hold edits.
+    return [item._replace(fresh=owner != EXISTING and not store.sections[item.section].external_path) for item in pending]
 
 
 def change_driven(store):
@@ -45,6 +46,10 @@ def merge_section(packages, store, section):
     declared = definition.items.decode(files[definition.document])
     base = store.recorded_contract(section)
     if declared == base:
+        return
+    if definition.external_path:
+        # Nothing of it is stored in the panel; runtime changes the entries in the home's file.
+        store.record_contract(section, declared)
         return
     before = store.section_files(section)
     stored = readable(definition, before)

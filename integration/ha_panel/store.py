@@ -46,6 +46,7 @@ class Section(NamedTuple):
     # Whether every signed-in user may read it; otherwise only administrators may.
     public: bool = False
     asset_mime: str | None = None
+    # The home's own file, for a section that is kept nowhere else.
     external_path: Path | None = None
     # Whether a contract without it is incomplete.
     required: bool = False
@@ -118,7 +119,7 @@ class PanelStore:
             raise FileNotFoundError(filename)
         return self.save_section(section, {filename: content}, expected)
 
-    def save_section(self, section, files, expected, by_contract=False):
+    def save_section(self, section, files, expected):
         """Write a section's assets, then its document if given, when the document is still at expected.
 
         expected is None when the document must not exist yet. Saving the document removes the assets it no
@@ -127,12 +128,14 @@ class PanelStore:
         definition = self.sections.get(section)
         if definition is None:
             raise FileNotFoundError(section)
+        if definition.external_path:
+            raise InvalidData("Use the Home Assistant editor for this document.")
         paths = {name: self.path(section, name) for name in files}
         document = files.get(definition.document)
         with self.lock:
             if document is not None:
                 # A repeated save finds its own document stored: that is success, not a conflict.
-                if not definition.external_path and self.current_revision(section, definition.document) not in (expected, revision(document)):
+                if self.current_revision(section, definition.document) not in (expected, revision(document)):
                     raise Conflict()
                 referenced = self.check_document(section, document, files)
             for name, content in files.items():
@@ -142,12 +145,7 @@ class PanelStore:
             if document is None:
                 return None
             self.ensure_directory(paths[definition.document].parent)
-            if definition.external_path:
-                if not by_contract:
-                    raise InvalidData("Use the Home Assistant editor for this document.")
-                self.write_native(section, document, expected)
-            else:
-                self.atomic_write(paths[definition.document], document)
+            self.atomic_write(paths[definition.document], document)
             if definition.asset_mime:
                 self.prune_assets(section, referenced)
             return revision(document)
@@ -244,8 +242,10 @@ class PanelStore:
     def items_status(self, section, files, conflicts):
         """Compare the stored items with the contract last merged."""
         definition = self.sections[section]
-        stored = definition.items.decode(files.get(definition.document, definition.default))
-        return "conflict" if conflicts else "consistent" if stored == self.recorded_contract(section) else "modified"
+        read = definition.items.entries or definition.items.decode
+        stored = read(files.get(definition.document, definition.default))
+        # Nothing stored and nothing declared is the same, whether or not there is a document.
+        return "conflict" if conflicts else "consistent" if (stored or {}) == (self.recorded_contract(section) or {}) else "modified"
 
     def is_empty(self, section, files):
         """Whether these files hold nothing an administrator wrote, such as a new installation's empty YAML."""
@@ -404,24 +404,33 @@ class PanelStore:
             self.preserve_conflict(section, actual)
         previous_content = actual.get(document, definition.default)
         expected = revision(previous_content) if previous_content is not None else None
-        self.save_section(section, files, expected, by_contract=True)
-        applied[section] = {"desired": digest, "actual": package_revision(target),
-                            "pending": package_revision(target) if definition.external_path else None}
+        self.save_section(section, files, expected)
+        applied[section] = {"desired": digest, "actual": package_revision(target)}
         self.write_applied(applied)
         return SectionResult("applied")
 
-    def pending(self, section):
-        with self.lock:
-            record = self.applied_record(self.applied(), section)
-            return record and record["pending"]
+    def entries(self, section):
+        """Return the items in the home's own file of this section."""
+        definition = self.sections[section]
+        return definition.items.entries(self.read(section, definition.document)[0])
 
-    def complete(self, section, pending):
+    def edit_entry(self, section, change, seen):
+        """Make one change in the home's own file; return whether the file changed.
+
+        seen is the item the caller found there, or None. One edited since then is not replaced: nothing kept that edit.
+        """
+        definition = self.sections[section]
         with self.lock:
-            applied = self.applied()
-            record = self.applied_record(applied, section)
-            if pending and record and record["pending"] == pending:
-                record["pending"] = None
-                self.write_applied(applied)
+            content = self.read(section, definition.document)[0]
+            if definition.items.entries(content).get(change.key) != seen:
+                raise InvalidData("The entry was edited just now.")
+            changed, loses_comments = definition.items.edit(content, change)
+            if changed == content:
+                return False
+            if loses_comments:
+                self.preserve_conflict(section, {definition.document: content})
+            self.atomic_write(self.path(section, definition.document), changed)
+            return True
 
     def export_package(self, section=None, actual=None):
         """Pack one section or all; actual gives the documents of sections whose values the home has."""
@@ -442,16 +451,6 @@ class PanelStore:
                         raise
                     errors[name] = error_text(error)
             return self.package(sections, errors)
-
-    def write_native(self, section, content, expected):
-        """Check the native editor's latest revision before replacing the file."""
-        definition = self.sections[section]
-        current = self.section_files(section)
-        document = current.get(definition.document)
-        actual = revision(document) if document is not None else None
-        if actual != expected and document != content:
-            self.preserve_conflict(section, current)
-        self.atomic_write(definition.external_path, content)
 
     def export_section(self, section, files):
         definition = self.sections[section]
@@ -510,13 +509,16 @@ class PanelStore:
 
     @staticmethod
     def atomic_write(path, content):
-        """Replace the file durably; one that already holds the content is left alone."""
+        """Replace the file durably and keep its mode; one that already holds the content is left alone."""
         if path.is_file() and path.read_bytes() == content:
             return
         fd, temporary = tempfile.mkstemp(dir=path.parent)
         try:
             with os.fdopen(fd, "wb") as stream:
                 stream.write(content)
+                if path.is_file():
+                    # The home's own files stay readable for whom they were.
+                    os.fchmod(stream.fileno(), path.stat().st_mode & 0o777)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, path)

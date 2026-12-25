@@ -10,15 +10,14 @@ from types import ModuleType
 import unittest
 from unittest.mock import patch
 
-from support import module
+from support import YAML
 
 ROOT = Path(__file__).resolve().parents[2]
 package = ModuleType("contract_ha_panel")
 package.__path__ = [str(ROOT / "integration/ha_panel")]
 sys.modules[package.__name__] = package
 
-# JSON is YAML too; Home Assistant's image brings the real module.
-with patch.dict(sys.modules, {"yaml": module("yaml", safe_load=json.loads, YAMLError=ValueError)}):
+with patch.dict(sys.modules, {"yaml": YAML}):
     from contract_ha_panel import check as command, contract, features  # noqa: E402
 
 MAC = "02:00:00:00:00:0a"

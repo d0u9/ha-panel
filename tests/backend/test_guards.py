@@ -26,7 +26,7 @@ HANDOFF = {
 }
 STARTUP = {"check", "contract", "onboard", "reconcile"}
 # Sections applied change by change; they only compute.
-CHANGE_DRIVEN = {"accounts.py", "registry_policy.py", "http_policy.py", "entity_policy.py", "devices.py", "integrations.py"}
+CHANGE_DRIVEN = {"accounts.py", "registry_policy.py", "http_policy.py", "entity_policy.py", "devices.py", "integrations.py", "native_yaml.py"}
 # What the layer may know of the panel: the terms the panel states its needs in.
 PANEL_TERMS = {"serving", "wanted"}
 

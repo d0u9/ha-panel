@@ -23,6 +23,16 @@ def module(name, **fields):
 CORE = module("homeassistant.core", CoreState=SimpleNamespace(running="running"))
 
 
+def read_yaml(content):
+    """JSON is YAML too; here a line that begins with # is a comment."""
+    text = content.decode() if isinstance(content, bytes) else content
+    return json.loads("\n".join(line for line in text.splitlines() if not line.startswith("#")) or "null")
+
+
+# Home Assistant's image brings the real module.
+YAML = module("yaml", load=lambda content, Loader: read_yaml(content), dump=lambda value, **_: json.dumps(value), SafeLoader=None, SafeDumper=None, YAMLError=ValueError)
+
+
 class ContractCase(unittest.IsolatedAsyncioTestCase):
     """Drives one change-driven section from an invented contract, through the store, to an invented home.
 
@@ -39,6 +49,9 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
         self.logger = Mock()
         (self.contract / "desired" / self.section).mkdir(parents=True)
 
+    def definition(self):
+        return self.panel.section.DEFINITION
+
     def declare(self, document, secrets=None):
         (self.contract / "desired" / self.section / self.document).write_text(json.dumps(document))
         (self.contract / "credentials.json").write_text(json.dumps({self.section: secrets or {}}))
@@ -49,7 +62,7 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
             # Home Assistant stopped in order; it saved everything.
             await self.runner.record_saved()
         self.issues.reset_mock()
-        self.store = self.panel.store.PanelStore(self.root / "data", {self.section: self.panel.section.DEFINITION})
+        self.store = self.panel.store.PanelStore(self.root / "data", {self.section: self.definition()})
         secrets = partial(self.panel.credentials.read_secret, self.contract / "credentials.json")
         pending = self.panel.reconcile.reconcile(self.contract if contract else None, self.store, owner)
         self.store.create_record()
@@ -81,7 +94,7 @@ def load_panel(section, modules):
     modules["homeassistant.const"].EVENT_HOMEASSISTANT_CLOSE = "close"
     modules["homeassistant.core"] = CORE
     modules["homeassistant.helpers.event"] = module("homeassistant.helpers.event", async_call_later=Mock())
-    with patch.dict(sys.modules, modules | {"yaml": module("yaml", safe_load=json.loads, YAMLError=ValueError)}):
+    with patch.dict(sys.modules, modules | {"yaml": YAML}):
         name = next(name for name in modules if "." not in name and name.endswith("ha_panel"))
         loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items")}
         loaded["ha"] = importlib.import_module(f"{name}.ha")

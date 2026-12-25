@@ -70,6 +70,11 @@ class Items(NamedTuple):
     unique: Callable | None = None
     # Whether applying one restarts the home; such items come after all others.
     restarts: bool = False
+    # For a section kept only in a file of the home's own, whose other entries are not the panel's:
+    # entries(content) returns the items of that file.
+    entries: Callable | None = None
+    # edit(content, change) returns the file's content with one change made, and whether that loses comments.
+    edit: Callable | None = None
 
     def needed(self, content):
         """Name the secrets a document cannot do without."""
@@ -97,10 +102,12 @@ def item_changes(before, after):
 
 def outstanding(store, section, secrets):
     """Return the Pending items of a section: what is stored minus what the record says was applied."""
-    items = store.sections[section].items
+    definition = store.sections[section]
+    items = definition.items
     try:
         applied, hashes = store.recorded_items(section)
-        stored = items.decode(store.read(section, store.sections[section].document)[0])
+        # The home's own file has what the home has; what is declared for it is only in the merged contract.
+        stored = store.recorded_contract(section) if definition.external_path else items.decode(store.read(section, definition.document)[0])
         if stored is None:
             return []
         changes = {change.key: change for change in items.changes(applied, stored)}

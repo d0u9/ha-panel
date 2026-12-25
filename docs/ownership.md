@@ -48,7 +48,7 @@ something without a row adds the row and its owner in the same change.
 | Connect administrator-declared devices                                  | `integration/ha_panel/devices.py` (registry), one `*_adapter.py` per document format; `integration/ha_panel/ha/connections.py`, one module per integration | config entry writes, IP-only setup or one-shot setup scripts        |
 | Find a declared device's HA entry and flows; answer its forms           | `integration/ha_panel/ha/flows.py`                                                                                                                         | per-adapter flow loops                                              |
 | Calculate section status and preserve conflicting versions              | `integration/ha_panel/store.py`                                                                                                                            | per-feature fingerprints or conflict copies                         |
-| Read and apply editable HA YAML                                         | `integration/ha_panel/native_yaml.py` via `PanelStore`, over `integration/ha_panel/ha/documents.py`                                                        | duplicate YAML in panel data                                        |
+| Read and apply editable HA YAML                                         | `integration/ha_panel/native_yaml.py` via `PanelStore.edit_entry`, over `integration/ha_panel/ha/documents.py`                                             | duplicate YAML in panel data                                        |
 | Say what an integration declaration is and how HA has it                | `integration/ha_panel/integrations.py` and one adapter per integration, over `integration/ha_panel/ha/mqtt.py`                                             | direct config entry mutation                                        |
 | Schedule a retry for a pending configuration operation                  | `integration/ha_panel/retry.py` (`PendingRetry`)                                                                                                           | per-reconciler timers or periodic polling                           |
 | Add a store section a feature owns                                      | the feature module's `SECTION` and `DEFINITION`, listed in `integration/ha_panel/features.py`                                                              | feature checks inside `store.py`                                    |
@@ -194,7 +194,7 @@ Guarded now:
   It keeps `contracts/example` valid and complete.
 - `tests/backend/test_accounts.py`, `tests/backend/test_registry_policy.py`,
   `tests/backend/test_entity_policy.py`, `tests/backend/test_devices.py`,
-  `tests/backend/test_integrations.py` and `tests/backend/test_http_policy.py` drive a contract through merge, record and executor to an
+  `tests/backend/test_integrations.py`, `tests/backend/test_native_yaml.py` and `tests/backend/test_http_policy.py` drive a contract through merge, record and executor to an
   invented home: edits survive, only changed fields and removals apply, conflicts are preserved,
   failures stay pending. The first also interrupts the creation of an account at each step.
 - `tests/backend/test_guards.py` fixes the handoff functions, keeps startup modules out of runtime

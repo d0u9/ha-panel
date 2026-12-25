@@ -242,22 +242,6 @@ class DesiredPackageTest(unittest.TestCase):
         store = PanelStore(self.store.root / "ha_panel/data")
         self.assertEqual(store.apply_desired(self.desired.parent)["environment"].state, "applied")
 
-    def test_an_empty_native_file_is_no_conflict_and_a_written_one_is(self):
-        native = self.store.root.parent / "example.yaml"
-        source = self.desired.parent / "example"
-        source.mkdir()
-        (source / "example.yaml").write_bytes(b"[1]")
-        definition = store_module.Section("example.yaml", lambda _: None, default=b"[]", external_path=native)
-        for number, (before, conflicts) in enumerate(((None, 0), (b"", 0), (b"[]\n", 0), (b"[2]", 1))):
-            with self.subTest(before=before):
-                native.unlink(missing_ok=True)
-                if before is not None:
-                    native.write_bytes(before)
-                store = PanelStore(self.store.root / str(number), {"example": definition})
-                self.assertEqual(store.apply_desired(self.desired.parent)["example"].state, "applied")
-                self.assertEqual(native.read_bytes(), b"[1]")
-                self.assertEqual(len(store.statuses()["example"]["conflicts"]), conflicts)
-
     def test_a_failure_says_why_without_the_path(self):
         self.store.root.write_text("a file is in the way")
         error = self.store.apply_desired(self.desired.parent)["environment"].error
@@ -301,50 +285,6 @@ class DesiredPackageTest(unittest.TestCase):
         restarted.resolve_conflict("environment", version)
         restarted.resolve_conflict("environment", version)
         self.assertEqual(restarted.statuses()["environment"]["status"], "consistent")
-
-    def test_external_section_uses_native_file_only(self):
-        base = self.store.root.parent
-        native = base / "example.yaml"
-        native.write_bytes(b"old")
-        definition = store_module.Section("example.yaml", lambda _: None, external_path=native)
-        store = PanelStore(self.store.root, {"example": definition})
-        source = self.desired.parent / "example"
-        source.mkdir()
-        (source / "example.yaml").write_bytes(b"new")
-        store.apply_desired(self.desired.parent)
-        self.assertEqual(native.read_bytes(), b"new")
-        self.assertFalse((store.root / "example").exists())
-        native.write_bytes(b"edited")
-        with zipfile.ZipFile(io.BytesIO(store.export_package("example"))) as archive:
-            self.assertEqual(archive.read("example/example.yaml"), b"edited")
-
-    def test_native_reload_and_concurrent_editor_preserve_local_changes(self):
-        native = self.store.root.parent / "example.yaml"
-        definition = store_module.Section("example.yaml", lambda _: None, external_path=native)
-        store = PanelStore(self.store.root, {"example": definition})
-        source = self.desired.parent / "example"
-        source.mkdir()
-        document = source / "example.yaml"
-        document.write_bytes(b"first")
-        store.apply_desired(self.desired.parent)
-        native.write_bytes(b"edited while reload runs")
-        store.complete("example", store.pending("example"))
-        self.assertEqual(store.statuses()["example"]["status"], "modified")
-        document.write_bytes(b"second")
-        store.apply_desired(self.desired.parent)
-        write_native = store.write_native
-        def concurrent_edit(section, content, expected):
-            native.write_bytes(b"edited before replacement")
-            write_native(section, content, expected)
-        document.write_bytes(b"third")
-        with patch.object(store, "write_native", side_effect=concurrent_edit):
-            store.apply_desired(self.desired.parent)
-        preserved = []
-        for version in store.conflict_versions("example"):
-            with zipfile.ZipFile(io.BytesIO(store.export_conflict("example", version))) as archive:
-                preserved.append(archive.read("example/example.yaml"))
-        self.assertCountEqual(preserved, [b"edited while reload runs", b"edited before replacement"])
-        self.assertEqual(native.read_bytes(), b"third")
 
     def test_an_export_names_a_section_the_home_cannot_tell_and_keeps_the_others(self):
         self.store.apply_desired(self.desired.parent)

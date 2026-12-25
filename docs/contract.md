@@ -31,7 +31,8 @@ is a complete, invented contract; a test keeps it valid.
 - Every other section is optional. Without its folder a section is not managed.
 - An unknown section folder is refused, so a misspelt name cannot be ignored silently. Files directly
   in `desired/` are ignored: an export has some.
-- Every automation and scene has an `id` of its own.
+- Every automation and scene has an `id` of its own. Only the declared entries are changed in HA's files;
+  the others, made in HA, stay. Tags such as `!secret` are refused, and a file of HA that has one is left alone.
 - HA takes an MQTT certificate only by upload or as a file. For a new installation declare
   `certificate: auto` or the absolute paths `certificate_file`, `client_cert_file` and
   `client_key_file`; the names `certificate`, `client_cert` and `client_key` in `secrets` fit only
@@ -89,11 +90,9 @@ nothing else reads or writes the file.
 
 ## Until the remaining steps
 
-[Steps 3 and 4](project.md#steps) are not complete. The files, the setting, `check` and `preflight`
+[Step 4](project.md#steps) is not complete. The files, the setting, `check` and `preflight`
 do not change with them. Until then:
 
-- A changed `automations`, `scripts` or `scenes` replaces HA's whole file and keeps the earlier one in
-  `.conflicts/`. Leave these folders out while automations are edited in HA.
 - An issue found while HA starts is raised before automations run, so one that forwards issues
   can miss it.
 

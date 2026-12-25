@@ -37,6 +37,8 @@ class Runner:
         self.stop_saving = None
         # The failures last reported, so that each is logged once.
         self.reported = {}
+        # {section: items} of the home's own files, as last compared with what is about to replace them.
+        self.seen = {}
         self.waiting = {}
         self.checked = False
         self.queued = False
@@ -230,7 +232,7 @@ class Runner:
             if wanted is None:
                 outcome = Outcome(APPLIED)
             else:
-                outcome = await (self.home.drop(wanted) if change.after is None else self.home.ensure(wanted))
+                outcome = await self.bring(item, wanted)
             if outcome.state != APPLIED:
                 return outcome
             changed_secret = await asyncio.to_thread(hash_secret, as_secret(found)) if change.secret and found else None
@@ -241,9 +243,22 @@ class Runner:
         except (OSError, ValueError) as error:
             return Outcome(FAILED, error_text(error))
         if outcome.change:
-            # Without the item's name: logs hold no personal data, and Home Assistant shows it.
-            self.logger.info("Item changed", extra={"section": item.section, "change": outcome.change})
+            self.log_change(item, outcome.change)
         return outcome
+
+    async def bring(self, item, wanted):
+        """Make the change in the home, or in its own file, which it then loads."""
+        if not self.sections[item.section].external_path:
+            return await (self.home.drop(wanted) if item.change.after is None else self.home.ensure(wanted))
+        if await asyncio.to_thread(self.store.edit_entry, item.section, item.change, self.seen[item.section].get(item.key)):
+            # Now, and not once the home loaded it: the file has changed either way.
+            self.log_change(item, "written" if item.change.after else "removed")
+        # ponytail: one reload per entry, though one per document would do; group them if a long contract is slow to apply.
+        return await self.home.ensure(wanted)
+
+    def log_change(self, item, change):
+        # Without the item's name: logs hold no personal data, and Home Assistant shows it.
+        self.logger.info("Item changed", extra={"section": item.section, "change": change})
 
     def onboarding(self):
         """Whether onboarding may be under way, which a restart would cut off.
@@ -255,16 +270,18 @@ class Runner:
     async def preserve_edits(self):
         """Keep one copy per section of the values edited in the home that the pending changes are about to replace."""
         for name, section in self.sections.items():
-            edited = {}
-            for item in self.pending:
-                if item.section == name and item.change and item.state != REFUSED and not item.fresh:
-                    edited |= await self.edited(section.items, item)
-            if edited:
-                try:
+            try:
+                if section.external_path and any(item.section == name for item in self.pending):
+                    self.seen[name] = await asyncio.to_thread(self.store.entries, name)
+                edited = {}
+                for item in self.pending:
+                    if item.section == name and item.change and item.state != REFUSED and not item.fresh:
+                        edited |= await self.edited(section.items, item)
+                if edited:
                     await asyncio.to_thread(self.store.preserve_conflict, name, {section.document: section.items.encode(edited)})
-                except OSError as error:
-                    # Nothing of the section is replaced without its copy.
-                    self.pending = [item._replace(state=FAILED, reason=error_text(error), held=True) if item.section == name else item for item in self.pending]
+            except (OSError, ValueError) as error:
+                # Nothing of the section is replaced without its copy.
+                self.pending = [item._replace(state=FAILED, reason=error_text(error), held=True) if item.section == name else item for item in self.pending]
 
     async def edited(self, items, item):
         """Return {key: item} as the home has it when the change displaces an edit, else nothing."""
@@ -272,7 +289,7 @@ class Runner:
         wanted = items.wanted(change, {})
         if wanted is None or (change.before is None and items.generated and items.generated(item.key)):
             return {}
-        found = await self.home.look(wanted)
+        found = self.seen[item.section].get(item.key) if self.sections[item.section].external_path else await self.home.look(wanted)
         current = items.fields(found) if found else {}
         before, after = change.before or {}, change.after or {}
         # A value cleared in the home is an edit too, unless it never had one; one the home cannot tell is not in current.
@@ -289,6 +306,9 @@ class Runner:
         for name, section in self.sections.items():
             if only not in (None, name):
                 continue
+            if section.external_path:
+                result[name] = await asyncio.to_thread(self.actual_file, name, section, tuple(self.pending))
+                continue
             try:
                 stored = section.items.decode((await asyncio.to_thread(self.store.read, name, section.document))[0])
             except (OSError, ValueError):
@@ -302,6 +322,17 @@ class Runner:
                 except InvalidData as error:
                     result[name] = error
         return result
+
+    def actual_file(self, name, section, pending):
+        """Return the home's own file, undeclared entries included, with the changes that are not in it yet; or the error."""
+        try:
+            content = self.store.read(name, section.document)[0]
+            for item in pending:
+                if item.section == name and item.change:
+                    content = section.items.edit(content, item.change)[0]
+        except (OSError, ValueError) as error:
+            return InvalidData(error_text(error))
+        return content
 
     async def current(self, items, key, declared, export=False):
         """Return an applied item as the home has it, or None when it was deleted there."""

@@ -85,8 +85,8 @@ distribution configuration.
 ## Startup and deployment
 
 The configuration repository places files; `ha_panel` does the rest inside Home Assistant. Nothing
-outside HA calls HA to set it up. This section is the decided design. Steps 1 and 2 of
-[its steps](#steps) and onboarding are implemented. Until the others are, [Data](#data) and Phase 4 describe what
+outside HA calls HA to set it up. This section is the decided design. Steps 1 to 3 of
+[its steps](#steps) and onboarding are implemented. Until step 4 is, [Data](#data) and Phase 4 describe what
 the code does, and this section wins where they differ.
 
 ### Terms
@@ -227,7 +227,8 @@ panel save ---------------------------^
   Pending is always recomputed at startup from the stored sections and the record, never saved;
   this also keeps panel saves and removals that were not applied yet.
 - **Nothing counts while HA stops.** What changes then may miss HA's last save, so it is neither
-  started nor recorded, and the next start does it.
+  started nor recorded, and the next start does it. An entry of HA's own files may still be written, as
+  that is saved at once; it is not recorded, so the next start finds it as wanted.
 - **No account before the owner.** HA makes the first user the owner, whoever that is. While HA has
   no owner, every account waits.
 - **No password without a user.** At sign-in HA makes a user of its own, an administrator, for a
@@ -242,7 +243,10 @@ panel save ---------------------------^
   before, and leaves the rest of HA alone.
 - **HA's own files.** Automations, scripts and scenes are stored only in HA's YAML files, so `run`
   writes their entries there through `store.py` and reloads them. What is pending for them is the
-  merged contract minus the applied entries.
+  merged contract minus the applied entries. The other entries keep their value and place. HA's editors
+  drop comments when they save, and so does `run`; it first keeps the file in `data/.conflicts/`. A file
+  that cannot be read, for a tag such as `!secret`, or that has the entry twice, is reported and left
+  alone. These files outlive a reset of HA, so an edited entry is preserved then too.
 - **MQTT.** The form of HA replaces the whole connection, so it also gets what stays, and stored
   certificates are kept. A setting or secret that is no longer declared is cleared; an option is not,
   because its default is not known. Which secret changed is not known either, so one changed secret
@@ -295,8 +299,8 @@ What a removal from the contract does:
 - When HA had no owner at this start (`created` or `missing`), HA is new or was reset, so the
   recorded items are ignored and everything is applied again. The test is the owner, not whether
   onboarding is complete: a new HA release may add an onboarding step to an existing home.
-- Change-driven sections neither read nor change the earlier `.applied-desired.json`. Once step 3 is
-  done nothing uses it, and an administrator may delete it. The first start with the new record
+- Change-driven sections neither read nor change the earlier `.applied-desired.json`. Only the
+  environment section still uses it. The first start with the new record
   applies the whole contract and removes nothing. What it replaces goes to `data/.conflicts/`.
 - A stored section in an older format is replaced by the contract, and the file goes to
   `data/.conflicts/`. Accepted on 2026-12-24 as an exception to refusing old data: the contract is
@@ -306,7 +310,9 @@ What a removal from the contract does:
 
 HA may differ from what the panel stored, so an export reads the actual values back for accounts,
 areas, labels, devices, entity settings, integrations and the proxy. An item that is still pending
-exports its stored value. An object the contract or panel never declared is not exported.
+exports its stored value. An object the contract or panel never declared is not exported, except in
+automations, scripts and scenes: HA's editor is where they are written, so the whole file is exported,
+with the changes that are still pending.
 
 ### HA upgrades
 
@@ -348,8 +354,7 @@ Each step is reviewed on its own, and updates the module list and storage policy
 
 1. Section definitions that need no running HA, the contract format and `check` (done).
 2. The record, `changes`, `Pending` and `run`, with the accounts section (done).
-3. The other sections one by one, each with its removal and its export from HA (automations, scripts and
-   scenes remain).
+3. The other sections one by one, each with its removal and its export from HA (done).
 4. `onboard` (done), the pause after an upgrade, issues raised only once HA has started, and the
    `compat` cases.
 
@@ -451,12 +456,11 @@ Code and data are separate. Changing data never needs a new build.
 - Deployed intent: the optional `ha_panel.contract` setting names the read-only
   directory of the [contract](#contract) that the configuration repository
   supplies. Its `desired/` has one folder per store section with the
-  section document and asset names. At startup the integration validates each section
-  and writes it through the store only when that section's package revision
-  differs from the one last applied, recorded in
-  `data/.applied-desired.json` alongside the applied content revision. An unchanged package
-  keeps live edits; a changed one replaces them. When both sides changed, the displaced
-  section is preserved as a zip in `data/.conflicts/`, a Repairs issue is raised, and
+  section document and asset names. At startup the integration validates each section. It applies
+  only what changed, as [What is reconciled](#what-is-reconciled) defines; the `environment` section is
+  replaced whole when its package revision differs from the one last applied, recorded in
+  `data/.applied-desired.json` alongside the applied content revision. A displaced edit is preserved
+  as a zip in `data/.conflicts/`, a Repairs issue is raised, and
   Settings shows the conflict until an administrator explicitly resolves each preserved
   version. Exporting does not resolve it. A section that fails validation is reported
   independently and retried at the next startup.
@@ -814,13 +818,9 @@ migrated.
    reported, not retried, until the section changes.
    Automations, scripts and scenes use HA-native `automations.yaml`, `scripts.yaml`
    and `scenes.yaml` in the HA configuration directory. The deployment must include these
-   files through HA configuration. The corresponding package sections read and write the
-   native files through the store and reload the HA domains after application. The store
-   checks the latest native file revision and preserves an intervening edit before atomic
-   replacement. Reload completion only acknowledges the pending
-   revision; it never changes the applied content fingerprint. Missing reload services
-   wait and retry when registered; failed reloads and broker connections schedule a retry
-   while a configuration operation remains pending.
+   files through HA configuration. Only declared entries are changed in them, one by one, as
+   [What is reconciled](#what-is-reconciled) defines, and HA reloads the file. A missing reload
+   service waits until it is registered; a failed reload is retried.
    Automations stay plain YAML in the deployment: HA 2026.12 entity-target
    triggers (such as `battery.level_crossed_threshold`) accept a `label_id`
    target that HA resolves at run time, and the entity-manager section puts

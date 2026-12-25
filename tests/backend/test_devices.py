@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from support import CORE, ContractCase, load_panel, module
+from support import CORE, YAML, ContractCase, load_panel, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 MAC = "aa:bb:cc:dd:ee:01"
@@ -42,7 +42,7 @@ def stubs(issues):
         "homeassistant.core": CORE,
         "homeassistant.helpers.event": module("ev", async_call_later=Mock()),
         "homeassistant.helpers.dispatcher": module("d", async_dispatcher_connect=Mock()),
-        "yaml": module("yaml", safe_load=json.loads, YAMLError=ValueError),
+        "yaml": YAML,
         "homeassistant.loader": module("l", IntegrationNotFound=LookupError, async_get_integration=known_integration),
         # The layer also knows registries and accounts and serves pages; nothing here uses that.
         **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "accounts", "entities", "proxy", "registries", "release", "serve")},
