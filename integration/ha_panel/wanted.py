@@ -22,6 +22,17 @@ class Outcome(NamedTuple):
     change: str = ""
 
 
+class Release(NamedTuple):
+    """The home's release series, and those this panel release was tested on."""
+
+    series: str
+    tested: tuple
+
+    @property
+    def known(self):
+        return self.series in self.tested
+
+
 def valid_entity_id(value):
     """Whether this can name an entity of the home."""
     return isinstance(value, str) and len(value) <= 255 and re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", value) is not None

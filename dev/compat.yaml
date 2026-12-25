@@ -1,0 +1,20 @@
+# The configuration of the containers dev/compat.sh starts.
+logger:
+  default: warning
+  logs:
+    # "Home Assistant initialized" is logged at info.
+    homeassistant.bootstrap: info
+    custom_components.ha_panel: info
+frontend:
+config:
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+homeassistant:
+  packages:
+    # As the configuration repository supplies it; Home Assistant drops the empty table from a package.
+    example:
+      ha_panel:
+        title: Example
+        users: {}
+        contract: /opt/ha_panel

@@ -102,7 +102,7 @@ class MqttTest(ContractCase):
             self.removed.append(entry_id)
             self.entries.clear()
 
-        self.hass = SimpleNamespace(is_stopping=False, bus=SimpleNamespace(async_listen=Mock()), config_entries=SimpleNamespace(
+        self.hass = SimpleNamespace(is_stopping=False, state="running", bus=SimpleNamespace(async_listen=Mock()), config_entries=SimpleNamespace(
             flow=self.flow, options=self.options, async_entries=lambda _domain: self.entries, async_remove=remove))
         self.panel = load_panel("integrations", stubs(self.issues))
 

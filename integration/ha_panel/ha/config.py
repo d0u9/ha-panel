@@ -18,7 +18,8 @@ def n8n_url(value):
 CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({
         vol.Required("title"): cv.string,
-        vol.Required("users"): {cv.string: [cv.string]},
+        # Home Assistant drops an empty mapping from a package, so an empty table arrives as none.
+        vol.Optional("users", default={}): {cv.string: [cv.string]},
         vol.Optional("n8n"): vol.Schema({vol.Required("base_url"): n8n_url, vol.Required("token"): cv.string}),
         vol.Optional("contract"): cv.string,
     })},

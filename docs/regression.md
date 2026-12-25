@@ -14,6 +14,7 @@ All of them passed on 2026-12-25 with Home Assistant 2026.12.3; the version case
 | `ha/miio.py`, `ha/generic.py`                                      | I, B, X                                         |
 | `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                 | M, X                                            |
 | `registry_policy.py`, `entity_policy.py` and their `ha/` modules   | C, S, R                                         |
+| `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`         | V                                               |
 | `native_yaml.py`, `ha/documents.py`                                | C                                               |
 | A new Home Assistant release series                                | Everything, before it is added to `tested.json` |
 | `preflight` or the way the contract is mounted                     | P, N, C                                         |
@@ -129,10 +130,14 @@ A person may be missing afterwards; that is accepted.
 
 ## V: versions
 
-| ID  | Purpose                       | Do                                                                                         | Assert                                                                                                    |
-| --- | ----------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| V1  | Every supported release works | New installation on the stable image, the release before it and the previous series        | SETTLED, ONE OWNER, SIGN-IN; Repairs has `untested_version` exactly for a series that `tested.json` lacks |
-| V2  | An upgrade loses no edit      | Rename an area in HA, wait 13 seconds, stop, start the same `/config` with the newer image | The area has the edited name; the accounts are equal; QUIET; `/api/onboarding` answers 404                |
+| ID  | Purpose                              | Do                                                                                                              | Assert                                                                                                    |
+| --- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| V1  | Every supported release works        | New installation on the stable image, the release before it and the previous series                             | SETTLED, ONE OWNER, SIGN-IN; Repairs has `untested_version` exactly for a series that `tested.json` lacks |
+| V2  | An upgrade loses no edit             | Rename an area in HA, wait 13 seconds, stop, start the same `/config` with the newer image                      | The area has the edited name; the accounts are equal; QUIET; `/api/onboarding` answers 404                |
+| V3  | An untested release pauses the panel | On an installed home edit an area in HA and change the contract, remove this series from `tested.json`, restart | Nothing in HA changes; Repairs has `paused_version`, which can be fixed; the pages work.                  |
+| V4  | Accepting ends the pause             | After V3 submit the fix in Repairs, then restart                                                                | The change applies, PRESERVED(registry); after the restart Repairs has only `untested_version`.           |
+| V5  | A new installation is not paused     | New installation with this series removed from `tested.json`, then restart                                      | SETTLED both times; Repairs has `untested_version` and not `paused_version`.                              |
+| V6  | An automation can forward issues     | Declare an automation triggered by `repairs_issue_registry_updated` for `ha_panel`, cause an issue, restart     | The automation ran after the restart.                                                                     |
 
 ## C: the contract or Home Assistant changes
 

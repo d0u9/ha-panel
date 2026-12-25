@@ -3,5 +3,6 @@
   "connect_seconds": 0.2,
   "user_save_seconds": 2,
   "save_seconds": 30,
-  "n8n_timeout_seconds": 10
+  "n8n_timeout_seconds": 10,
+  "report_seconds": 5
 }

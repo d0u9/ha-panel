@@ -81,6 +81,15 @@ def package_revision(files):
     return digest.hexdigest()
 
 
+def valid_record(record):
+    return (
+        isinstance(record, dict) and record.keys() <= {"release", "sections"}
+        and isinstance(record.get("release", ""), str) and isinstance(record.get("sections"), dict)
+        and all(isinstance(entry, dict) and entry.keys() <= {"contract", "items", "secrets"}
+                and all(isinstance(value, dict) for value in entry.values()) for entry in record["sections"].values())
+    )
+
+
 class PanelStore:
     def __init__(self, root, sections):
         """Each feature declares its own section; the store knows only the mechanism."""
@@ -309,26 +318,26 @@ class PanelStore:
     def create_record(self):
         """Write the record for the first time; from then on every change is written."""
         with self.lock:
-            if not (self.root / RECORD_FILE).exists():
+            if not self.has_record():
                 record = self.recorded()
                 self.ensure_directory(self.root)
                 self.write_record(record)
 
+    def has_record(self):
+        return (self.root / RECORD_FILE).exists()
+
     def recorded(self):
-        """The record: per section the contract last merged, the applied items and the hashes of their secrets.
+        """The record: the release last accepted and, per section, the contract last merged, the applied items and the hashes of their secrets.
 
         Until create_record it is only in memory: the file says that the installation is not new.
         """
         path = self.root / RECORD_FILE
         if self.record is None:
             try:
-                record = json.loads(path.read_bytes()) if path.exists() else {}
+                record = json.loads(path.read_bytes()) if path.exists() else {"sections": {}}
             except ValueError as error:
                 raise InvalidData("The record of applied items is not readable.") from error
-            if not isinstance(record, dict) or not all(
-                isinstance(entry, dict) and entry.keys() <= {"contract", "items", "secrets"}
-                and all(isinstance(value, dict) for value in entry.values()) for entry in record.values()
-            ):
+            if not valid_record(record):
                 raise InvalidData("The record of applied items has an unsupported format.")
             self.record = record
         return self.record
@@ -336,25 +345,37 @@ class PanelStore:
     def write_record(self, record):
         self.atomic_write(self.root / RECORD_FILE, json.dumps(record, sort_keys=True).encode())
 
-    def change_record(self, section, **fields):
-        record = self.recorded()
-        changed = record | {section: record.get(section, {}) | fields}
-        if (self.root / RECORD_FILE).exists():
+    def change_record(self, **fields):
+        changed = self.recorded() | fields
+        if self.has_record():
             self.write_record(changed)
         self.record = changed
 
+    def change_section(self, section, **fields):
+        sections = self.recorded()["sections"]
+        self.change_record(sections=sections | {section: sections.get(section, {}) | fields})
+
+    def accepted_release(self):
+        """Return the release series last accepted, or None."""
+        with self.lock:
+            return self.recorded().get("release")
+
+    def accept_release(self, series):
+        with self.lock:
+            self.change_record(release=series)
+
     def recorded_contract(self, section):
         with self.lock:
-            return self.recorded().get(section, {}).get("contract")
+            return self.recorded()["sections"].get(section, {}).get("contract")
 
     def record_contract(self, section, document):
         with self.lock:
-            self.change_record(section, contract=document)
+            self.change_section(section, contract=document)
 
     def recorded_items(self, section):
         """Return the applied items and the hashes of their secrets, each by the item's key."""
         with self.lock:
-            entry = self.recorded().get(section, {})
+            entry = self.recorded()["sections"].get(section, {})
             return entry.get("items", {}), entry.get("secrets", {})
 
     def record_item(self, section, key, item, secret=None):
@@ -363,13 +384,13 @@ class PanelStore:
             items, secrets = self.recorded_items(section)
             kept = {name: value for name, value in items.items() if name != key}
             hashes = {name: value for name, value in secrets.items() if name != key or item is not None}
-            self.change_record(section, items=kept | ({} if item is None else {key: item}), secrets=hashes | ({key: secret} if secret else {}))
+            self.change_section(section, items=kept | ({} if item is None else {key: item}), secrets=hashes | ({key: secret} if secret else {}))
 
     def forget_items(self):
         """Nothing is applied any more; what was merged from the contract still is."""
         with self.lock:
-            for section in list(self.recorded()):
-                self.change_record(section, items={}, secrets={})
+            for section in self.recorded()["sections"]:
+                self.change_section(section, items={}, secrets={})
 
     def write_applied(self, applied):
         self.ensure_directory(self.root)

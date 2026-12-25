@@ -1,7 +1,7 @@
 name: Home Assistant compatibility
 
-# Weekly, load the integration in the current stable and beta Home Assistant
-# images. A failure means a new release needs a fix; a pass on a series not in
+# Weekly, try a new installation and an upgrade in the current stable and beta
+# Home Assistant images. A failure means a new release needs a fix; a pass on a series not in
 # integration/ha_panel/tested.json means that series can be added.
 on:
   schedule:
@@ -20,6 +20,9 @@ jobs:
         tag: [stable, beta]
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The upgrade starts from the latest tag.
+          fetch-depth: 0
       # mise downloads from GitHub, which limits requests without a token.
       - run: bin/mise run setup
         env:

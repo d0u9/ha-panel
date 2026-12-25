@@ -46,7 +46,7 @@ class HttpTest(ContractCase):
 
     def home(self, http_store):
         self.issues, self.http = Mock(), http_store
-        self.hass = SimpleNamespace(bus=SimpleNamespace(async_listen=Mock()), services=SimpleNamespace(async_call=AsyncMock()), is_stopping=False)
+        self.hass = SimpleNamespace(bus=SimpleNamespace(async_listen=Mock()), services=SimpleNamespace(async_call=AsyncMock()), is_stopping=False, state="running")
         self.panel = load(http_store, self.issues)
 
     async def test_sets_pending_restarts_then_promotes_once_running(self):

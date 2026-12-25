@@ -85,9 +85,7 @@ distribution configuration.
 ## Startup and deployment
 
 The configuration repository places files; `ha_panel` does the rest inside Home Assistant. Nothing
-outside HA calls HA to set it up. This section is the decided design. Steps 1 to 3 of
-[its steps](#steps) and onboarding are implemented. Until step 4 is, [Data](#data) and Phase 4 describe what
-the code does, and this section wins where they differ.
+outside HA calls HA to set it up. This section is the design, and [its steps](#steps) are implemented.
 
 ### Terms
 
@@ -290,7 +288,7 @@ What a removal from the contract does:
 ### Record
 
 - `/config/ha_panel/data/.applied.json`, written only by `store.py`: the contract last merged, each
-  applied item with its value, and the HA release series last accepted.
+  applied item with its value, and the HA release series last accepted by a new home or an administrator.
 - The recorded contents answer whether the contract changed and what changed. A hash of them is
   computed when compared, never stored: it would be a second copy of the same fact.
 - Secrets are recorded only as salted `scrypt` hashes, to notice a changed one. HA keeps its own
@@ -327,13 +325,16 @@ contract is unchanged, so nothing is applied and no edit is lost.
 
 - HA itself always keeps running.
 - The pause belongs to `run`, not to an item: while paused it tries nothing, on no event or timer.
-  Contract changes and panel saves are still stored and pending. Confirming accepts that release
-  series; so does a panel release that lists it.
+  Contract changes and panel saves are still stored and pending, and `onboard` does nothing. Confirming
+  the issue in Repairs accepts that release series and applies what is pending; so does a panel release
+  that lists it. From then on an untested series only has a warning.
 - A new installation is not paused: it has no edits to lose, and without its proxy settings the
-  administrator may be unable to sign in and confirm.
+  administrator may be unable to sign in and confirm. It accepts the series it was made with. New is a
+  home without an owner, or one whose first onboarding was interrupted before the record existed.
 - Going back to an older HA needs a backup of `/config`. The record returns with it, and the next
   start compares it with the current contract.
-- Issues are raised once HA has started, so that an automation that forwards them is listening.
+- Issues are raised once HA has started, so that an automation that forwards them is listening. HA
+  offers no sign that automations listen, so `ha/home.py` waits `report_seconds` after the start.
 
 ### Tests and guards
 
@@ -342,8 +343,9 @@ contract is unchanged, so nothing is applied and no edit is lost.
   or request.
 - A repeated start with an unchanged contract calls nothing in HA. Each change and removal is tested
   with an edit made in HA beside it, and with an interruption before the record is written.
-- `mise run compat` also covers an installation on an empty `/config`, and an upgrade from the
-  previous release that keeps edits made in HA, in the stable and beta images.
+- `mise run compat` covers an installation on an empty `/config`, and an upgrade from the
+  previous release that keeps edits made in HA, in the stable and beta images. The upgrade is left out
+  while the latest tag is a release that takes no contract.
 - [The regression list](regression.md) holds the cases that need a real Home Assistant, and which of
   them a change calls for.
 
@@ -355,8 +357,8 @@ Each step is reviewed on its own, and updates the module list and storage policy
 1. Section definitions that need no running HA, the contract format and `check` (done).
 2. The record, `changes`, `Pending` and `run`, with the accounts section (done).
 3. The other sections one by one, each with its removal and its export from HA (done).
-4. `onboard` (done), the pause after an upgrade, issues raised only once HA has started, and the
-   `compat` cases.
+4. `onboard`, the pause after an upgrade, issues raised only once HA has started, and the
+   `compat` cases (done).
 
 The configuration repository then moves to the contract, adds `preflight` and the notification
 automation, and drops its setup script.
@@ -386,28 +388,29 @@ one place, so a change in one part stays there.
 The panel states what it needs in its own terms, and one compatibility layer
 on each side gets it from the running Home Assistant: `src/ha/` in the browser
 and `integration/ha_panel/ha/` in the backend. Beside them only the entry
-points Home Assistant itself calls know it: `src/main.tsx` and
-`integration/ha_panel/__init__.py`. The layers know the panel's
+points Home Assistant itself calls know it: `src/main.tsx`,
+`integration/ha_panel/__init__.py` and `integration/ha_panel/repairs.py`. The layers know the panel's
 terms; nothing else knows Home Assistant. No Home Assistant field, event,
 command, exception or object crosses the boundary. When Home Assistant changes
 how a capability works, only the layer changes.
 
-| Side    | Interface    | Asks for                                                                                      |
-| ------- | ------------ | --------------------------------------------------------------------------------------------- |
-| Browser | `session`    | user ID, administrator, dark mode, openable pages                                             |
-| Browser | `home`       | entities with their value, names, placement and settings; area and label choices              |
-| Browser | `history`    | the samples of one entity over a range                                                        |
-| Browser | `health`     | problems, updates, backup times and sources that could not be read                            |
-| Browser | `channel`    | the signed-in connection `src/backend/` sends requests and receives messages through          |
-| Backend | `read`       | every object of one kind the home has                                                         |
-| Backend | `ensure`     | one wanted object; answers applied, waiting or failed with a reason                           |
-| Backend | `drop`       | the counterpart of `ensure`; an account is deactivated, and one already gone is no error      |
-| Backend | `look`       | one wanted object as the home has it, or nothing                                              |
-| Backend | `unfinished` | whether an interruption left one object half made, so that it is made again                   |
-| Backend | `onboarded`  | whether HA's first-run setup is complete                                                      |
-| Backend | `watch`      | a call when objects of given kinds change and once Home Assistant started; returns the cancel |
-| Backend | `report`     | a section's failures shown to administrators; none clears them                                |
-| Backend | `serve`      | pages and API handlers; a handler gets the user ID, the administrator flag and the content    |
+| Side    | Interface                   | Asks for                                                                                            |
+| ------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| Browser | `session`                   | user ID, administrator, dark mode, openable pages                                                   |
+| Browser | `home`                      | entities with their value, names, placement and settings; area and label choices                    |
+| Browser | `history`                   | the samples of one entity over a range                                                              |
+| Browser | `health`                    | problems, updates, backup times and sources that could not be read                                  |
+| Browser | `channel`                   | the signed-in connection `src/backend/` sends requests and receives messages through                |
+| Backend | `read`                      | every object of one kind the home has                                                               |
+| Backend | `ensure`                    | one wanted object; answers applied, waiting or failed with a reason                                 |
+| Backend | `drop`                      | the counterpart of `ensure`; an account is deactivated, and one already gone is no error            |
+| Backend | `look`                      | one wanted object as the home has it, or nothing                                                    |
+| Backend | `unfinished`                | whether an interruption left one object half made, so that it is made again                         |
+| Backend | `onboarded`                 | whether HA's first-run setup is complete                                                            |
+| Backend | `watch`                     | a call when objects of given kinds change and once Home Assistant started; returns the cancel       |
+| Backend | `report`                    | a section's failures shown to administrators; none clears them                                      |
+| Backend | `release`, `report_release` | the home's release series and those tested; the warning about it, which an administrator can accept |
+| Backend | `serve`                     | pages and API handlers; a handler gets the user ID, the administrator flag and the content          |
 
 - Browser results are loading, ready or failed with a reason. The browser
   interfaces only read. Their types are in `src/core/`: `session.ts`,
@@ -929,8 +932,9 @@ Acceptance:
 - Home Assistant is not pinned. Each release lists the HA release series it
   was tested on in `integration/ha_panel/tested.json`. On another series the
   integration still loads and raises a Repairs warning, which clears once an
-  installed release lists that series. The weekly compatibility workflow
-  (`mise run compat`) loads the integration in the stable and beta images; a
+  installed release lists that series; an upgraded home is [paused](#ha-upgrades) until then or until an
+  administrator accepts the series. The weekly compatibility workflow
+  (`mise run compat`) tries a new installation and an upgrade in the stable and beta images; a
   pass adds the series to the list in the next release, a failure gets a fix.
 
 ## Tooling

@@ -61,6 +61,8 @@ ha_panel:
   contract: /opt/ha_panel
 ```
 
+`users` may be left out or empty; every account then sees the page that says to ask an administrator.
+
 `contract` names the directory inside the container and replaces the earlier `desired` and
 `credentials`, which HA now refuses. Without it the panel manages nothing. HA reads the contract at
 start, so a changed one needs a restart.
@@ -88,14 +90,6 @@ It belongs to the configuration repository and runs in the container before HA s
 `ha_panel` creates `.applied.json` once HA has an owner. Only its existence is part of this contract;
 nothing else reads or writes the file.
 
-## Until the remaining steps
-
-[Step 4](project.md#steps) is not complete. The files, the setting, `check` and `preflight`
-do not change with them. Until then:
-
-- An issue found while HA starts is raised before automations run, so one that forwards issues
-  can miss it.
-
 ## Onboarding
 
 At the first start `ha_panel` creates the declared owner and completes HA's onboarding, with nothing
@@ -105,4 +99,6 @@ the way to finish.
 ## Notifications
 
 Problems are raised in HA's Repairs with the domain `ha_panel`; a failed setup is HA's own
-notification. An automation in the configuration repository may forward both.
+notification. An automation in the configuration repository may forward both: issues are raised a few
+seconds after HA started. `paused_version` means that `ha_panel` writes nothing to HA, because it was not
+tested on this release; an administrator accepts it in Repairs, or a newer `ha_panel` release lists it.

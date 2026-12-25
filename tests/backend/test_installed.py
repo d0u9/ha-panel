@@ -1,6 +1,7 @@
 """Verify when an installation stops being new, with no Home Assistant module present."""
 
 import importlib
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -34,7 +35,7 @@ class InstalledTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(record.exists())
         accounts.append(wanted.ExistingAccount("alice", "id-alice", False, True))
         await changed()
-        self.assertEqual(record.read_text(), "{}")
+        self.assertEqual(json.loads(record.read_text()), {"sections": {}})
         record.write_text('{"kept": true}')
         await changed()
         self.assertEqual(record.read_text(), '{"kept": true}')

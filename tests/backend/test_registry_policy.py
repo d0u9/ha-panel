@@ -118,6 +118,17 @@ class RegistryTest(ContractCase):
         self.declare(DOCUMENT)
         await self.start()
 
+    async def test_a_panel_save_while_paused_is_kept_and_waits(self):
+        await self.installed()
+        await self.start(paused=True)
+        self.store.save("registry", "registry.json", json.dumps(changed(labels={"label_a": {"name": "Saved"}})).encode(),
+                        self.store.current_revision("registry", "registry.json"))
+        await self.runner.saved("registry")
+        self.assertEqual((self.writes(), self.labels.get("label_a").name, len(self.runner.pending)), ((0, 0, []), "Label A", 1))
+        self.runner.resume()
+        await self.runner.resuming
+        self.assertEqual((self.labels.get("label_a").name, self.runner.pending), ("Saved", []))
+
     async def test_creates_and_names_and_waits_for_a_late_device(self):
         self.declare(DOCUMENT)
         await self.start()

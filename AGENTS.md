@@ -380,7 +380,8 @@ registry).
   and `run.py` (runtime) applies what is pending. `api.py` and `distribution.py` serve the
   frontend. `features.py` alone lists the features. `contract.py` validates a contract with them
   and `check.py` is its command; neither needs a running HA. `installed.py` marks an installation
-  that is not new. `__init__.py` connects everything.
+  that is not new, and `pause.py` decides whether the panel leaves a home on an untested release alone.
+  `__init__.py` connects everything; `repairs.py` is where HA looks for the fix of an issue.
 - **Three parts, one meeting place each.** Frontend, backend and Home Assistant
   meet only at the [declared boundaries](docs/project.md#boundaries). New code
   never adds an HA import, field, event or command outside the compatibility

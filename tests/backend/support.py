@@ -56,7 +56,7 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
         (self.contract / "desired" / self.section / self.document).write_text(json.dumps(document))
         (self.contract / "credentials.json").write_text(json.dumps({self.section: secrets or {}}))
 
-    async def start(self, contract=True, owner="existing", saved=True):
+    async def start(self, contract=True, owner="existing", saved=True, paused=False):
         """Start the panel: a new store over the same files, as after a restart."""
         if self.runner:
             # Home Assistant stopped in order; it saved everything.
@@ -66,7 +66,7 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
         secrets = partial(self.panel.credentials.read_secret, self.contract / "credentials.json")
         pending = self.panel.reconcile.reconcile(self.contract if contract else None, self.store, owner)
         self.store.create_record()
-        self.runner = self.panel.run.run(pending, self.panel.Home(self.hass), self.store, secrets, {"retry_seconds": 60, "save_seconds": 30}, self.logger)
+        self.runner = self.panel.run.run(pending, self.panel.Home(self.hass), self.store, secrets, {"retry_seconds": 60, "save_seconds": 30, "paused": paused}, self.logger)
         self.addCleanup(self.runner.retry_timer.update, False)
         await self.runner.attempt()
         if saved:

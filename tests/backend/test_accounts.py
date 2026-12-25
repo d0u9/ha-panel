@@ -122,7 +122,7 @@ class AccountsTest(ContractCase):
 
     def home(self, users, passwords=None, onboarded=True):
         self.issues, self.provider, self.auth = Mock(), Provider(passwords or {}), Auth(users)
-        self.hass = SimpleNamespace(auth=self.auth, bus=SimpleNamespace(async_listen=Mock()), async_create_task=Mock(), is_stopping=False,
+        self.hass = SimpleNamespace(auth=self.auth, bus=SimpleNamespace(async_listen=Mock()), async_create_task=Mock(), is_stopping=False, state="running",
                                     data={"ha_panel": {"user_save_seconds": 0}})
         self.panel = load(self.issues, self.provider, onboarded)
 
@@ -307,7 +307,7 @@ class AccountsTest(ContractCase):
     async def test_an_unreadable_record_stops_every_change(self):
         await self.installed()
         self.declare(OWNER, OWNER_PASSWORD)
-        for record in ("{broken", '{"accounts": {"items": []}}', "[]"):
+        for record in ("{broken", '{"accounts": {"items": {}}}', '{"sections": {"accounts": {"items": []}}}', '{"sections": {}, "release": 1}', "[]"):
             (self.root / "data/.applied.json").write_text(record)
             with self.assertRaises(self.panel.store.InvalidData):
                 self.panel.store.PanelStore(self.root / "data", {}).recorded()

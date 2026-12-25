@@ -29,6 +29,9 @@ class Runner:
         self.retry_timer = PendingRetry(settings["retry_seconds"], self.attempt)
         self.patience = settings["retry_seconds"]
         self.started = None
+        # While paused, nothing is tried: what is pending only waits and is reported.
+        self.paused = settings["paused"]
+        self.resuming = None
         self.sections = {name: section for name, section in store.sections.items() if section.items}
         self.stop_listening = None
         # {(section, key): (item, hash of its secret)} of what is applied but not certainly saved by the home.
@@ -110,26 +113,36 @@ class Runner:
             self.queued = False
             if self.started is None:
                 self.started = asyncio.get_running_loop().time()
-            if not self.checked:
-                await self.find_unfinished()
-                self.checked = True
-            await self.preserve_edits()
-            left = await self.try_each(sorted(self.pending, key=self.order))
-            stuck = await self.make_way(left)
-            if stuck:
-                left = [item for item in left if item not in stuck] + await self.try_each(stuck)
-            left = self.pending = [item._replace(held=False) for item in left]
+            if not self.paused:
+                await self.apply_pending()
             self.report()
             self.tell()
-            await self.report_concerns()
+            if not self.paused:
+                await self.report_concerns()
             report_conflicts(self.home, await asyncio.to_thread(self.store.statuses))
-            outstanding_items = any(item.state != REFUSED for item in left)
+            outstanding_items = not self.paused and any(item.state != REFUSED for item in self.pending)
             self.retry_timer.update(outstanding_items)
             if outstanding_items:
                 self.listen()
             elif self.stop_listening:
                 self.stop_listening()
                 self.stop_listening = None
+
+    async def apply_pending(self):
+        if not self.checked:
+            await self.find_unfinished()
+            self.checked = True
+        await self.preserve_edits()
+        left = await self.try_each(sorted(self.pending, key=self.order))
+        stuck = await self.make_way(left)
+        if stuck:
+            left = [item for item in left if item not in stuck] + await self.try_each(stuck)
+        self.pending = [item._replace(held=False) for item in left]
+
+    def resume(self):
+        """End the pause; the caller does not wait for what is pending."""
+        self.paused = False
+        self.resuming = asyncio.create_task(self.attempt())
 
     async def try_each(self, items):
         """Apply the items and return those that are not applied, with why."""

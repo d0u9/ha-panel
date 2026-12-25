@@ -21,6 +21,7 @@ from .ha.issues import DOMAIN
 from .installed import mark_installed, start_anew
 from .log_fields import with_fields
 from .onboard import onboard
+from .pause import accept, starts_paused
 from .reconcile import reconcile
 from .run import SavedSection, run
 from .serving import Page
@@ -45,7 +46,6 @@ async def async_setup(hass, config):
     timing, onboarding = await hass.async_add_executor_job(lambda: [json.loads((code / name).read_text()) for name in ("timing.json", "onboarding.json")])
     hass.data[DOMAIN] = timing
     home = Home(hass)
-    await home.check_release()
     await home.serve_file("/ha_panel/ha-panel.js", module)
     store = PanelStore(Path(hass.config.path(DOMAIN, "data")), connected(home))
     report = {}
@@ -64,14 +64,19 @@ async def async_setup(hass, config):
                 LOGGER.info("Desired panel section applied", extra={"section": section})
             home.report(section, [{"error": result.error}] if result.failed else [], "desired")
     await start_anew(home, store)
+    release = await home.release()
+    paused = await starts_paused(home, store, release)
+    if paused:
+        LOGGER.warning("Nothing is written to Home Assistant until an administrator accepts its release", extra={"release": release.series})
     complete = home.onboarded()
-    owner, reason = await onboard(contract, home, onboarding)
+    owner, reason = await onboard(None if paused else contract, home, onboarding)
     if reason:
         LOGGER.warning("Onboarding not completed", extra={"error": reason})
     elif owner == CREATED or home.onboarded() != complete:
         LOGGER.info("Onboarding completed")
     pending = await hass.async_add_executor_job(reconcile, contract, store, owner)
-    runner = run(pending, home, store, partial(read_secret, credentials), timing, LOGGER)
+    runner = run(pending, home, store, partial(read_secret, credentials), timing | {"paused": paused}, LOGGER)
+    home.report_release(release, paused, partial(accept, store, release, runner, LOGGER))
     report_conflicts(home, await hass.async_add_executor_job(store.statuses))
     reconcilers = {section: SavedSection(runner, section) for section in runner.sections}
     home.serve(PanelApi(home, store, reconcilers, runner.actual).offers(partial(runner.subscribe, entity_policy.status)))

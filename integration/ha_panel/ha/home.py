@@ -1,5 +1,7 @@
 """The home as the panel sees it, backed by a running Home Assistant."""
 
+from functools import partial
+
 from homeassistant.const import EVENT_HOMEASSISTANT_CLOSE, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
@@ -7,8 +9,8 @@ from homeassistant.helpers.event import async_call_later
 
 from ..wanted import APPLIED, FAILED, WAITING, Outcome
 from . import accounts, connections, documents, entities, mqtt, onboarding, proxy, registries
-from .issues import UNAPPLIED, report_issue
-from .release import check_release
+from .issues import DOMAIN, UNAPPLIED, report_issue
+from .release import ACCEPT, read_release, report_release
 from .serve import serve, serve_file, serve_page
 
 KINDS = {kind: entry for module in (accounts, connections, documents, entities, mqtt, onboarding, proxy, registries) for kind, entry in module.KINDS.items()}
@@ -19,6 +21,25 @@ STOPPING = Outcome(WAITING, "Home Assistant is stopping.")
 class Home:
     def __init__(self, hass):
         self.hass = hass
+        # {what: raise or clear it}, held until Home Assistant started, so that an automation that forwards issues hears them; None from then on.
+        self.held = None if hass.state is CoreState.running else {}
+        if self.held is not None:
+            hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, self.issues_soon)
+
+    async def issues_soon(self, _event):
+        """Automations begin to listen on the same event, and offer no sign of having done so."""
+        async_call_later(self.hass, self.hass.data[DOMAIN]["report_seconds"], self.show_issues)
+
+    async def show_issues(self, _now):
+        held, self.held = self.held, None
+        for show in (held or {}).values():
+            show()
+
+    def issue(self, key, show):
+        if self.held is None:
+            show()
+        else:
+            self.held[key] = show
 
     def onboarded(self):
         return accounts.onboarded(self.hass)
@@ -99,11 +120,19 @@ class Home:
 
     def report(self, section, failures, kind=UNAPPLIED):
         """Show the section's failures of one kind to administrators; none clears an earlier report."""
-        report_issue(self.hass, kind, section, failures)
+        self.issue((kind, section), partial(report_issue, self.hass, kind, section, failures))
 
-    async def check_release(self):
-        """Tell administrators when this panel was not tested with the home's release."""
-        await check_release(self.hass)
+    async def release(self):
+        """Return the home's Release."""
+        return await read_release(self.hass)
+
+    def report_release(self, release, paused, accept):
+        """Tell administrators when this panel was not tested with the release.
+
+        While paused they can accept it: that awaits accept(), which returns whether it was saved.
+        """
+        self.hass.data[ACCEPT] = accept
+        self.issue("release", partial(report_release, self.hass, release, paused))
 
     def serve(self, offers):
         """Offer each Route, Message and Stream to the panel's frontend."""

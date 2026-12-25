@@ -2,7 +2,21 @@
   "issues": {
     "untested_version": {
       "title": "HA Panel is not tested on Home Assistant {version}",
-      "description": "This HA Panel release was tested on Home Assistant {tested}. It still loads, but some features may not work. Install an HA Panel release tested on this version when one is available."
+      "description": "This HA Panel release was tested on Home Assistant {tested}. It works on this version too, but some features may not. Install an HA Panel release tested on this version when one is available."
+    },
+    "paused_version": {
+      "title": "HA Panel is paused on Home Assistant {version}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "HA Panel is paused on Home Assistant {version}",
+            "description": "This HA Panel release was tested on Home Assistant {tested}, not on this version. Its pages work, but it writes nothing to Home Assistant: changes to the configuration are kept and wait. Install an HA Panel release tested on this version, or submit to let this one apply them."
+          }
+        },
+        "abort": {
+          "not_saved": "The answer could not be saved. See the Home Assistant log."
+        }
+      }
     },
     "unapplied": {
       "title": "HA Panel {section} configuration is not fully applied",

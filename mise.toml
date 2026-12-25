@@ -66,6 +66,6 @@ run = "sh dev/deploy.sh"
 
 # Not through bin/npm either: it only drives Docker, the one tool the project cannot bring.
 [tasks.compat]
-description = "Load the build in a throwaway Home Assistant container: <image-tag>"
+description = "Try a new installation and an upgrade in throwaway Home Assistant containers: <image-tag> [<previous-release>]"
 depends = ["build"]
 run = "sh dev/compat.sh"
