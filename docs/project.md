@@ -580,8 +580,10 @@ A floor plan with live entity markers.
   entities with long-term statistics draw HA's statistics means (5-minute for 24
   hours, hourly beyond), refreshed every five minutes; other entities and the
   1-hour range draw recorded states. Numeric readings join with straight lines.
-  The detail chart cursor
-  shows the time and recorded state. Time without recorded data stays blank.
+  The detail chart cursor moves from one recorded point to the next, the nearest to the pointer, and
+  shows its time and value; on a timeline it shows when the state under the pointer began. Charts that
+  share a cursor each show their own nearest point. HA records a state when it changes, so a steady
+  reading has few points. Time without recorded data stays blank.
 - Entity discovery includes every runtime domain. The binding layer reads
   available HA metadata and interprets numeric, categorical and binary
   values. Known device classes may add visual enhancements; an unrecognized

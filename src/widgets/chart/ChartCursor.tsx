@@ -5,6 +5,7 @@ import {
   type numericBounds,
   type PlotSeries,
   plotInsets,
+  pointAt,
   valueFraction,
 } from "./series";
 
@@ -57,26 +58,29 @@ function CursorReadings({
   );
 }
 
+/** Moves from one recorded point to the next; `share` is where the pointer is, from 0 to 1. */
 export function ChartCursor({
-  fraction,
-  time,
+  share,
+  start,
   end,
   series,
   bounds,
   unit,
   leftInset,
 }: {
-  fraction: number;
-  time: number;
+  share: number;
+  start: number;
   end: number;
   series: readonly PlotSeries[];
   bounds?: ReturnType<typeof numericBounds>;
   unit?: string;
   leftInset: number;
 }) {
+  const time = pointAt(series, start + (end - start) * share, end, Boolean(bounds));
+  if (time === undefined) return null;
   const interval = series.length === 1 ? intervalAt(series[0].intervals, time, end) : undefined;
   const value = interval?.reading.kind === "numeric" ? interval.reading.value : undefined;
-  const x = coordinate(fraction, leftInset, plotInsets.right);
+  const x = coordinate((time - start) / (end - start), leftInset, plotInsets.right);
   const y =
     bounds && value !== undefined
       ? coordinate(valueFraction(value, bounds), plotInsets.top, plotInsets.bottom)

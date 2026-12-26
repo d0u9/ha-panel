@@ -114,6 +114,21 @@ export function intervalAt(intervals: readonly Interval[], time: number, end: nu
   );
 }
 
+/**
+ * The time of the recorded point that a cursor at `time` shows: on lines the nearest one, on a
+ * timeline the start of the state under the cursor.
+ */
+export function pointAt(series: readonly PlotSeries[], time: number, end: number, lines: boolean) {
+  const intervals = series.flatMap((entry) => entry.intervals);
+  const state = lines ? undefined : intervalAt(intervals, time, end);
+  if (state) return state.start;
+  let nearest: number | undefined;
+  for (const { start } of intervals) {
+    if (nearest === undefined || Math.abs(start - time) < Math.abs(nearest - time)) nearest = start;
+  }
+  return nearest;
+}
+
 export function valueFraction(value: number, bounds: { min: number; max: number }) {
   return bounds.min === bounds.max ? 0.5 : (bounds.max - value) / (bounds.max - bounds.min);
 }

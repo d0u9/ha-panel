@@ -15,6 +15,7 @@ import {
   intervalAt,
   numericBounds,
   plotGroups,
+  pointAt,
   prepareSeries,
   seriesBounds,
 } from "../src/widgets/chart/series";
@@ -76,6 +77,31 @@ it("colours on as active and off as inactive, whichever comes first", () => {
   expect(colourOf(["off", "on"])).toEqual(["inactive", "active"]);
   expect(colourOf(["on", "off"])).toEqual(["active", "inactive"]);
   expect(colourOf(["home", "away"])).toEqual(["active", "inactive"]);
+});
+
+it("moves the cursor between recorded points", () => {
+  const lineOf = (...times: number[]) => ({
+    id: "",
+    name: "",
+    intervals: intervalsFor(
+      times.map((time) => sample(time, "21")),
+      0,
+      20,
+    ),
+  });
+  const at = (time: number, ...series: ReturnType<typeof lineOf>[]) =>
+    pointAt(series, time, 20, true);
+  expect([0, 4, 6, 9, 20].map((time) => at(time, lineOf(2, 8, 10)))).toEqual([2, 2, 8, 8, 10]);
+  expect(at(6, lineOf(2, 10), lineOf(7))).toBe(7);
+  expect(at(5, lineOf())).toBeUndefined();
+});
+
+it("shows on a timeline when the state under the cursor began", () => {
+  const states = [sample(2, "on"), sample(10, "unavailable"), sample(14, "off")];
+  const series = [{ id: "", name: "", intervals: intervalsFor(states, 0, 20) }];
+  expect([3, 9, 11, 13, 20].map((time) => pointAt(series, time, 20, false))).toEqual([
+    2, 2, 14, 14, 14,
+  ]);
 });
 
 it("inspects the recorded interval at a cursor time without filling gaps", () => {

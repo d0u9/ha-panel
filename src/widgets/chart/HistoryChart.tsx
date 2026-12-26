@@ -321,8 +321,8 @@ function ChartPlot({
       />
       {!compact && cursor !== undefined && (
         <ChartCursor
-          fraction={cursor}
-          time={start + (end - start) * cursor}
+          share={cursor}
+          start={start}
           end={end}
           series={series}
           bounds={bounds}
