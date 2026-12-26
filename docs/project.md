@@ -972,7 +972,7 @@ Acceptance:
   was tested on in `integration/ha_panel/tested.json`. On another series the
   integration still loads and raises a Repairs warning, which clears once an
   installed release lists that series; an upgraded home is [paused](#ha-upgrades) until then or until an
-  administrator accepts the series. The weekly compatibility workflow
+  administrator accepts the series. The compatibility workflow, on every push to master and weekly
   (`mise run compat`) tries a new installation and an upgrade in the stable and beta images; a
   pass adds the series to the list in the next release, a failure gets a fix.
 

@@ -1,9 +1,11 @@
 name: Home Assistant compatibility
 
-# Weekly, try a new installation and an upgrade in the current stable and beta
+# On every push to master and weekly, try a new installation and an upgrade in the current stable and beta
 # Home Assistant images. A failure means a new release needs a fix; a pass on a series not in
 # integration/ha_panel/tested.json means that series can be added.
 on:
+  push:
+    branches: [master]
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
