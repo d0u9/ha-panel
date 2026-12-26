@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-from support import module
+from support import UTIL, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 KINDS = ("accounts", "connections", "documents", "entities", "mqtt", "onboarding", "proxy", "registries", "serve")
@@ -22,6 +22,12 @@ class ConfirmRepairFlow:
     def async_abort(self, reason):
         return {"type": "abort", "reason": reason}
 
+    def async_show_form(self, step_id):
+        return {"type": "form", "step_id": step_id}
+
+    def async_create_entry(self, data):
+        return {"type": "create_entry"}
+
 
 def load(version="2026.12.9"):
     issues, later = MagicMock(), Mock()
@@ -35,6 +41,7 @@ def load(version="2026.12.9"):
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         "homeassistant.helpers.event": module("ev", async_call_later=later),
+        "homeassistant.util": UTIL,
     }
     with patch.dict(sys.modules, modules):
         home = importlib.import_module("release_ha_panel.ha.home").Home
@@ -97,6 +104,28 @@ class ReleaseTest(unittest.IsolatedAsyncioTestCase):
         accept.assert_not_awaited()
         self.assertEqual(await flow.async_step_confirm({}), {"type": "abort", "reason": "not_saved"})
         self.assertEqual(await flow.async_step_confirm({}), {"type": "create_entry"})
+
+    async def test_kept_copies_are_deleted_only_after_a_second_confirmation(self):
+        layer, hass, delete = load(), Hass(), AsyncMock(side_effect=[False, True])
+        home = layer.home(hass)
+        home.fix_conflicts(delete)
+        home.report("accounts", [{"item": "bob, group", "error": "admin → user"}], "conflict", fix={"section": "accounts", "versions": "a,b"})
+        created = layer.issues.async_create_issue.call_args.kwargs
+        self.assertEqual((created["is_fixable"], created["translation_placeholders"]["details"]), (True, "- bob, group: admin → user"))
+        flow = await layer.repairs.async_create_fix_flow(hass, "conflict_accounts", created["data"])
+        flow.hass = hass
+        self.assertEqual(await flow.async_step_confirm(), {"type": "form"})
+        self.assertEqual(await flow.async_step_confirm({}), {"type": "form", "step_id": "delete"})
+        delete.assert_not_awaited()
+        self.assertEqual(await flow.async_step_delete({}), {"type": "abort", "reason": "not_deleted"})
+        self.assertEqual(await flow.async_step_delete({}), {"type": "create_entry"})
+        delete.assert_awaited_with("accounts", ["a", "b"])
+
+    async def test_a_long_list_ends_with_how_many_are_left(self):
+        layer = load()
+        layer.home(Hass()).report("devices", [{"item": f"device-{number}", "error": "x" * 200} for number in range(9)])
+        lines = layer.issues.async_create_issue.call_args.kwargs["translation_placeholders"]["details"].split("\n")
+        self.assertEqual((len(lines), lines[-1]), (5, "- … +5"))
 
 
 if __name__ == "__main__":

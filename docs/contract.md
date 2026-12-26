@@ -40,6 +40,10 @@ is a complete, invented contract; a test keeps it valid.
 - `check` asks for the key of an ESPHome or Bluetooth device only when the device has `encrypted: true`:
   nothing else in the contract says that it needs one. Mark every encrypted device, or a missing key
   passes `check` and only shows in Repairs once HA runs. An `xiaomi_miio` device always needs its token.
+- An `esphome` device may set `allow_actions`, `subscribe_logs` and, when it is a Bluetooth proxy,
+  `bluetooth_scanning_mode`: `auto`, `active` or `passive`. Undeclared ones stay as HA has them. HA takes the first scanning mode
+  from the firmware, and behind a passive proxy some sensors never send a new value; declare `auto` for them.
+  Repairs shows a passive proxy whose mode is not declared, and a connected device that has no such mode.
 - An encrypted BTHome sensor is `{"mac": "…", "encrypted": true}` under `bthome`; its key, 32
   hexadecimal digits, stands under `bthome` in `credentials.json` by the same MAC.
 - An entity is named by `domain`, `platform` and `uniqueId`. HA's unique ID of a phone's sensor starts
@@ -102,3 +106,4 @@ Problems are raised in HA's Repairs with the domain `ha_panel`; a failed setup i
 notification. An automation in the configuration repository may forward both: issues are raised a few
 seconds after HA started. `paused_version` means that `ha_panel` writes nothing to HA, because it was not
 tested on this release; an administrator accepts it in Repairs, or a newer `ha_panel` release lists it.
+Each issue says what to do. A `conflict_` issue lists the replaced values and offers to delete the kept copy.

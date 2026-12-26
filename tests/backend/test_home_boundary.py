@@ -33,7 +33,7 @@ class BoundaryTest(unittest.IsolatedAsyncioTestCase):
         async def look(item):
             return None
 
-        home = SimpleNamespace(ensure=ensure, look=look, report=lambda *report: reports.append(report), watch=lambda *watch: Mock(), when_saved=Mock())
+        home = SimpleNamespace(ensure=ensure, look=look, report=lambda *report, **_: reports.append(report), watch=lambda *watch: Mock(), when_saved=Mock())
         with TemporaryDirectory() as folder:
             store = store_module.PanelStore(Path(folder).resolve() / "data", {policy.SECTION: policy.DEFINITION})
             store.save(policy.SECTION, policy.FILE, json.dumps(DOCUMENT).encode(), store.current_revision(policy.SECTION, policy.FILE))
@@ -41,7 +41,7 @@ class BoundaryTest(unittest.IsolatedAsyncioTestCase):
             await run.run(pending, home, store, None, {"retry_seconds": 60, "save_seconds": 30, "paused": False}, Mock()).attempt()
         ref = {"identifier": ["example", "plug"]}
         self.assertEqual(asked, [wanted.Area("area_a", "Area A", fields=frozenset({"name"})), wanted.Label("label_a", "Label A", fields=frozenset({"name"})), wanted.Device(ref, {"area_id": "area_a"})])
-        self.assertEqual([failure["item"] for failure in reports[0][1]], ["label/label_a", policy.device_key(ref)])
+        self.assertEqual([failure["item"] for failure in reports[0][1]], ["label label_a", "device plug"])
 
 
 if __name__ == "__main__":

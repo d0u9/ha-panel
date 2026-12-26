@@ -5,7 +5,7 @@ from functools import wraps
 import json
 import re
 
-from .conflicts import report_conflicts
+from .conflicts import delete_copies, described
 from .serving import Reply, Route, Stream
 from .store import Conflict, InvalidData
 
@@ -51,12 +51,14 @@ def answered(handle):
 
 
 class PanelApi:
-    def __init__(self, home, store, reconcilers, actual):
+    def __init__(self, home, store, reconcilers, actual, left_out):
         self.home = home
         self.store = store
         self.reconcilers = reconcilers
         # Async; returns the documents of sections whose values the home has.
         self.actual = actual
+        # Async; returns what the home has that no export has, by section.
+        self.left_out = left_out
         self.listeners = set()
 
     def offers(self, policy_status):
@@ -120,12 +122,14 @@ class PanelApi:
     @answered
     async def export(self, request):
         section = request.query.get("section")
-        content = await asyncio.to_thread(self.store.export_package, section, await self.actual())
+        content = await asyncio.to_thread(self.store.export_package, section, await self.actual(), await self.left_out())
         # The browser names the file: it knows the user's local time.
         return Reply(content=content, mime="application/zip", headers=NO_STORE | {"Content-Disposition": "attachment"})
 
     async def configuration_status(self, _request):
-        statuses = await asyncio.to_thread(self.store.statuses)
+        statuses = await asyncio.to_thread(described, self.store)
+        for section, found in (await self.left_out()).items():
+            statuses[section]["notExported"] = [f"{one['item']}: {', '.join(one['options'])}" for one in found]
         return Reply(content=json.dumps(statuses).encode(), mime="application/json")
 
     @answered
@@ -135,6 +139,5 @@ class PanelApi:
 
     @answered
     async def resolve_conflict(self, request):
-        await asyncio.to_thread(self.store.resolve_conflict, request.params["section"], request.params["version"])
-        report_conflicts(self.home, await asyncio.to_thread(self.store.statuses))
-        return Reply(204)
+        deleted = await delete_copies(self.home, self.store, request.params["section"], [request.params["version"]])
+        return Reply(204 if deleted else 500)

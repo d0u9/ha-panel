@@ -104,6 +104,14 @@ def wanted(change, _secrets):
     return None if field == HIDDEN else EntitySetting(json.loads(ref), field, change.item["value"])
 
 
+def title(key):
+    """Name a setting, or with a subject the entity alone."""
+    subject, field = (key, "") if key.endswith("}") else key.rpartition("/")[::2]
+    ref = json.loads(subject)
+    entity = ref.get("entityId") or f"{ref['platform']} {ref['domain']} {ref['uniqueId']}"
+    return f"{entity}, {field}" if field else entity
+
+
 def references(key, item):
     field, value = key.rpartition("/")[2], item["value"]
     if field == "labels":
@@ -136,5 +144,5 @@ def status(pending):
 
 ITEMS = Items(decode, encode, item_changes, wanted, fields, (EntitySetting, Area, Label), references=references, generated=lambda key: key.endswith("/new_entity_id"),
               unique=lambda key: "value" if key.endswith("/new_entity_id") else None, subject=lambda key: key.rpartition("/")[0],
-              absent=lambda setting: not setting.known, belonging=belonging)
+              absent=lambda setting: not setting.known, belonging=belonging, title=title)
 DEFINITION = Section(FILE, validate_policy, default=EMPTY, public=True, items=ITEMS)

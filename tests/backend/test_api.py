@@ -13,9 +13,9 @@ package = ModuleType("ha_panel_api_test")
 package.__path__ = [str(ROOT)]
 sys.modules[package.__name__] = package
 
-from ha_panel_api_test import accounts, api, devices, entity_policy, environment, http_policy, registry_policy  # noqa: E402
+from ha_panel_api_test import accounts, api, conflicts, devices, entity_policy, environment, http_policy, registry_policy  # noqa: E402
 from ha_panel_api_test.serving import Caller, Request, Route  # noqa: E402
-from ha_panel_api_test.store import InvalidData, PanelStore, Section  # noqa: E402
+from ha_panel_api_test.store import EDITED, OLD_FORMAT, InvalidData, PanelStore, Section  # noqa: E402
 
 ALICE, BOB = Caller("alice", True), Caller("bob", False)
 RULES = json.dumps([{"ref": {"entityId": "sensor.example_temperature"}, "hidden": True}]).encode()
@@ -35,7 +35,7 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         native = Section("example.yaml", lambda _: None, external_path=Path(folder.name).resolve() / "example.yaml")
         self.store = PanelStore(Path(folder.name).resolve() / "data", {"example": native, entity_policy.SECTION: entity_policy.DEFINITION})
         self.reconciler, self.home = Mock(reconcile=AsyncMock()), Mock()
-        self.api = api.PanelApi(self.home, self.store, {"entity-manager": self.reconciler}, AsyncMock(return_value={}))
+        self.api = api.PanelApi(self.home, self.store, {"entity-manager": self.reconciler}, AsyncMock(return_value={}), AsyncMock(return_value={}))
         self.offers = self.api.offers(None)
 
     async def call(self, method, path, caller=ALICE, params=None, **request):
@@ -91,13 +91,31 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reply.status, 400)
 
     async def test_resolving_a_conflict_twice_succeeds(self):
-        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES})
+        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES}, EDITED)
         version, = self.store.conflict_versions("entity-manager")
         params = {"section": "entity-manager", "version": version}
         self.assertEqual((await self.call("get", "/conflicts/{section}/{version}", params=params)).mime, "application/zip")
         for _ in range(2):
             self.assertEqual((await self.call("delete", "/conflicts/{section}/{version}", params=params)).status, 204)
         self.assertEqual((await self.call("get", "/conflicts/{section}/{version}", params=params)).status, 404)
+
+    async def test_the_status_says_when_why_and_what_was_replaced_and_what_no_export_has(self):
+        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES}, EDITED)
+        self.api.left_out = AsyncMock(return_value={"entity-manager": [{"item": "Example", "options": ["one", "two"]}]})
+        state = json.loads((await self.call("get", "/configuration-status")).content)["entity-manager"]
+        copy, = state["conflicts"]
+        self.assertGreater(copy["keptAt"], 1_700_000_000_000)
+        self.assertEqual((copy["reason"], copy["differences"]), (EDITED, [{"what": "sensor.example_temperature, hidden", "kept": "true", "now": "–"}]))
+        self.assertEqual(state["notExported"], ["Example: one, two"])
+
+    def test_an_accounts_copy_in_an_older_format_is_still_compared(self):
+        definition = accounts.DEFINITION
+        old = {"accounts.json": json.dumps({"alice": {"name": "Alice", "group": "admin"}}).encode()}
+        new = {"accounts.json": json.dumps({"alice": {"name": "Alice", "group": "owner"}}).encode()}
+        self.assertEqual(conflicts.differences(definition, old, new), [{"what": "alice, group", "kept": "admin", "now": "owner"}])
+        self.assertIsNone(conflicts.differences(definition, {"accounts.json": b"["}, new))
+        self.assertIsNone(conflicts.differences(environment.DEFINITION, {}, {}))
+        self.assertIn("older format", OLD_FORMAT)
 
     def test_only_reading_is_open_to_everyone(self):
         self.assertEqual([offer.path for offer in self.offers if isinstance(offer, Route) and not offer.admin],

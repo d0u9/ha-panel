@@ -1,19 +1,32 @@
-"""Report desired configuration that Home Assistant has not fully applied as a Repairs issue."""
-
-import json
+"""Raise and clear the panel's Repairs issues."""
 
 from homeassistant.helpers import issue_registry
 
 DOMAIN = "ha_panel"
 UNAPPLIED = "unapplied"
 DETAILS_LIMIT = 1000
+# Where the fix of a kept copy finds what to call.
+DELETE_COPIES = "ha_panel_delete_copies"
 
 
-def report_issue(hass, kind, section, failures):
+def as_list(failures):
+    """One Markdown list line per failure; what does not fit is counted, never cut in the middle."""
+    lines, length = [], 0
+    for failure in failures:
+        line = "- " + ": ".join(str(failure[part]).replace("\n", " ") for part in ("item", "error") if failure.get(part))
+        length += len(line) + 1
+        if length > DETAILS_LIMIT and lines:
+            return "\n".join([*lines, f"- … +{len(failures) - len(lines)}"])
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def report_issue(hass, kind, section, failures, about=None, fix=None):
     """Raise one issue per kind and section while any object failed; clear it once none does.
 
     A declared object HA does not have yet is waiting, not failing: after a fresh install HA discovers
     devices over time, and ha_panel applies their settings when they appear. It is not reported here.
+    about has more texts for the kind's message. With fix, what its fix needs, the issue can be resolved in Repairs.
     """
     issue = f"{kind}_{section}"
     if not failures:
@@ -23,8 +36,9 @@ def report_issue(hass, kind, section, failures):
         hass,
         DOMAIN,
         issue,
-        is_fixable=False,
+        data={"failures": failures} | (fix or {}),
+        is_fixable=fix is not None,
         severity=issue_registry.IssueSeverity.WARNING,
         translation_key=kind,
-        translation_placeholders={"section": section, "details": json.dumps({"failures": failures})[:DETAILS_LIMIT]},
+        translation_placeholders={"section": section, "details": as_list(failures)} | (about or {}),
     )

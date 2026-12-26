@@ -52,4 +52,5 @@ class Reminder:
             name = f"{section}_{sha256(' '.join(sorted(subjects)).encode()).hexdigest()[:12]}"
         self.shown[kind, section] = subjects, name if subjects else None
         if subjects:
-            self.home.report(name, [{"item": subject} for subject in sorted(subjects)], kind)
+            title = self.runner.sections[section].items.title
+            self.home.report(name, [{"item": title(subject)} for subject in sorted(subjects)], kind)

@@ -75,6 +75,12 @@ def device_ref(name):
     return {kind: json.loads(pair)}
 
 
+def title(key):
+    kind, _, name = key.partition("/")
+    # A device is known by its address, the last part of its reference.
+    return f"{kind} {json.loads(name.partition('/')[2])[-1]}" if kind == "device" else f"{kind} {name}"
+
+
 def encode(items):
     document = {"areas": {}, "labels": {}, "devices": []}
     for key, item in items.items():
@@ -121,5 +127,6 @@ def fields(found):
     return {"name": found.name, "icon": found.icon}
 
 
-ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, unique=lambda key: None if key.startswith("device/") else "name")
+ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, unique=lambda key: None if key.startswith("device/") else "name",
+              title=title)
 DEFINITION = Section(FILE, validate_registry, default=EMPTY, items=ITEMS)

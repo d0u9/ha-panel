@@ -23,6 +23,10 @@ def module(name, **fields):
 CORE = module("homeassistant.core", CoreState=SimpleNamespace(running="running"))
 
 
+# The home's clock always shows the same time.
+UTIL = module("homeassistant.util", dt=SimpleNamespace(utc_from_timestamp=lambda seconds: seconds, as_local=lambda _: SimpleNamespace(strftime=lambda _format: "2026-01-02 03:04")))
+
+
 def read_yaml(content):
     """JSON is YAML too; here a line that begins with # is a comment."""
     text = content.decode() if isinstance(content, bytes) else content
@@ -73,7 +77,7 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
             await self.runner.record_saved()
 
     def problems(self):
-        details = [json.loads(call.kwargs["translation_placeholders"]["details"])["failures"]
+        details = [call.kwargs["data"]["failures"]
                    for call in self.issues.async_create_issue.call_args_list if call.kwargs["translation_key"] == "unapplied"]
         return details[-1] if details else []
 
@@ -94,6 +98,7 @@ def load_panel(section, modules):
     modules["homeassistant.const"].EVENT_HOMEASSISTANT_CLOSE = "close"
     modules["homeassistant.core"] = CORE
     modules["homeassistant.helpers.event"] = module("homeassistant.helpers.event", async_call_later=Mock())
+    modules["homeassistant.util"] = UTIL
     with patch.dict(sys.modules, modules | {"yaml": YAML}):
         name = next(name for name in modules if "." not in name and name.endswith("ha_panel"))
         loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing")}

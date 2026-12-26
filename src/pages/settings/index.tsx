@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SectionStatus } from "../../backend/api";
+import type { KeptCopy, SectionStatus } from "../../backend/api";
 import { usePanelFileAccess } from "../../backend/panel-data";
 import { downloadBlob, exportName } from "../../core/download";
 import { messageOf } from "../../core/error";
@@ -7,6 +7,7 @@ import { useLogger } from "../../core/log";
 import type { Subpage } from "../../core/subpage";
 import { fill } from "../../core/text";
 import { panelVersion } from "../../core/version";
+import { DateTime } from "../../theme/DateTime";
 import text from "./en.json";
 
 const statusRefresh = 5_000;
@@ -55,11 +56,12 @@ function useSections() {
       clearInterval(interval);
     };
   }, [access, logger]);
-  async function handle(section: string, version: string, resolve: boolean) {
+  async function handle(section: string, copy: KeptCopy, resolve: boolean) {
     if (resolve && !window.confirm(text.confirmResolve)) return;
     try {
-      const blob = await access.conflict(section, version, resolve);
-      if (!resolve) downloadBlob(blob, `${section}-${version}.zip`);
+      const blob = await access.conflict(section, copy.version, resolve);
+      if (!resolve)
+        downloadBlob(blob, exportName(`${section}-replaced`, panelVersion, new Date(copy.keptAt)));
       setSections(await access.configurationStatus());
       setError(undefined);
     } catch (reason) {
@@ -70,6 +72,52 @@ function useSections() {
   return { sections, error, handle };
 }
 
+const shownDifferences = 10;
+
+type Handle = ReturnType<typeof useSections>["handle"];
+
+function Differences({ differences }: Pick<KeptCopy, "differences">) {
+  if (!differences) return <p>{text.notComparable}</p>;
+  if (!differences.length) return <p>{text.noDifference}</p>;
+  const more = differences.length - shownDifferences;
+  return (
+    <ul className="list-disc pl-5">
+      {differences.slice(0, shownDifferences).map(({ what, kept, now }) => (
+        <li key={what}>{fill(text.difference, { what, kept, now })}</li>
+      ))}
+      {more > 0 && <li>{fill(text.moreDifferences, { count: more })}</li>}
+    </ul>
+  );
+}
+
+function Copy({ section, copy, handle }: { section: string; copy: KeptCopy; handle: Handle }) {
+  return (
+    <div className="space-y-1 py-2 text-sm text-muted">
+      <p>
+        {text.keptAt} <DateTime value={copy.keptAt} />. {copy.reason}
+      </p>
+      <Differences differences={copy.differences} />
+      <p>{text.whatToDo}</p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="panel-control"
+          onClick={() => void handle(section, copy, false)}
+        >
+          {text.download}
+        </button>
+        <button
+          type="button"
+          className="panel-control"
+          onClick={() => void handle(section, copy, true)}
+        >
+          {text.deleteCopy}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SectionState({
   section,
   state,
@@ -77,7 +125,7 @@ function SectionState({
 }: {
   section: string;
   state: SectionStatus;
-  handle: ReturnType<typeof useSections>["handle"];
+  handle: Handle;
 }) {
   return (
     <div className="py-2">
@@ -90,29 +138,18 @@ function SectionState({
           {state.error}
         </p>
       )}
-      {state.conflicts.length > 0 && (
-        <p className="text-sm text-muted">
-          {fill(text.pendingConflicts, { count: state.conflicts.length })}
-        </p>
-      )}
-      {state.conflicts.map((version) => (
-        <div key={version} className="flex items-center justify-between gap-2 py-1">
-          <span className="text-sm text-muted">{version.slice(0, 12)}</span>
-          <button
-            type="button"
-            className="panel-control"
-            onClick={() => void handle(section, version, false)}
-          >
-            {text.export}
-          </button>
-          <button
-            type="button"
-            className="panel-control"
-            onClick={() => void handle(section, version, true)}
-          >
-            {text.resolve}
-          </button>
+      {state.notExported.length > 0 && (
+        <div role="alert" className="text-sm">
+          <p>{text.notExported}</p>
+          <ul className="list-disc pl-5">
+            {state.notExported.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
         </div>
+      )}
+      {state.conflicts.map((copy) => (
+        <Copy key={copy.version} {...{ section, copy, handle }} />
       ))}
     </div>
   );

@@ -133,10 +133,16 @@ class ConnectedDevice(NamedTuple):
     secret: str | None = None
     # What to set on a device the home is connected to already, "secret" included; None sets everything.
     fields: frozenset | None = None
+    # What the home calls it, and the options it has for it that the panel does not know, so that no export has them.
+    title: str = ""
+    left_out: tuple = ()
 
     def sets(self, *fields):
         return self.fields is None or not self.fields.isdisjoint(fields)
 
+
+# How a Bluetooth proxy listens; the first is the home's default.
+SCANNING_MODES = ("auto", "active", "passive")
 
 BROKER_SETTINGS = {"broker", "port", "username", "client_id", "keepalive", "protocol", "transport", "tls_insecure", "ws_path",
                    "certificate", "certificate_file", "client_cert_file", "client_key_file"}

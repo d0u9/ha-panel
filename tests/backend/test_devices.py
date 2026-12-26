@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from support import CORE, YAML, ContractCase, load_panel, module
+from support import CORE, UTIL, YAML, ContractCase, load_panel, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 MAC = "aa:bb:cc:dd:ee:01"
@@ -33,7 +33,7 @@ def stubs(issues):
         "homeassistant": module("homeassistant"),
         "homeassistant.config_entries": module(
             "ce", EVENT_FLOW_DISCOVERED="discovered", SIGNAL_CONFIG_ENTRY_CHANGED="changed", SOURCE_REAUTH="reauth", SOURCE_USER="user", SOURCE_IGNORE="ignore",
-            SOURCE_RECONFIGURE="reconfigure"
+            SOURCE_RECONFIGURE="reconfigure", ConfigEntryState=SimpleNamespace(LOADED="loaded")
         ),
         "homeassistant.data_entry_flow": module("def", InvalidData=InvalidData, UnknownFlow=UnknownFlow),
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started", EVENT_HOMEASSISTANT_CLOSE="close", EVENT_SERVICE_REGISTERED="service_registered"),
@@ -41,6 +41,7 @@ def stubs(issues):
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         "homeassistant.core": CORE,
         "homeassistant.helpers.event": module("ev", async_call_later=Mock()),
+        "homeassistant.util": UTIL,
         "homeassistant.helpers.dispatcher": module("d", async_dispatcher_connect=Mock()),
         "yaml": YAML,
         "homeassistant.loader": module("l", IntegrationNotFound=LookupError, async_get_integration=known_integration),
@@ -111,15 +112,19 @@ class Key(str):
 
 
 class Options:
-    def __init__(self, allow):
-        self.allow, self.saved = allow, None
+    """The options form of ESPHome. It asks for the scanning mode only once the device showed that it is a Bluetooth proxy."""
+
+    def __init__(self, allow, scanning=None):
+        self.allow, self.scanning, self.saved, self.saves = allow, scanning, None, 0
 
     async def async_init(self, _entry_id):
         schema = [Key("allow_service_calls", self.allow), Key("subscribe_logs", False)]
+        schema += [Key("bluetooth_scanning_mode", self.scanning)] if self.scanning else []
         return {"type": "form", "flow_id": "options", "data_schema": SimpleNamespace(schema=schema)}
 
     async def async_configure(self, _flow_id, values):
         self.saved = values
+        self.saves += 1
         return {"type": "create_entry"}
 
     def async_abort(self, _flow_id):
@@ -127,7 +132,8 @@ class Options:
 
 
 def entry(domain="esphome", source="user", unique_id=MAC, data=None, options=None):
-    return SimpleNamespace(domain=domain, entry_id="entry-1", unique_id=unique_id, source=source, data=data or {}, options={"allow_service_calls": False} if options is None else options)
+    return SimpleNamespace(domain=domain, entry_id="entry-1", title="Example Board", state="loaded", runtime_data=SimpleNamespace(device_info=None),
+                           unique_id=unique_id, source=source, data=data or {}, options={"allow_service_calls": False} if options is None else options)
 
 
 class Hass:
@@ -292,6 +298,83 @@ class DevicesTest(ContractCase):
         await self.start()
         self.assertEqual((self.options.saved["allow_service_calls"], len(self.preserved())), (False, 1))
 
+    async def test_a_declared_scanning_mode_reaches_the_bluetooth_proxy(self):
+        # Home Assistant takes the first mode from the firmware; on a passive proxy some sensors never send a new value.
+        self.home(entry=entry(options={"allow_service_calls": True, "bluetooth_scanning_mode": "passive"}), options=Options(True, "passive"))
+        self.declare_devices([{"mac": MAC, "bluetooth_scanning_mode": "auto"}])
+        await self.start()
+        self.assertEqual(self.options.saved, {"allow_service_calls": True, "subscribe_logs": False, "bluetooth_scanning_mode": "auto"})
+        self.assertEqual((self.problems(), self.runner.pending), ([], []))
+
+    async def test_a_scanning_mode_nobody_declared_stays(self):
+        self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "active"}), options=Options(False, "active"))
+        self.declare_devices([{"mac": MAC, "allow_actions": True}])
+        await self.start()
+        self.assertEqual(self.options.saved["bluetooth_scanning_mode"], "active")
+
+    async def test_actions_and_scanning_mode_are_saved_together(self):
+        # Each save makes Home Assistant connect to the device again.
+        self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "passive"}), options=Options(False, "passive"))
+        self.declare_devices([{"mac": MAC, "allow_actions": True, "bluetooth_scanning_mode": "auto"}])
+        await self.start()
+        self.assertEqual((self.options.saved["allow_service_calls"], self.options.saved["bluetooth_scanning_mode"], self.options.saves), (True, "auto", 1))
+
+    async def test_the_scanning_mode_of_a_new_device_waits_until_it_shows_that_it_is_a_proxy(self):
+        self.home(Flows(steps=("user",)))
+        self.declare_devices([{"mac": MAC, "host": "192.0.2.10", "bluetooth_scanning_mode": "auto"}])
+        await self.start()
+        self.assertEqual((self.options.saved, self.problems(), len(self.runner.pending)), (None, [], 1))
+        self.options.scanning = "passive"
+        await self.runner.attempt()
+        self.assertEqual((self.options.saved["bluetooth_scanning_mode"], self.runner.pending), ("auto", []))
+
+    async def test_a_connected_device_that_is_no_proxy_says_what_to_do_about_its_scanning_mode(self):
+        known = entry()
+        known.runtime_data.device_info = object()
+        self.home(entry=known)
+        self.declare_devices([{"mac": MAC, "bluetooth_scanning_mode": "auto"}])
+        await self.start()
+        error, = self.errors()
+        self.assertIn("Example Board is connected", error)
+        self.assertIn("Remove bluetooth_scanning_mode", error)
+
+    async def test_a_passive_proxy_is_shown_until_its_mode_is_declared_or_changed(self):
+        known = entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "passive"})
+        self.home(entry=known, options=Options(False, "passive"))
+
+        def shown():
+            return [call.kwargs["translation_placeholders"]["name"] for call in self.issues.async_create_issue.call_args_list
+                    if call.kwargs["translation_key"] == "passive_proxy"]
+
+        self.declare_devices([{"mac": MAC}])
+        await self.start()
+        self.assertEqual(shown(), ["Example Board"])
+        self.issues.reset_mock()
+        known.options["bluetooth_scanning_mode"] = "auto"
+        await self.runner.check_concerns()
+        self.assertEqual(shown(), [])
+        known.options["bluetooth_scanning_mode"] = "passive"
+        self.declare_devices([{"mac": MAC, "bluetooth_scanning_mode": "passive"}])
+        await self.start()
+        self.assertEqual(shown(), [])
+
+    async def test_an_option_the_panel_does_not_know_is_named_as_not_exported(self):
+        self.home(entry=entry(options={"allow_service_calls": False, "subscribe_logs": True, "example_option": 1}))
+        self.declare_devices([{"mac": MAC}])
+        await self.start()
+        self.assertEqual(await self.runner.left_out(), {"devices": [{"item": f"Example Board (esphome/{MAC})", "options": ["example_option"]}]})
+        self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"esphome": [{"mac": MAC, "subscribe_logs": True}]})
+
+    async def test_an_export_has_the_scanning_mode_of_a_bluetooth_proxy(self):
+        # Also the default: a new home would take the firmware's.
+        for mode in ("auto", "active", "passive"):
+            with self.subTest(mode=mode):
+                self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": mode}), options=Options(False, mode))
+                self.declare_devices([{"mac": MAC}])
+                await self.start()
+                actual = await self.runner.actual()
+                self.assertEqual(json.loads(actual["devices"]), {"esphome": [{"mac": MAC, "bluetooth_scanning_mode": mode}]})
+
     async def test_a_key_changed_in_home_assistant_holds_nothing_else_back(self):
         known = entry(data={"noise_psk": "key"})
         self.home(entry=known)
@@ -430,7 +513,7 @@ class DevicesTest(ContractCase):
 
     def test_device_contract_accepts_each_integration_and_rejects_the_rest(self):
         devices = panel(Mock()).section
-        esphome = {"mac": MAC, "host": "192.0.2.10", "port": 6053, "allow_actions": True}
+        esphome = {"mac": MAC, "host": "192.0.2.10", "port": 6053, "allow_actions": True, "bluetooth_scanning_mode": "auto"}
         miio = {"mac": MAC, "host": "192.0.2.20"}
         decoded = devices.decode_devices(json.dumps({"esphome": [esphome], "xiaomi_miio": [miio], "bthome": [{"mac": MAC.upper()}]}))
         self.assertEqual(decoded["bthome"], [{"mac": MAC}])
@@ -442,6 +525,8 @@ class DevicesTest(ContractCase):
             {"esphome": [dict(esphome, port=70000)]},
             {"esphome": [dict(esphome, key="secret")]},
             {"esphome": [dict(esphome, allow_actions="yes")]},
+            {"esphome": [dict(esphome, bluetooth_scanning_mode="fast")]},
+            {"esphome": [dict(esphome, subscribe_logs="yes")]},
             {"xiaomi_miio": [{"mac": MAC}]},
             {"xiaomi_miio": [dict(miio, token="secret")]},
             {"esphome": {}},

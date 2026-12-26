@@ -236,7 +236,7 @@ panel save ---------------------------^
   found without its user is made again in its declared group, whatever the record says. An account
   deleted in HA has no password left and stays deleted.
 - **More rights than declared are shown, not changed.** An account declared below administrator
-  that is one in HA is raised in Repairs at every start, one issue per account: HA does not say
+  that is one in HA is raised in Repairs, one issue per account: HA does not say
   whether an administrator or a sign-in gave the rights. Decided on 2026-12-24.
 - **A panel edit starts from what HA has.** The API gives a change-driven document with HA's current
   values. A save therefore applies what the administrator changed, also when that is a value applied
@@ -492,14 +492,15 @@ Code and data are separate. Changing data never needs a new build.
   only what changed, as [What is reconciled](#what-is-reconciled) defines; the `environment` section is
   replaced whole when its package revision differs from the one last applied, recorded in
   `data/.applied-desired.json` alongside the applied content revision. A displaced edit is preserved
-  as a zip in `data/.conflicts/`, a Repairs issue is raised, and
-  Settings shows the conflict until an administrator explicitly resolves each preserved
-  version. Exporting does not resolve it. A section that fails validation is reported
+  as a zip in `data/.conflicts/`, whose `about.json` says why. Repairs and Settings show when and why it
+  was kept and each value that is another one now, until an administrator deletes the copy in either
+  place. Exporting does not delete it. A section that fails validation is reported
   independently and retried at the next startup.
 - Integration credentials: the contract's `credentials.json`. It is read on
   each reconcile and never enters the store, the desired tree or an export. The export
   includes `secrets-required`, listing credential references only. A full export reports
-  unreadable sections in `export-errors.json` and includes all readable sections. The file name
+  unreadable sections in `export-errors.json` and includes all readable sections. Options of a declared device that the panel does not know are named, without
+  their values, in `not-exported.json` and in Settings. The file name
   carries the local export time and the commit the panel was built from.
 - Data and images are read by authenticated HA HTTP requests under
   `/api/ha_panel/`. Administrators save with `If-Match`; missing headers
@@ -875,7 +876,7 @@ migrated.
    optional host and port for devices mDNS cannot reach and whether the
    device may call HA actions; HA's discovery flow is confirmed, a device is
    added by host otherwise, HA's reauthentication flow gets the declared key
-   and actions are set through the options form. miio: a required host; the
+   and actions and the scanning mode of a Bluetooth proxy are set through the options form. miio: a required host; the
    device is added manually without the Xiaomi cloud, and reconfigured only
    when HA's host or token differs. An integration without an adapter of its
    own gets the generic one: it confirms HA's discovery flow when that asks
@@ -883,15 +884,17 @@ migrated.
    input. An unknown integration
    and a device ignored in HA are reported. Only what changed is applied, as
    [Startup and deployment](#startup-and-deployment) defines: a changed ESPHome key waits until HA
-   asks for it, a changed address is reconfigured, `allow_actions` is touched only when declared, and
-   a device removed from the list loses its HA entry. Entity renames are dropped.
+   asks for it, a changed address is reconfigured, `allow_actions` and `bluetooth_scanning_mode` are
+   touched only when declared, and a device removed from the list loses its HA entry. Entity renames are dropped.
    The ESPHome Bluetooth adapter's child device keeps HA's name and no area.
    Disabled entities moved to the entity-manager section. The integrations section
    declares MQTT broker and options form answers with a `secrets` list of credential
    names and reads their values from `credentials.json`. It exports the current public
    broker and options configuration from the HA config entry after successful application;
    pending configuration exports its authored intent. ESPHome exports include `encrypted: true`
-   when an encryption key is required.
+   when an encryption key is required, and the scanning mode of a Bluetooth proxy, its default included.
+   Repairs shows a proxy that is passive without a declaration, as Home Assistant took that from the firmware
+   and sensors that need active scans then keep an old value without an error.
 7. Done: HA has no configuration for accounts or skipping onboarding, so the
    `accounts` section declares each login (name, group owner, admin, read-only or
    user; exactly one owner) and passwords come from the credentials file under `accounts`. After

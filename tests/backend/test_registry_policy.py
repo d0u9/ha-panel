@@ -212,7 +212,7 @@ class RegistryTest(ContractCase):
         self.declare(changed(areas={"area_a": {"name": "Mine"}}, devices=[]))
         await self.start()
         self.assertEqual((self.areas.get("area_a").name, self.areas.get("mine").name), ("Area A", "Mine"))
-        self.assertEqual([problem["item"] for problem in self.problems()], ["area/area_a"])
+        self.assertEqual([problem["item"] for problem in self.problems()], ["area area_a"])
 
     async def test_a_removal_saved_right_after_the_area_was_made_is_not_lost(self):
         self.declare(changed(devices=[]))

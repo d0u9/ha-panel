@@ -59,10 +59,10 @@ def fields(account):
     return {"name": account.name} | ({"group": account.group} if account.group else {})
 
 
-def concern(declared, current):
+def concern(declared, account):
     """More rights than declared: given in Home Assistant, or by its sign-in to a password that had no user."""
-    if current.get("group") == "admin" and declared["group"] not in (OWNER, "admin"):
-        return f"Is an administrator, but is declared as {declared['group']}."
+    if account.group == "admin" and declared["group"] not in (OWNER, "admin"):
+        return {"error": f"Is an administrator, but is declared as {declared['group']}."}
     return None
 
 

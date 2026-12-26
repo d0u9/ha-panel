@@ -19,32 +19,50 @@
       }
     },
     "unapplied": {
-      "title": "HA Panel {section} configuration is not fully applied",
-      "description": "Some declared objects could not be updated in Home Assistant. HA Panel keeps the configuration and retries when the registries change or the configuration is saved. Objects Home Assistant has not discovered yet are not listed: their settings apply when they appear. Details: {details}"
+      "title": "HA Panel could not apply part of the {section} configuration",
+      "description": "These declared settings are not in Home Assistant:\n\n{details}\n\n**What to do:** each line says what is wrong. Correct it in the configuration or in Home Assistant. HA Panel tries again by itself, and this message goes once all is applied. Nothing else is held back, and devices that are only switched off are not listed."
     },
     "concern": {
-      "title": "HA Panel found an account with more rights than declared",
-      "description": "HA Panel does not change this by itself. If you gave the rights in Home Assistant, ignore this. Otherwise change the account's group in Home Assistant. It is checked at every start. Details: {details}"
+      "title": "An account has more rights than declared",
+      "description": "{details}\n\n**What to do:** if you gave these rights on purpose, declare them in the accounts configuration, or ignore this. Otherwise set the account's group back under Settings > People > Users. HA Panel does not change it by itself."
     },
     "removed": {
       "title": "HA Panel has settings of entities that were removed",
-      "description": "Home Assistant no longer has these entities, but HA Panel still has settings for them. If you no longer use them, remove their rules under Unresolved references in the Entity Manager. If they will return, ignore this. Details: {details}"
+      "description": "Home Assistant no longer has these entities, but HA Panel still has settings for them:\n\n{details}\n\n**What to do:** if you no longer use them, remove their rules under Unresolved references in the [Entity Manager](/ha-panel-entity-manager). If they will return, ignore this."
     },
     "unseen": {
       "title": "HA Panel has settings of entities that have not appeared",
-      "description": "Home Assistant has not discovered these entities since it started. Their settings apply when they appear. If you no longer use them, remove their rules under Unresolved references in the Entity Manager. If they are only switched off, ignore this. Details: {details}"
+      "description": "Home Assistant has not found these entities since it started:\n\n{details}\n\n**What to do:** if they are only switched off, ignore this; their settings apply when they appear. If you no longer use them, remove their rules under Unresolved references in the [Entity Manager](/ha-panel-entity-manager)."
     },
     "desired": {
-      "title": "HA Panel {section} deployment package could not be applied",
-      "description": "The deployment package could not be applied. Review the configuration and retry. Details: {details}"
+      "title": "The deployed {section} configuration could not be used",
+      "description": "{details}\n\nThe configuration used before stays in place.\n\n**What to do:** correct the files of this section in the configuration repository, deploy them again and restart Home Assistant."
     },
     "read": {
-      "title": "HA Panel {section} configuration could not be read",
-      "description": "This section could not be read or exported. Review its configuration. Details: {details}"
+      "title": "HA Panel cannot read its {section} configuration",
+      "description": "{details}\n\n**What to do:** the files are under `/config/ha_panel/data`. Restore them from a backup, or deploy this section again and restart Home Assistant. Until then an export does not have this section."
     },
     "conflict": {
-      "title": "HA Panel {section} configuration conflict",
-      "description": "A previous configuration was preserved. In HA Panel Settings, export the preserved version, merge any needed changes, then explicitly resolve the conflict. Details: {details}"
+      "title": "HA Panel kept a copy of replaced {section} settings",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Replaced {section} settings",
+            "description": "Settings were replaced, and HA Panel kept a copy of the old ones. Nothing is broken, and the new settings are in use. Per copy: when and why it was kept, then each old value → the present one.\n\n{details}\n\n**If the present values are right:** submit, and confirm that the copy can be deleted.\n\n**If you want an old value back:** close this. Download the copy in [HA Panel Settings](/ha-panel-settings) if you need all of it, and set the value again in the configuration, in HA Panel or in Home Assistant. Then come back and delete the copy."
+          },
+          "delete": {
+            "title": "Delete the copy?",
+            "description": "The old settings cannot be restored afterwards. The present ones are not changed."
+          }
+        },
+        "abort": {
+          "not_deleted": "The copy could not be deleted. See whether Home Assistant can write to /config."
+        }
+      }
+    },
+    "passive_proxy": {
+      "title": "The Bluetooth proxy {name} only listens passively",
+      "description": "Some Bluetooth sensors, such as those of INKBIRD, send new values only when they are asked. Behind a passive proxy they keep showing an old value, with no error. Home Assistant took this mode from the firmware of {name}.\n\n**What to do:** open Settings > Devices & services > ESPHome, choose Configure at {name}, and set the Bluetooth scanning mode to Auto. HA Panel's export then keeps it.\n\nIf the configuration is deployed, declare `bluetooth_scanning_mode: auto` for the device in `devices.json`. If passive is what you want, declare `passive`, and this message goes."
     }
   }
 }

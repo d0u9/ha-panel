@@ -79,6 +79,8 @@ class Registry:
 
 
 REF = {"domain": "sensor", "platform": "example", "uniqueId": "example/unique"}
+# What an administrator reads.
+NAME = f"{REF['platform']} {REF['domain']} {REF['uniqueId']}"
 SETTINGS = {"area_id": "area_a", "name": "Example renamed", "new_entity_id": "sensor.example_renamed", "labels": ["b", "a"], "disabled_by": None}
 OTHER = {"ref": {"entityId": "sensor.example_other"}, "hidden": True}
 
@@ -265,7 +267,7 @@ class EntityTest(ContractCase):
             if name == "async_delete_issue":
                 shown.pop(args[2], None)
             else:
-                shown[args[2]] = options["translation_key"], [failure["item"] for failure in json.loads(options["translation_placeholders"]["details"])["failures"]]
+                shown[args[2]] = options["translation_key"], [failure["item"] for failure in options["data"]["failures"]]
         return {kind: items for kind, items in shown.values() if kind in ("removed", "unseen")}
 
     def remind(self):
@@ -276,7 +278,7 @@ class EntityTest(ContractCase):
         return reminder
 
     async def test_an_administrator_is_reminded_of_a_removed_entity_until_its_rule_is_gone(self):
-        subject = json.dumps(REF, sort_keys=True)
+        subject = NAME
         self.discover()
         self.declare([rule(name="One", icon="mdi:eye"), OTHER])
         await self.start()
@@ -305,7 +307,7 @@ class EntityTest(ContractCase):
         reminder = self.remind()
         self.assertEqual(await self.reminded(reminder), {})
         await reminder.lose_patience()
-        self.assertEqual(await self.reminded(reminder), {"unseen": [json.dumps(REF, sort_keys=True)]})
+        self.assertEqual(await self.reminded(reminder), {"unseen": [NAME]})
         self.discover()
         await self.runner.attempt()
         self.assertEqual(await self.reminded(reminder), {})
@@ -314,8 +316,9 @@ class EntityTest(ContractCase):
         await self.start()
         reminder, names = self.remind(), []
         reminder.home = SimpleNamespace(report=lambda name, failures, kind: names.append((name, len(failures))))
-        for subjects in ({"b"}, {"a", "b"}, {"a"}, set(), {"b"}):
-            reminder.show("removed", "example", subjects)
+        a, b = (json.dumps({"entityId": f"sensor.{name}"}) for name in "ab")
+        for subjects in ({b}, {a, b}, {a}, set(), {b}):
+            reminder.show("removed", self.section, subjects)
         first, cleared, both, one, none, again = names
         self.assertEqual((cleared, one, none, again), ((first[0], 0), (both[0], 1), (both[0], 0), first))
         self.assertNotEqual(first[0], both[0])

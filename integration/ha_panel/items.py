@@ -64,8 +64,14 @@ class Items(NamedTuple):
     secrets: Callable | None = None
     # check_export(object) raises InvalidData when the home has something an export would lose.
     check_export: Callable | None = None
-    # concern(declared, current) says what an administrator should look at in an applied item, or returns None.
+    # concern(declared, object) returns what to say of an applied item an administrator should look at, as {placeholder: text}, or None.
     concern: Callable | None = None
+    # The kind of issue that says it.
+    concern_kind: str = "concern"
+    # title(key) names an item, or a subject, for a person; without it the key does.
+    title: Callable = str
+    # left_out(object) returns the names of what the home has for it that an export does not have; such an object has a title.
+    left_out: Callable | None = None
     # generated(key) says whether the home makes up the item's first value, so that replacing it displaces no edit.
     generated: Callable | None = None
     # unique(key) returns the field whose value no two items may share, or None.

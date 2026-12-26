@@ -5,7 +5,7 @@ from functools import partial
 from .contract import credentials_file, desired_folder
 from .credentials import read_secret
 from .items import Pending, outstanding
-from .store import InvalidData, PanelStore, error_text
+from .store import OLD_FORMAT, REPLACED, InvalidData, PanelStore, error_text
 from .wanted import EXISTING, REFUSED
 
 
@@ -55,7 +55,7 @@ def merge_section(packages, store, section):
     stored = readable(definition, before)
     merged, displaced = merge(definition.items.changes(base or {}, declared), stored or {})
     if displaced or (stored is None and before):
-        store.preserve_conflict(section, before)
+        store.preserve_conflict(section, before, REPLACED if displaced else OLD_FORMAT)
     # The contract's own text where nothing else is stored, so its revision is the contract's.
     content = files[definition.document] if merged == declared else definition.items.encode(merged)
     store.save_section(section, {definition.document: content}, store.current_revision(section, definition.document))

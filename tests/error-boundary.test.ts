@@ -23,7 +23,14 @@ it("keeps showing a failure until its parent renders other children", () => {
 });
 
 it("accepts only a configuration status it can show", () => {
-  const status = { status: "conflict", conflicts: ["0123"], error: "Example failure" };
+  const differences = [{ what: "alice, group", kept: "admin", now: "owner" }];
+  const copy = { version: "0123", keptAt: 1, reason: "Example reason", differences };
+  const status = {
+    status: "conflict",
+    conflicts: [copy, { ...copy, differences: undefined }],
+    notExported: ["Example: option"],
+    error: "Example failure",
+  };
   expect(decodeStatuses({ environment: status })).toEqual({ environment: status });
   for (const value of [
     null,
@@ -31,6 +38,7 @@ it("accepts only a configuration status it can show", () => {
     { a: null },
     { a: { ...status, status: "new" } },
     { a: { status: "modified" } },
+    { a: { ...status, conflicts: ["0123"] } },
   ])
     expect(() => decodeStatuses(value)).toThrow("Invalid configuration status.");
 });

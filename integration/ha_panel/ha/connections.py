@@ -42,7 +42,9 @@ async def look_connected(hass, device):
     entry = find_entry(hass, device.integration, device.mac)
     if entry is None or entry.source == SOURCE_IGNORE:
         return None
-    return device._replace(settings=module_for(device.integration).settings(entry, device.settings), secret=None)
+    module = module_for(device.integration)
+    left_out = tuple(sorted(entry.options.keys() - getattr(module, "KNOWN_OPTIONS", set())))
+    return device._replace(settings=module.settings(entry, device.settings), secret=None, title=entry.title, left_out=left_out)
 
 
 async def entities_of_connection(hass, device):

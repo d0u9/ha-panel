@@ -59,6 +59,15 @@ APPLIED_FILE = ".applied-desired.json"
 RECORD_FILE = ".applied.json"
 
 
+# Beside the section's folder in the zip of a kept copy: why it was kept.
+ABOUT_FILE = "about.json"
+REPLACED = "The deployed configuration replaced settings that were changed in the panel."
+OLD_FORMAT = "The deployed configuration replaced a stored one in an older format."
+EDITED = "The declared configuration replaced settings that were changed in Home Assistant."
+COMMENTS = "A change to the file removed the comments in it."
+UNKNOWN = "It was replaced; why was not recorded."
+
+
 class SectionResult(NamedTuple):
     """What applying a section's package did: applied, unchanged or failed, then with the error."""
 
@@ -262,7 +271,8 @@ class PanelStore:
         default = definition.default or b""
         return files.keys() <= {definition.document} and files.get(definition.document, default).strip() in (b"", default.strip())
 
-    def preserve_conflict(self, section, files):
+    def preserve_conflict(self, section, files, reason):
+        """Keep a copy of what is about to be replaced, and why."""
         if self.is_empty(section, files):
             return
         folder = self.conflict_folder(section)
@@ -274,7 +284,21 @@ class PanelStore:
             except InvalidData:
                 # A part of a section, or one in an older format, is kept as it is.
                 exported = files, ()
-            self.atomic_write(path, self.package({section: exported}))
+            self.atomic_write(path, self.package({section: exported}, about={"reason": reason}))
+
+    def kept(self, section, version):
+        """Return when a copy was kept, in seconds since the epoch, why, and its files; a damaged one has no files."""
+        with self.lock:
+            path = self.conflict_path(section, version)
+            kept_at = path.stat().st_mtime
+            try:
+                with zipfile.ZipFile(path) as archive:
+                    names = archive.namelist()
+                    files = {name.partition("/")[2]: archive.read(name) for name in names if name.startswith(f"{section}/")}
+                    reason = json.loads(archive.read(ABOUT_FILE))["reason"] if ABOUT_FILE in names else UNKNOWN
+            except zipfile.BadZipFile:
+                return kept_at, "The copy is damaged.", None
+            return kept_at, reason, files
 
     def export_conflict(self, section, version):
         with self.lock:
@@ -422,7 +446,7 @@ class PanelStore:
         target = {name: value for name, value in files.items() if name in (document, referenced)}
         status = self.section_status(section, applied, actual, package_revision(target), include_conflicts=False)
         if actual != target and status in ("modified", "conflict"):
-            self.preserve_conflict(section, actual)
+            self.preserve_conflict(section, actual, REPLACED)
         previous_content = actual.get(document, definition.default)
         expected = revision(previous_content) if previous_content is not None else None
         self.save_section(section, files, expected)
@@ -449,12 +473,12 @@ class PanelStore:
             if changed == content:
                 return False
             if loses_comments:
-                self.preserve_conflict(section, {definition.document: content})
+                self.preserve_conflict(section, {definition.document: content}, COMMENTS)
             self.atomic_write(self.path(section, definition.document), changed)
             return True
 
-    def export_package(self, section=None, actual=None):
-        """Pack one section or all; actual gives the documents of sections whose values the home has."""
+    def export_package(self, section=None, actual=None, left_out=None):
+        """Pack one section or all; actual gives the documents of sections whose values the home has, left_out what an export cannot have."""
         if section is not None and section not in self.sections:
             raise FileNotFoundError(section)
         with self.lock:
@@ -472,14 +496,14 @@ class PanelStore:
                     if section is not None:
                         raise
                     errors[name] = error_text(error)
-            return self.package(sections, errors)
+            return self.package(sections, errors, {name: found for name, found in (left_out or {}).items() if name in sections})
 
     def export_section(self, section, files):
         definition = self.sections[section]
         required = definition.items.needed(files[definition.document]) if definition.items and definition.document in files else ()
         return files, required
 
-    def package(self, sections, errors=None):
+    def package(self, sections, errors=None, left_out=None, about=None):
         buffer = BytesIO()
         required = set()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -488,8 +512,9 @@ class PanelStore:
                     archive.writestr(f"{section}/{name}", content)
                 required.update(secrets)
             archive.writestr("secrets-required", "\n".join(sorted(required)))
-            if errors:
-                archive.writestr("export-errors.json", json.dumps(errors, sort_keys=True))
+            for name, content in (("export-errors.json", errors), ("not-exported.json", left_out), (ABOUT_FILE, about)):
+                if content:
+                    archive.writestr(name, json.dumps(content, sort_keys=True))
         return buffer.getvalue()
 
     def check_document(self, section, content, pending=()):

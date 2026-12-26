@@ -72,5 +72,12 @@ def fields(device):
     return device.settings
 
 
-ITEMS = Items(decode, encode, item_changes, wanted, fields, (ConnectedDevice,), secrets)
+def concern(declared, device):
+    """A Bluetooth proxy nobody declared to listen passively: Home Assistant took that from its firmware."""
+    passive = device.settings.get("bluetooth_scanning_mode") == "passive" and "bluetooth_scanning_mode" not in declared
+    return {"name": device.title} if passive else None
+
+
+ITEMS = Items(decode, encode, item_changes, wanted, fields, (ConnectedDevice,), secrets, concern=concern, concern_kind="passive_proxy",
+              left_out=lambda device: device.left_out)
 DEFINITION = Section(FILE, validate, default=b"{}", items=ITEMS)

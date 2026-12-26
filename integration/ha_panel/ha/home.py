@@ -6,10 +6,11 @@ from homeassistant.const import EVENT_HOMEASSISTANT_CLOSE, EVENT_HOMEASSISTANT_S
 from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt
 
 from ..wanted import APPLIED, FAILED, WAITING, Outcome
 from . import accounts, connections, documents, entities, mqtt, onboarding, proxy, registries
-from .issues import DOMAIN, UNAPPLIED, report_issue
+from .issues import DELETE_COPIES, DOMAIN, UNAPPLIED, report_issue
 from .release import ACCEPT, read_release, report_release
 from .serve import serve, serve_file, serve_page
 
@@ -123,9 +124,20 @@ class Home:
 
         return cancel
 
-    def report(self, section, failures, kind=UNAPPLIED):
-        """Show the section's failures of one kind to administrators; none clears an earlier report."""
-        self.issue((kind, section), partial(report_issue, self.hass, kind, section, failures))
+    def report(self, section, failures, kind=UNAPPLIED, about=None, fix=None):
+        """Show the section's failures of one kind to administrators; none clears an earlier report.
+
+        about has more texts for the message; fix, what the kind's fix in Repairs needs.
+        """
+        self.issue((kind, section), partial(report_issue, self.hass, kind, section, failures, about, fix))
+
+    def fix_conflicts(self, delete):
+        """Let administrators delete kept copies in Repairs: that awaits delete(section, versions), which returns whether it was possible."""
+        self.hass.data[DELETE_COPIES] = delete
+
+    def local_time(self, seconds):
+        """Return a time since the epoch as the home's clock shows it."""
+        return dt.as_local(dt.utc_from_timestamp(seconds)).strftime("%Y-%m-%d %H:%M")
 
     async def release(self):
         """Return the home's Release."""

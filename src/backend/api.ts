@@ -54,10 +54,43 @@ function savedVersion(response: Response) {
 
 const sectionStates = ["consistent", "modified", "conflict"] as const;
 
+/** A copy the panel kept of settings that were replaced. */
+export interface KeptCopy {
+  version: string;
+  /** In milliseconds since the epoch. */
+  keptAt: number;
+  reason: string;
+  /** What the copy has that is another value now; missing when they cannot be compared. */
+  differences?: { what: string; kept: string; now: string }[];
+}
+
 export interface SectionStatus {
   status: (typeof sectionStates)[number];
-  conflicts: string[];
+  conflicts: KeptCopy[];
+  /** What the home has that an export does not have, one line per device. */
+  notExported: string[];
   error?: string;
+}
+
+function decodeCopy(value: unknown): KeptCopy {
+  if (!isRecord(value) || typeof value.keptAt !== "number")
+    throw new Error("Invalid configuration status.");
+  const { differences } = value;
+  return {
+    version: requiredString(value.version),
+    keptAt: value.keptAt,
+    reason: requiredString(value.reason),
+    differences: Array.isArray(differences) ? differences.map(decodeDifference) : undefined,
+  };
+}
+
+function decodeDifference(value: unknown) {
+  if (!isRecord(value)) throw new Error("Invalid configuration status.");
+  return {
+    what: requiredString(value.what),
+    kept: requiredString(value.kept),
+    now: requiredString(value.now),
+  };
 }
 
 export function decodeStatuses(value: unknown): Record<string, SectionStatus> {
@@ -67,8 +100,11 @@ export function decodeStatuses(value: unknown): Record<string, SectionStatus> {
       const status = isRecord(state) && sectionStates.find((known) => known === state.status);
       if (!status || !Array.isArray(state.conflicts))
         throw new Error("Invalid configuration status.");
-      const conflicts = state.conflicts.map(requiredString);
-      return [section, { status, conflicts, error: optionalString(state.error) }];
+      const conflicts = state.conflicts.map(decodeCopy);
+      const notExported = Array.isArray(state.notExported)
+        ? state.notExported.map(requiredString)
+        : [];
+      return [section, { status, conflicts, notExported, error: optionalString(state.error) }];
     }),
   );
 }

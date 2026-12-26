@@ -2,11 +2,11 @@
 
 import asyncio
 
-from .conflicts import report_conflicts
+from .conflicts import described, report_conflicts
 from .credentials import hash_secret
 from .items import Change, Pending, alike, as_secret, item_secrets, outstanding
 from .retry import PendingRetry
-from .store import InvalidData, error_text
+from .store import EDITED, InvalidData, error_text
 from .wanted import APPLIED, FAILED, REFUSED, WAITING, Outcome
 
 
@@ -15,6 +15,9 @@ def run(pending, home, store, secrets, settings, logger):
     runner = Runner(home, store, secrets, settings, logger)
     runner.pending = list(pending)
     runner.listen()
+    if kinds := tuple(dict.fromkeys(kind for section in runner.sections.values() if section.items.concern for kind in section.items.kinds)):
+        # Always, not only while something is pending: a concern comes and goes with what is changed in the home.
+        home.watch(kinds, runner.check_concerns)
     return runner
 
 
@@ -121,7 +124,7 @@ class Runner:
             self.tell()
             if not self.paused:
                 await self.report_concerns()
-            report_conflicts(self.home, await asyncio.to_thread(self.store.statuses))
+            report_conflicts(self.home, await asyncio.to_thread(described, self.store))
             outstanding_items = not self.paused and any(item.state != REFUSED for item in self.pending)
             self.retry_timer.update(outstanding_items)
             if outstanding_items:
@@ -229,7 +232,8 @@ class Runner:
 
     def report(self):
         for section in self.sections:
-            failures = [{"item": item.key, "error": item.reason} if item.key else {"error": item.reason}
+            title = self.sections[section].items.title
+            failures = [{"item": title(item.key), "error": item.reason} if item.key else {"error": item.reason}
                         for item in self.pending if item.section == section and item.state in (FAILED, REFUSED)]
             self.home.report(section, failures)
             if failures and failures != self.reported.get(section):
@@ -242,10 +246,14 @@ class Runner:
                 self.logger.info("Items wait for Home Assistant", extra={"section": section, "count": waiting})
             self.waiting[section] = waiting
 
+    async def check_concerns(self):
+        async with self.lock:
+            if not self.paused:
+                await self.report_concerns()
+
     async def report_concerns(self):
         """Show each applied item an administrator should look at, one issue each, so that ignoring one hides no other."""
-        # The record does not have what was applied just now; it is as declared.
-        pending = {(item.section, item.key) for item in self.pending} | self.unsaved.keys()
+        pending = {(item.section, item.key) for item in self.pending}
         for name, section in self.sections.items():
             if not section.items.concern:
                 continue
@@ -254,10 +262,13 @@ class Runner:
             except (OSError, ValueError):
                 # An unreadable record is already among the pending items.
                 continue
+            # The record does not have what was applied or removed just now.
+            applied = applied | {key: item.change.after for (owner, key), (item, _) in self.unsaved.items() if owner == name}
             for key, declared in applied.items():
-                current = None if (name, key) in pending else await self.current(section.items, key, declared)
-                text = current and section.items.concern(declared, current)
-                self.home.report(f"{name}_{key}", [{"item": key, "error": text}] if text else [], "concern")
+                found = None if (name, key) in pending or declared is None else await self.found(section.items, key, declared)
+                about = found and section.items.concern(declared, found)
+                failures = [{"item": section.items.title(key), "error": about.get("error")}] if about else []
+                self.home.report(f"{name}_{key}", failures, section.items.concern_kind, about or None)
 
     def order(self, item):
         """What restarts the home comes last, before it the removals, and those of what refers to others first."""
@@ -325,7 +336,7 @@ class Runner:
                     if item.section == name and item.change and item.state != REFUSED and not (item.fresh and item.left is None):
                         edited |= await self.edited(section.items, item)
                 if edited:
-                    await asyncio.to_thread(self.store.preserve_conflict, name, {section.document: section.items.encode(edited)})
+                    await asyncio.to_thread(self.store.preserve_conflict, name, {section.document: section.items.encode(edited)}, EDITED)
             except (OSError, ValueError) as error:
                 # Nothing of the section is replaced without its copy.
                 self.pending = [item._replace(state=FAILED, reason=error_text(error), held=True) if item.section == name else item for item in self.pending]
@@ -384,6 +395,23 @@ class Runner:
             await self.add_belongings(items)
             await self.add_referenced(items)
         return result | {name: self.sections[name].items.encode(found) for name, found in items.items() if name not in result}
+
+    async def left_out(self):
+        """Return {section: [{"item", "options"}]} of what the home has for the stored items that an export does not have."""
+        result = {}
+        for name, section in self.sections.items():
+            if not section.items.left_out:
+                continue
+            try:
+                stored = section.items.decode((await asyncio.to_thread(self.store.read, name, section.document))[0]) or {}
+            except (OSError, ValueError):
+                # The export reports the unreadable section itself.
+                continue
+            found = {key: await self.found(section.items, key, item) for key, item in stored.items()}
+            if lines := [{"item": f"{one.title} ({section.items.title(key)})", "options": list(options)} for key, one in found.items()
+                         if one and (options := section.items.left_out(one))]:
+                result[name] = lines
+        return result
 
     async def actual_items(self, name, stored, export):
         items, waiting = self.sections[name].items, {item.key for item in self.pending if item.section == name}
@@ -459,6 +487,11 @@ class Runner:
         except (OSError, ValueError) as error:
             return InvalidData(error_text(error))
         return content
+
+    async def found(self, items, key, declared):
+        """Return the object an item is about as the home has it, or None."""
+        wanted = items.wanted(Change(key, None, declared), {})
+        return wanted and await self.home.look(wanted)
 
     async def current(self, items, key, declared, export=False):
         """Return an applied item as the home has it, or None when it was deleted there."""
