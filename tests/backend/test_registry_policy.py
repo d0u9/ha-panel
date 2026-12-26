@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -168,6 +169,19 @@ class RegistryTest(ContractCase):
         del self.areas.entries["area_a"]
         await self.start()
         self.assertIsNone(self.areas.get("area_a"))
+
+    async def test_an_unreadable_record_is_never_read_in_the_event_loop(self):
+        await self.installed()
+        record = self.root / "data" / self.panel.store.RECORD_FILE
+        record.write_text("{}")
+        threads, load = [], self.panel.store.PanelStore.recorded
+        with patch.object(self.panel.store.PanelStore, "recorded", lambda store: threads.append(threading.get_ident()) or load(store)):
+            self.store.record, self.runner.checked = None, False
+            await self.runner.attempt()
+            await self.runner.saved("registry")
+        self.assertTrue(threads)
+        self.assertNotIn(threading.get_ident(), threads)
+        self.assertEqual(record.read_text(), "{}")
 
     async def test_names_change_places(self):
         names = lambda *order: {"areas": {f"area_{key}": {"name": name} for key, name in zip("abc", order)},

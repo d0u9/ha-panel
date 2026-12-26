@@ -80,7 +80,7 @@ class Runner:
         """Record what the home has now as applied: the save was written over that, so only what it changed differs."""
         items, waiting = self.sections[section].items, {item.key for item in self.pending if item.section == section}
         try:
-            for key, applied in self.store.recorded_items(section)[0].items():
+            for key, applied in (await asyncio.to_thread(self.store.recorded_items, section))[0].items():
                 current = applied if key in waiting else await self.current(items, key, applied)
                 if current != applied:
                     await asyncio.to_thread(self.store.record_item, section, key, current)
@@ -217,7 +217,7 @@ class Runner:
         pending = {(item.section, item.key) for item in self.pending}
         for name, section in self.sections.items():
             try:
-                for key, item in self.store.recorded_items(name)[0].items():
+                for key, item in (await asyncio.to_thread(self.store.recorded_items, name))[0].items():
                     found, _ = await asyncio.to_thread(item_secrets, section.items, key, item, self.secrets)
                     again = Change(key, None, item, secret=bool(found))
                     wanted = section.items.wanted(again, found)
@@ -250,7 +250,7 @@ class Runner:
             if not section.items.concern:
                 continue
             try:
-                applied = self.store.recorded_items(name)[0]
+                applied = (await asyncio.to_thread(self.store.recorded_items, name))[0]
             except (OSError, ValueError):
                 # An unreadable record is already among the pending items.
                 continue
