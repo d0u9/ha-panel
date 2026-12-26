@@ -1,11 +1,15 @@
 import type { HassEntityState } from "home-assistant-js-websocket";
+import distribution from "../../examples/distribution.json";
 import fixtures from "../../examples/registries.json";
 import health from "../../examples/system-health.json";
+import { entityDomain } from "../../src/core/entity";
 import type { RegistryKind } from "../../src/core/registry";
 import { registryDefinitions } from "../../src/ha/registries";
 import type { PreviewData } from "./host";
 
 type DemoEntity = Pick<HassEntityState, "entity_id" | "state" | "attributes">;
+
+const switches = new Set(["input_boolean", "switch"]);
 
 interface DemoProvider extends HTMLElement {
   entities: DemoEntity[];
@@ -17,6 +21,18 @@ interface DemoProvider extends HTMLElement {
       reply: (message: unknown, hass: unknown, send: (event: unknown) => void) => unknown,
     ): void;
   };
+}
+
+/** The invented home lets every user switch its switches. */
+function mockSwitches({ hass }: DemoProvider) {
+  hass.mockWS("ha_panel/switchable", (message) =>
+    (message as { entity_ids: string[] }).entity_ids.filter((id) => switches.has(entityDomain(id))),
+  );
+  hass.mockWS("ha_panel/switch", (message) => {
+    const { entity_id, on } = message as { entity_id: string; on: boolean };
+    hass.mockEntities[entity_id].update({ state: on ? "on" : "off" });
+    return null;
+  });
 }
 
 /** External demo element, documented at https://demo.home-assistant.io/components.html. */
@@ -38,6 +54,10 @@ export async function loadProvider(url: string, entities: DemoEntity[]) {
   }
   provider.hass.mockWS("ha_panel/subscribe", () => null);
   provider.hass.mockWS("ha_panel/entity_policy_status", () => ({ failures: [] }));
+  provider.hass.mockWS("ha_panel/distribution_schema", () => distribution.schema);
+  provider.hass.mockWS("ha_panel/distribution_status", () => distribution.status);
+  provider.hass.mockWS("ha_panel/distribution_validate", () => distribution.validation);
+  mockSwitches(provider);
   for (const [command, reply] of Object.entries(health.replies)) {
     provider.hass.mockWS(command, () => reply);
   }

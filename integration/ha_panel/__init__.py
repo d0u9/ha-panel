@@ -12,6 +12,7 @@ from . import entity_policy
 from .api import PanelApi
 from .conflicts import KeptCopies, described, report_conflicts
 from .contract import credentials_file, desired_folder
+from .controls import Controls
 from .credentials import read_secret
 from .distribution import DistributionGateway
 from .features import connected
@@ -83,6 +84,7 @@ async def async_setup(hass, config):
     report_conflicts(home, await hass.async_add_executor_job(described, store))
     reconcilers = {section: SavedSection(runner, section) for section in runner.sections}
     home.serve(PanelApi(home, store, reconcilers, runner.actual, runner.left_out).offers(partial(runner.subscribe, entity_policy.status)))
+    home.serve(Controls(home).offers())
     home.serve(DistributionGateway(partial(async_get_clientsession, hass), config[DOMAIN].get("n8n"), timing["n8n_timeout_seconds"]).offers())
     title = config[DOMAIN]["title"]
     module_url = f"/ha_panel/ha-panel.js?v={digest}"

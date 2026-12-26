@@ -1,3 +1,6 @@
+import { isRecord, oneOf } from "../core/record";
+import { useViewState } from "../core/view-state";
+
 /** Column sorting shared by every table: one comparison and one click rule. */
 export type SortDirection = "ascending" | "descending";
 export type SortState<K extends string> = { key: K; direction: SortDirection };
@@ -34,4 +37,17 @@ export function nextSort<K extends string>(state: SortState<K>, key: K): SortSta
     key,
     direction: state.key === key && state.direction === "ascending" ? "descending" : "ascending",
   };
+}
+
+/** How a table is sorted, by its first column until the user chooses; going back restores it. */
+export function useSort<K extends string>(table: string, columns: readonly K[]) {
+  const isColumn = oneOf(columns);
+  return useViewState<SortState<K>>(
+    `${table}/sort`,
+    { key: columns[0], direction: "ascending" },
+    (value): value is SortState<K> =>
+      isRecord(value) &&
+      isColumn(value.key) &&
+      (value.direction === "ascending" || value.direction === "descending"),
+  );
 }

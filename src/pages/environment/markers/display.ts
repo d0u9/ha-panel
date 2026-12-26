@@ -1,3 +1,4 @@
+import { oneOf } from "../../../core/record";
 import labels from "./en.json";
 
 export const labelSizes = {
@@ -9,6 +10,4 @@ export const labelSizes = {
 export type LabelSize = keyof typeof labelSizes;
 export const defaultLabelSize: LabelSize = "small";
 
-export function isLabelSize(value: string): value is LabelSize {
-  return Object.hasOwn(labelSizes, value);
-}
+export const isLabelSize = oneOf(Object.keys(labelSizes) as LabelSize[]);

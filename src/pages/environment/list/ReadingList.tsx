@@ -1,8 +1,10 @@
 import { LayoutGrid, List, Search } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
+import { isText, oneOf } from "../../../core/record";
+import { useViewState } from "../../../core/view-state";
 import { useRegistries } from "../../../data/use-registries";
 import { SortButton } from "../../../theme/SortButton";
-import { type SortState, sortBy } from "../../../theme/sort";
+import { type SortState, sortBy, useSort } from "../../../theme/sort";
 import type { Layout } from "../layout/model";
 import { canShowEntity, type EntityReading } from "../usePlacedEntities";
 import labels from "./en.json";
@@ -24,6 +26,7 @@ import {
 import { RegistryNotice } from "./RegistryNotice";
 
 export type ReadingLayout = "table" | "cards";
+export const isReadingLayout = oneOf<ReadingLayout>(["table", "cards"]);
 
 /** Each group lists its readings by device, so a device's entities stay together. */
 function ReadingCardGroups({
@@ -111,10 +114,10 @@ function ReadingToolbar({
       )}
       {extra}
       {onGroupingChange && (
-        <label className="reading-list__group-select">
+        <label className="panel-label">
           {labels.groupBy}
           <select
-            className="panel-control"
+            className="panel-control min-w-28"
             value={grouping}
             onChange={(event) => {
               const value = event.currentTarget.value;
@@ -200,6 +203,8 @@ function ReadingTable({
 }
 
 interface ReadingListProps {
+  /** Under which going back finds its search and sorting again. */
+  name: string;
   visibility?: EntityVisibility;
   hidden?: ReactNode;
   presentation?: ReadingLayout;
@@ -209,10 +214,12 @@ interface ReadingListProps {
   admin: boolean;
   grouping: GroupingId;
   onGroupingChange?: (grouping: GroupingId) => void;
-  emptyMessage: string;
+  /** What stands here when there is no reading at all. */
+  empty: ReactNode;
 }
 
 export function ReadingList({
+  name,
   readings,
   layout,
   admin,
@@ -222,13 +229,10 @@ export function ReadingList({
   onPresentationChange,
   visibility,
   hidden,
-  emptyMessage,
+  empty,
 }: ReadingListProps) {
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<SortState<ReadingColumn>>({
-    key: "name",
-    direction: "ascending",
-  });
+  const [search, setSearch] = useViewState(`${name}/search`, "", isText);
+  const [sort, setSort] = useSort<ReadingColumn>(name, ["name", "id", "value"]);
   const strategy = groupings[grouping];
   const registry = useRegistries(strategy.registries);
   const entities = readings.filter((entity) => canShowEntity(entity, admin));
@@ -247,7 +251,8 @@ export function ReadingList({
       />
       <RegistryNotice loading={registry.loading} error={registry.error} />
       {groups.length === 0 ? (
-        <p className="reading-list__empty">{entities.length ? labels.noMatches : emptyMessage}</p>
+        !registry.loading &&
+        (entities.length ? <p className="reading-list__empty">{labels.noMatches}</p> : empty)
       ) : presentation === "cards" ? (
         <ReadingCardGroups
           groups={groups}

@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
+import { isText, oneOf } from "../../core/record";
 import type { RegistryKind } from "../../core/registry";
 import type { Subpage } from "../../core/subpage";
+import { useViewState } from "../../core/view-state";
 import { createEntityPolicy, type EntitySettings, referenceKey } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 import { useEntityPolicyEditor } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
-import { useAllEntities } from "../../ha/home";
+import { useAllEntities, useEntityFormatter } from "../../ha/home";
+import { PageScroll } from "../../theme/PageScroll";
 import { SaveActions } from "../../theme/SaveActions";
-import { type SortState, sortBy } from "../../theme/sort";
+import { sortBy, useSort } from "../../theme/sort";
 import { BulkControls, BulkLabels } from "./BulkEdit";
-import { type Column, EntityTable } from "./EntityTable";
+import { type Column, columns, EntityTable } from "./EntityTable";
 import text from "./en.json";
 import { type EntityRow, entityRows, type Field, facetValues, fields, matchingRows } from "./model";
 import { Unresolved } from "./Unresolved";
@@ -26,8 +29,8 @@ function FacetFilter({
   setFilter: (v: string) => void;
 }) {
   return (
-    <label>
-      {text.filter}{" "}
+    <label className="panel-label">
+      {text.filter}
       <select className="panel-control" value={filter} onChange={(e) => setFilter(e.target.value)}>
         <option value="">{text.all}</option>
         {fields.slice(1).map((field) => (
@@ -73,8 +76,8 @@ function Controls({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      <label>
-        {text.group}{" "}
+      <label className="panel-label">
+        {text.group}
         <select
           className="panel-control"
           value={group}
@@ -93,12 +96,14 @@ function Controls({
   );
 }
 
+const isGroup = oneOf<Field | "">(["", ...fields]);
+
 function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow[] }) {
   const editor = useEntityPolicyEditor(text.error);
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<SortState<Column>>({ key: "name", direction: "ascending" });
-  const [group, setGroup] = useState<Field | "">("");
-  const [filter, setFilter] = useState("");
+  const [search, setSearch] = useViewState("entity-manager/search", "", isText);
+  const [sort, setSort] = useSort<Column>("entity-manager", columns);
+  const [group, setGroup] = useViewState<Field | "">("entity-manager/group", "", isGroup);
+  const [filter, setFilter] = useViewState("entity-manager/filter", "", isText);
   const [selected, setSelected] = useState<string[]>([]);
   const found = matchingRows(rows, search, filter);
   // Grouped rows keep their groups together; the clicked column orders rows inside each group.
@@ -136,7 +141,7 @@ function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow
             onSave={() => void editor.save()}
             onDiscard={editor.discard}
           />
-          <span>
+          <span className="panel-label tabular-nums">
             {text.selected}: {selection.length}
           </span>
           <BulkControls {...{ bulk, patch, registry }} disabled={!selection.length} />
@@ -154,14 +159,15 @@ function Entities({ registry, rows }: { registry: RegistryModel; rows: EntityRow
 function EntityManager() {
   const { model, loading, error } = useRegistries(registries);
   const entities = useAllEntities();
-  const rows = useMemo(() => entityRows(entities, model), [entities, model]);
+  const format = useEntityFormatter();
+  const rows = useMemo(() => entityRows(entities, model, format), [entities, model, format]);
   return (
-    <section className="min-h-0 min-w-0 flex-1 overflow-auto">
+    <PageScroll page="entity-manager">
       <h1 className="mb-4 text-2xl font-semibold">{text.title}</h1>
       {loading && <p role="status">{text.loading}</p>}
       {error && <p role="alert">{text.error}</p>}
       <Entities registry={model} rows={rows} />
-    </section>
+    </PageScroll>
   );
 }
 

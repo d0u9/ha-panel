@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 /** The signed-in way to the panel's own backend. */
 export interface Channel {
   request(path: string, init?: RequestInit): Promise<Response>;
@@ -25,4 +27,12 @@ export interface Shared<T> {
   readonly state: T | undefined;
   refresh(): Promise<void>;
   subscribe(listener: () => void): () => void;
+}
+
+/** Follow a shared value; `otherwise` stands for it until there is one. */
+export function useShared<T>(shared: Shared<T> | undefined, otherwise: T): T {
+  return useSyncExternalStore(
+    (notify) => shared?.subscribe(notify) ?? (() => {}),
+    () => shared?.state ?? otherwise,
+  );
 }

@@ -1,9 +1,16 @@
 import { useMemo } from "react";
-import { bindEntity, displayText, metadataOf, valueText } from "../../binding/state";
+import {
+  bindEntity,
+  displayText,
+  type EntityFormatter,
+  metadataOf,
+  valueText,
+} from "../../binding/state";
 import type { Entities, Entity } from "../../core/entity";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useAllEntities, useEntities, useEntityFormatter } from "../../ha/home";
 import { floorPins, type Layout, markerDisplayName, placedPoints } from "./layout/model";
+import { useHasRoom } from "./rooms";
 
 export function usePlacedEntities(layout: Layout, editing = false) {
   const points = useMemo(() => placedPoints(layout), [layout]);
@@ -16,8 +23,6 @@ export function usePlacedEntities(layout: Layout, editing = false) {
     .map((id, index) => entityReading(id, entities[index], format))
     .filter((reading) => editing || policy.visible(reading.id));
 }
-
-type EntityFormatter = Parameters<typeof displayText>[1];
 
 function entityReading(id: string, entity?: Entity, format?: EntityFormatter) {
   return {
@@ -36,13 +41,14 @@ export function allEntityReadings(entities: Entities, format?: EntityFormatter):
   return Object.entries(entities).map(([id, entity]) => entityReading(id, entity, format));
 }
 
-/** Every live entity the entity policy shows; `visible` may include an unsaved draft. */
+/** Every live entity that has a room and the entity policy shows; `visible` may include an unsaved draft. */
 export function useRoomEntities(visible: (id: string) => boolean) {
   const entities = useAllEntities();
   const format = useEntityFormatter();
+  const hasRoom = useHasRoom();
   return useMemo(
-    () => allEntityReadings(entities, format).filter((reading) => visible(reading.id)),
-    [entities, format, visible],
+    () => allEntityReadings(entities, format).filter(({ id }) => hasRoom(id) && visible(id)),
+    [entities, format, hasRoom, visible],
   );
 }
 

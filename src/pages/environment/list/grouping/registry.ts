@@ -1,4 +1,5 @@
 import { groupBy } from "../../../../core/group";
+import { oneOf } from "../../../../core/record";
 import { compareNamed, type NamedReference } from "../../../../core/reference";
 import type { RegistryModel } from "../../../../data/registry-model";
 import type { Layout } from "../../layout/model";
@@ -16,6 +17,7 @@ export const groupings = { room, type: byType, device, tag, marker, none } satis
   Grouping
 >;
 export type GroupingId = keyof typeof groupings;
+export const isGrouping = oneOf(Object.keys(groupings) as GroupingId[]);
 export const defaultGrouping: GroupingId = "room";
 
 export function readingGroupContext(

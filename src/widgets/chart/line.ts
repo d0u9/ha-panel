@@ -1,5 +1,5 @@
 import { formatValue } from "../../binding/state";
-import { type ChartFrame, plotInsets, position, valueFraction } from "./series";
+import { type ChartFrame, plotInsets, position, seriesDash, valueFraction } from "./series";
 
 function labelShares({ min, max }: { min: number; max: number }) {
   return min === max ? [0.5] : [0, 0.5, 1];
@@ -39,7 +39,7 @@ export function drawLine(frame: ChartFrame) {
 
   frame.series.forEach(({ intervals }, index) => {
     context.strokeStyle = colors.series[index % colors.series.length];
-    context.setLineDash(index >= colors.series.length ? [4, 3] : []);
+    context.setLineDash([...seriesDash(index)]);
     context.lineWidth = compact ? 1.5 : 2;
     context.beginPath();
     // Numeric readings are measurements: consecutive samples join with straight lines, and

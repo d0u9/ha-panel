@@ -46,7 +46,7 @@ def stubs(issues):
         "yaml": YAML,
         "homeassistant.loader": module("l", IntegrationNotFound=LookupError, async_get_integration=known_integration),
         # The layer also knows registries and accounts and serves pages; nothing here uses that.
-        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "accounts", "entities", "proxy", "registries", "release", "serve")},
+        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "accounts", "entities", "proxy", "registries", "release", "serve", "switches")},
     }
 
 

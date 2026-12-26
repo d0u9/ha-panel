@@ -9,8 +9,18 @@ export function entityDomain(id: string): string {
 
 export type StateValue =
   | { kind: "numeric"; value: number }
-  | { kind: "categorical"; value: string }
+  /** `on` only for the states on and off, so that they can be told apart at a glance. */
+  | { kind: "categorical"; value: string; on?: boolean }
   | { kind: "binary"; value: boolean };
+
+/** Whether a value says on or off; undefined for every other one. */
+export function isOn(value: StateValue): boolean | undefined {
+  return value.kind === "binary"
+    ? value.value
+    : value.kind === "categorical"
+      ? value.on
+      : undefined;
+}
 
 export interface EntityMetadata {
   domain?: string;
@@ -35,6 +45,8 @@ export interface Entity {
   unavailable: boolean;
   /** Everything else the home tells about it, for display and for choosing among the names. */
   details: Readonly<Record<string, unknown>>;
+  /** When its value last became another one. */
+  changedAt?: number;
   updatedAt?: number;
 }
 

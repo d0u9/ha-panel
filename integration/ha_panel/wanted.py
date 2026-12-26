@@ -178,6 +178,14 @@ class Proxy(NamedTuple):
     settings: dict
 
 
+class Switched(NamedTuple):
+    """An entity that is on or off, switched for this user, who must be allowed to control it."""
+
+    entity_id: str
+    on: bool
+    user_id: str
+
+
 class LoadedDocument(NamedTuple):
     """One of the home's own YAML documents, in use as its file is now."""
 

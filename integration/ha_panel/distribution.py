@@ -40,7 +40,7 @@ class DistributionGateway:
             # Only the kind: the text can name the address, which stays in the backend.
             raise N8nUnavailable(f"n8n is unavailable: {type(error).__name__}.") from error
 
-    async def answer(self, operation, block=None):
+    async def answer(self, operation, _caller, block=None):
         try:
             return await self.request(operation, block)
         except N8nUnavailable as error:

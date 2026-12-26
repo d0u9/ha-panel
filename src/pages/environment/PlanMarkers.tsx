@@ -1,7 +1,7 @@
 import { type PointerEvent, useRef } from "react";
 import { fill } from "../../core/text";
+import { useEntityTrigger } from "./detail/EntityInteractions";
 import labels from "./en.json";
-import { useHistoryTrigger } from "./history/HistoryInteractions";
 import { type Point, roundedFraction } from "./layout/geometry";
 import type { Layout } from "./layout/model";
 import { renderReadings } from "./markers/registry";
@@ -60,7 +60,7 @@ export function PlanMarkers(props: PlanMarkersProps) {
   const { layout, admin, editing, selected, move, remove, select } = props;
   const pins = useFloorPins(layout, admin, editing);
   const drag = useMarkerDrag(props);
-  const history = useHistoryTrigger();
+  const history = useEntityTrigger();
 
   function onKey(event: React.KeyboardEvent<HTMLButtonElement>, id: string, point: Point) {
     if (!editing) return;

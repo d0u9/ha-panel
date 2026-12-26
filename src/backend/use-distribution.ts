@@ -1,5 +1,5 @@
-import { useMemo, useSyncExternalStore } from "react";
-import type { Channel } from "../core/channel";
+import { useMemo } from "react";
+import { type Channel, useShared } from "../core/channel";
 import { messageOf } from "../core/error";
 import { notConnected, useChannel } from "../ha/channel";
 import { askCatalog, askPublication, askValidation } from "./api";
@@ -52,14 +52,9 @@ export function useDistribution() {
   const channel = useChannel();
   const catalog = useMemo(() => (channel ? sharedCatalog(channel) : undefined), [channel]);
   const publications = useMemo(() => (channel ? sharedPublication(channel) : undefined), [channel]);
-  const data = useSyncExternalStore(
-    (notify) => catalog?.subscribe(notify) ?? (() => {}),
-    () => catalog?.state ?? (channel ? loading : disconnected),
-  );
-  const publication = useSyncExternalStore(
-    (notify) => publications?.subscribe(notify) ?? (() => {}),
-    () => publications?.state ?? (channel ? loading : disconnected),
-  );
+  const waiting = channel ? loading : disconnected;
+  const data = useShared<CatalogState | typeof loading>(catalog, waiting);
+  const publication = useShared<PublicationState | typeof loading>(publications, waiting);
   return {
     data,
     publication,

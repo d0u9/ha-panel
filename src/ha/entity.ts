@@ -61,6 +61,10 @@ function unavailableState(raw: unknown): boolean {
   return raw === "unknown" || raw === "unavailable";
 }
 
+function onOff(raw: unknown): boolean | undefined {
+  return raw === "on" ? true : raw === "off" ? false : undefined;
+}
+
 function readValue(
   raw: unknown,
   metadata: EntityMetadata,
@@ -68,16 +72,20 @@ function readValue(
 ): StateValue | undefined {
   const text = stateText(raw);
   if (text === undefined || unavailableState(raw)) return undefined;
-  if (metadata.mode === "binary" && (text === "on" || text === "off")) {
-    return { kind: "binary", value: text === "on" };
-  }
+  const on = onOff(text);
+  const categorical = {
+    kind: "categorical",
+    value: text,
+    ...(on !== undefined && { on }),
+  } as const;
+  if (metadata.mode === "binary" && on !== undefined) return { kind: "binary", value: on };
   if (metadata.mode === "categorical" || metadata.mode === "binary") {
-    return { kind: "categorical", value: text };
+    return categorical;
   }
   const value = numericState(raw);
   if (value !== undefined) return { kind: "numeric", value };
   if (history || (metadata.mode === "inferred" && !decimal.test(text) && !exponent.test(text))) {
-    return { kind: "categorical", value: text };
+    return categorical;
   }
   return undefined;
 }
@@ -103,6 +111,7 @@ export function toEntity(state: HassEntityState): Entity {
     text: stateText(state.state),
     unavailable: unavailableState(state.state),
     details: state.attributes,
+    changedAt: readTime(state.last_changed),
     updatedAt: readTime(state.last_updated),
   };
 }

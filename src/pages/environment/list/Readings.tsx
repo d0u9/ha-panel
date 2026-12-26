@@ -1,5 +1,5 @@
-import { Activity, ChartNoAxesCombined, Eye, EyeOff } from "lucide-react";
-import { useHistoryTrigger } from "../history/HistoryInteractions";
+import { Activity, ChartNoAxesCombined, Eye, EyeOff, Unplug } from "lucide-react";
+import { useEntityTrigger } from "../detail/EntityInteractions";
 import { readingIcon } from "../markers/registry";
 import type { EntityReading } from "../usePlacedEntities";
 import labels from "./en.json";
@@ -18,7 +18,7 @@ export function ReadingCards({
   readings: readonly EntityReading[];
   visibility?: EntityVisibility;
 }) {
-  const history = useHistoryTrigger();
+  const history = useEntityTrigger();
   return (
     <ul className="reading-cards__grid">
       {readings.map(({ id, name, binding, display }) => (
@@ -31,8 +31,14 @@ export function ReadingCards({
             {...history({ ids: [id], name })}
           >
             <span className="reading-card__icon">
-              {(binding.ok && readingIcon(binding, 22)) || (
-                <Activity className="text-muted" size={20} aria-hidden="true" />
+              {binding.ok ? (
+                (readingIcon(binding, 22) ?? (
+                  <Activity className="text-muted" size={20} aria-hidden="true" />
+                ))
+              ) : (
+                <span className="alert-chip size-9 p-0">
+                  <Unplug size={20} aria-hidden="true" />
+                </span>
               )}
             </span>
             <span className="reading-card__name">{name}</span>
@@ -86,7 +92,7 @@ export function ReadingRows({
   readings: readonly EntityReading[];
   visibility?: EntityVisibility;
 }) {
-  const history = useHistoryTrigger();
+  const history = useEntityTrigger();
   return (
     <ul className="reading-list__rows">
       {readings.map(({ id, name, binding, display }) => (
@@ -99,7 +105,15 @@ export function ReadingRows({
           >
             <span className="reading-list__name">{name}</span>
             <span className="reading-list__entity-id">{id}</span>
-            <span className="reading-list__value">{display}</span>
+            <span className="reading-list__value">
+              {binding.ok ? (
+                display
+              ) : (
+                <span className="alert-chip">
+                  <Unplug size={14} aria-hidden="true" /> {display}
+                </span>
+              )}
+            </span>
             <ChartNoAxesCombined className="reading-list__history" size={16} aria-hidden="true" />
           </button>
           {visibility && <VisibilityButton id={id} name={name} visibility={visibility} />}

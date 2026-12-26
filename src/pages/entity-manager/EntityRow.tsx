@@ -1,3 +1,4 @@
+import { Diff } from "lucide-react";
 import { useState } from "react";
 import type { EntityRule, EntitySettings } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
@@ -5,6 +6,16 @@ import text from "./en.json";
 import { type EntityRow, fields, pendingSettings } from "./model";
 
 type RegisteredEntity = NonNullable<EntityRow["entry"]>;
+
+const settingNames: Record<keyof EntitySettings, string> = {
+  name: text.name,
+  icon: text.icon,
+  area_id: text.area,
+  labels: text.labels,
+  hidden_by: text.ha,
+  disabled_by: text.enabled,
+  new_entity_id: text.id,
+};
 
 function TextSetting({
   label,
@@ -121,22 +132,34 @@ function SettingsForm({
 function Detail({
   row,
   registry,
-  rule,
+  settings,
+  differences,
   onChange,
+  clear,
 }: {
   row: EntityRow;
   registry: RegistryModel;
-  rule?: EntityRule;
+  settings?: EntitySettings;
+  differences: readonly string[];
   onChange: (change: EntitySettings) => void;
+  clear: () => void;
 }) {
   const { id, entry } = row;
   const [expanded, setExpanded] = useState(false);
   return (
-    <details className="min-w-0" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+    <details className="min-w-0 flex-1" onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">{row.name}</summary>
       <p className="wrap-anywhere font-mono text-caption text-muted">{id}</p>
-      {expanded && entry && (
-        <SettingsForm {...{ id, entry, registry, onChange }} settings={rule?.settings} />
+      {expanded && entry && <SettingsForm {...{ id, entry, settings, registry, onChange }} />}
+      {expanded && differences.length > 0 && (
+        <p className="pb-2 text-xs text-muted">
+          {text.pending}: {differences.join(", ")}
+        </p>
+      )}
+      {expanded && settings && (
+        <button type="button" className="panel-control mb-2" onClick={clear}>
+          {text.clearSettings}
+        </button>
       )}
       {expanded && row.details && (
         <>
@@ -150,27 +173,17 @@ function Detail({
   );
 }
 
-function RequestedSettings({
-  row,
-  settings,
-  clear,
-}: {
-  row: EntityRow;
-  settings: EntitySettings;
-  clear: () => void;
-}) {
-  const pending = pendingSettings(row, settings);
+/** Reserves its space, so that a change moves nothing in the table. */
+function DifferenceMark({ differences }: { differences: readonly string[] }) {
+  const label = `${text.pending}: ${differences.join(", ")}`;
   return (
-    <>
-      {pending.length > 0 && (
-        <p className="text-xs text-muted">
-          {text.pending}: {pending.join(", ")}
-        </p>
+    <span className="size-4 shrink-0" title={differences.length ? label : undefined}>
+      {differences.length > 0 && (
+        <span className="alert-chip size-4 p-0">
+          <Diff className="size-3" role="img" aria-label={label} />
+        </span>
       )}
-      <button type="button" className="panel-control" onClick={clear}>
-        {text.clearSettings}
-      </button>
-    </>
+    </span>
   );
 }
 
@@ -192,6 +205,7 @@ export function Row({
   change: (update: (rule: EntityRule) => EntityRule) => void;
 }) {
   const settings = rule?.settings;
+  const differences = pendingSettings(row, settings).map((setting) => settingNames[setting]);
   const edit = (patch: EntitySettings) =>
     change((current) => ({ ...current, settings: { ...current.settings, ...patch } }));
   return (
@@ -205,26 +219,26 @@ export function Row({
         />
       </td>
       <td className="p-2">
-        <Detail row={row} registry={registry} rule={rule} onChange={edit} />
+        <div className="flex items-start gap-2">
+          <Detail
+            {...{ row, registry, settings, differences }}
+            onChange={edit}
+            clear={() => change((current) => ({ ...current, settings: undefined }))}
+          />
+          <DifferenceMark differences={differences} />
+        </div>
         {errors?.map((message) => (
           <p key={message} role="alert" className="text-xs">
             {message}
           </p>
         ))}
-        {settings && (
-          <RequestedSettings
-            row={row}
-            settings={settings}
-            clear={() => change((current) => ({ ...current, settings: undefined }))}
-          />
-        )}
       </td>
       {fields.slice(1).map((field) => (
         <td className="p-2" key={field}>
           {row[field]}
         </td>
       ))}
-      <td className="p-2">{row.state}</td>
+      <td className="p-2 tabular-nums">{row.display}</td>
       <EntitySwitches {...{ row, rule, change, edit }} />
     </tr>
   );

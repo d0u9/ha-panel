@@ -4,24 +4,33 @@ import type { Subpage } from "../../core/subpage";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useHealth } from "../../ha/health";
 import { DateTime } from "../../theme/DateTime";
+import { Facts } from "../../theme/Facts";
+import { PageScroll } from "../../theme/PageScroll";
 import text from "./en.json";
 import { discoveredItems, type HealthItem, problemItem, updateItems } from "./model";
 
 function Section({
   title,
   count,
+  urgent = false,
   children,
 }: {
   title: string;
   count?: number;
+  /** Whether anything listed waits for the user. */
+  urgent?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
   return (
-    <section className="panel-card" aria-labelledby={id}>
-      <h2 id={id} className="mb-2 text-base font-semibold">
+    <section
+      className="panel-card"
+      data-alert={(urgent && !!count) || undefined}
+      aria-labelledby={id}
+    >
+      <h2 id={id} className="mb-2 flex items-baseline gap-2 text-base font-semibold">
+        {count ? <span className={urgent ? "alert-count" : "tabular-nums"}>{count}</span> : null}
         {title}
-        {count ? ` (${count})` : null}
       </h2>
       {children}
     </section>
@@ -56,27 +65,19 @@ function Time({ value, empty }: { value?: number | null; empty: string }) {
 }
 
 function Backup({ backup }: { backup: BackupTimes }) {
-  const facts = [
-    { label: text.lastSuccess, value: backup.lastSuccess, empty: text.never },
-    { label: text.lastAttempt, value: backup.lastAttempt, empty: text.never },
-    { label: text.next, value: backup.next, empty: text.notScheduled },
-  ];
   return (
-    <>
-      <dl className="mb-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm tabular-nums">
-        {facts.map(({ label, value, empty }) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd>
-              <Time value={value} empty={empty} />
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <div className="grid gap-2">
+      <Facts
+        facts={{
+          [text.lastSuccess]: <Time value={backup.lastSuccess} empty={text.never} />,
+          [text.lastAttempt]: <Time value={backup.lastAttempt} empty={text.never} />,
+          [text.next]: <Time value={backup.next} empty={text.notScheduled} />,
+        }}
+      />
       <a className="text-sm text-accent hover:underline" href={backup.href}>
         {text.openBackup}
       </a>
-    </>
+    </div>
   );
 }
 
@@ -102,7 +103,7 @@ function SystemHealth() {
   // An empty list proves nothing until every source has answered.
   const settled = !pending && !failed;
   return (
-    <section className="min-h-0 min-w-0 flex-1 overflow-auto">
+    <PageScroll page="system-health">
       <h1 className="mb-4 text-2xl font-semibold">{text.title}</h1>
       {pending && <p role="status">{text.loading}</p>}
       {failures.length > 0 && (
@@ -116,7 +117,7 @@ function SystemHealth() {
         </div>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Section title={text.attention} count={attention.length}>
+        <Section title={text.attention} count={attention.length} urgent>
           <Items items={attention} empty={settled ? text.allGood : undefined} />
         </Section>
         <Section title={text.updates} count={updates.length}>
@@ -133,7 +134,7 @@ function SystemHealth() {
           )}
         </Section>
       </div>
-    </section>
+    </PageScroll>
   );
 }
 

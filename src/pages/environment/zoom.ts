@@ -11,3 +11,7 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number, pageHeight: n
   const pixelsPerUnit = deltaMode === 2 ? pageHeight : deltaMode === 1 ? 16 : 1;
   return zoomStep ** (-(deltaY * pixelsPerUnit) / 100);
 }
+
+export function isZoom(value: unknown): value is number {
+  return typeof value === "number" && value >= minZoom && value <= maxZoom;
+}

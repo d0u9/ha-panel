@@ -9,7 +9,7 @@ export function LabelSizeControl({
   onChange: (size: LabelSize) => void;
 }) {
   return (
-    <label className="flex items-center gap-2 text-control text-muted">
+    <label className="panel-label">
       {labels.labelSize}
       <select
         className="panel-control"

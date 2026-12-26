@@ -75,16 +75,16 @@ export function createRegistryModel(entries: RegistryEntries) {
       const id = entities.get(entityId)?.deviceId;
       return id ? named(id, devices) : undefined;
     },
+    /** The devices these entities belong to, each once. */
+    devicesOf(entityIds: readonly string[]) {
+      const ids = new Set(entityIds.flatMap((id) => entities.get(id)?.deviceId ?? []));
+      return Array.from(ids, (id) => named(id, devices)).sort(compareNamed);
+    },
     tags(entityId: string) {
       const entity = entities.get(entityId);
-      const device = entity?.deviceId ? devices.get(entity.deviceId) : undefined;
-      const resolvedArea = areaId(entityId);
-      const area = resolvedArea ? areas.get(resolvedArea) : undefined;
-      const ids = new Set([
-        ...(entity?.labels ?? []),
-        ...(device?.labels ?? []),
-        ...(area?.labels ?? []),
-      ]);
+      const device = devices.get(entity?.deviceId ?? "");
+      const area = areas.get(areaId(entityId) ?? "");
+      const ids = new Set([entity, device, area].flatMap((owner) => owner?.labels ?? []));
       return Array.from(ids, (id) => named(id, labels));
     },
   };

@@ -56,18 +56,18 @@ def serve_route(hass, route):
 def serve_message(hass, message):
     schema = {vol.Required("type"): message.name} | {vol.Required(field): kind for field, kind in message.fields.items()}
 
-    @websocket_api.require_admin
     @websocket_api.websocket_command(schema)
     @websocket_api.async_response
     async def command(_hass, connection, msg):
         try:
-            result = await message.handle(**{field: msg[field] for field in message.fields})
+            caller = Caller(connection.user.id, connection.user.is_admin)
+            result = await message.handle(caller, **{field: msg[field] for field in message.fields})
         except Refused as error:
             connection.send_error(msg["id"], error.code, str(error))
             return
         connection.send_result(msg["id"], result)
 
-    websocket_api.async_register_command(hass, command)
+    websocket_api.async_register_command(hass, websocket_api.require_admin(command) if message.admin else command)
 
 
 def serve_stream(hass, stream):

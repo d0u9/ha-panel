@@ -1,3 +1,4 @@
+import { displayText, type EntityFormatter } from "../../binding/state";
 import { type Entities, entityDomain } from "../../core/entity";
 import {
   type EntityRule,
@@ -8,7 +9,7 @@ import {
 import type { RegistryModel } from "../../data/registry-model";
 import text from "./en.json";
 
-export function entityRows(entities: Entities, registry: RegistryModel) {
+export function entityRows(entities: Entities, registry: RegistryModel, format?: EntityFormatter) {
   return Array.from(new Set([...registry.entityIds(), ...Object.keys(entities)]), (id) => {
     const entry = registry.entity(id);
     const live = entities[id];
@@ -36,6 +37,7 @@ export function entityRows(entities: Entities, registry: RegistryModel) {
         .filter(Boolean)
         .join(", "),
       state: live?.text ?? text.none,
+      display: live ? displayText(live, format) : text.none,
       details: live?.details,
     };
   });
@@ -83,13 +85,13 @@ export function pendingSettings(row: EntityRow, settings?: EntitySettings) {
     disabled_by: (entry.disabledBy as "user") ?? null,
     new_entity_id: row.id,
   };
-  return Object.entries(settings)
-    .filter(
-      ([key, value]) =>
-        JSON.stringify(Array.isArray(value) ? [...value].sort() : value) !==
-        JSON.stringify(current[key as keyof EntitySettings]),
-    )
-    .map(([key]) => key);
+  return (Object.keys(settings) as (keyof EntitySettings)[]).filter((key) => {
+    const value = settings[key];
+    return (
+      JSON.stringify(Array.isArray(value) ? [...value].sort() : value) !==
+      JSON.stringify(current[key])
+    );
+  });
 }
 
 /** The rows whose ID, fields or state contain the search, limited to one encoded facet if given. */
@@ -97,7 +99,7 @@ export function matchingRows(rows: readonly EntityRow[], search: string, facet: 
   const query = search.toLowerCase();
   return rows.filter(
     (row) =>
-      [row.id, ...fields.map((field) => row[field]), row.state].some((value) =>
+      [row.id, ...fields.map((field) => row[field]), row.state, row.display].some((value) =>
         value.toLowerCase().includes(query),
       ) &&
       (!facet ||

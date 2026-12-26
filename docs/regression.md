@@ -6,20 +6,22 @@ All of them passed on 2026-12-25 with Home Assistant 2026.12.3; the version case
 
 ## When to run which
 
-| Change                                                             | Run                                             |
-| ------------------------------------------------------------------ | ----------------------------------------------- |
-| `onboard.py`, `installed.py`, `ha/onboarding.py`, `ha/accounts.py` | P, N, K, W, V, C, A, R, D                       |
-| `run.py`, `items.py`, `reconcile.py`, `store.py`, `ha/home.py`     | Everything                                      |
-| `ha/esphome.py`, `ha/connections.py`, `ha/flows.py`, `devices.py`  | E, B, I, X, D                                   |
-| `ha/miio.py`, `ha/generic.py`                                      | I, B, X, D                                      |
-| `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                 | M, X, D                                         |
-| `ha/matter.py`, `matter_adapter.py`                                | T, X, D                                         |
-| `registry_policy.py`, `entity_policy.py` and their `ha/` modules   | C, S, R, D                                      |
-| `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`         | V                                               |
-| `missing.py`, `ha/entities.py`                                     | C, S, R, D                                      |
-| `native_yaml.py`, `ha/documents.py`                                | C, D                                            |
-| A new Home Assistant release series                                | Everything, before it is added to `tested.json` |
-| `preflight` or the way the contract is mounted                     | P, N, C                                         |
+| Change                                                                                      | Run                                             |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `onboard.py`, `installed.py`, `ha/onboarding.py`, `ha/accounts.py`                          | P, N, K, W, V, C, A, R, D                       |
+| `run.py`, `items.py`, `reconcile.py`, `store.py`, `ha/home.py`, `ha/serve.py`, `serving.py` | Everything                                      |
+| `ha/esphome.py`, `ha/connections.py`, `ha/flows.py`, `devices.py`                           | E, B, I, X, D                                   |
+| `ha/miio.py`, `ha/generic.py`                                                               | I, B, X, D                                      |
+| `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                                          | M, X, D                                         |
+| `ha/matter.py`, `matter_adapter.py`                                                         | T, X, D                                         |
+| `registry_policy.py`, `entity_policy.py` and their `ha/` modules                            | C, S, R, D                                      |
+| `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`                                  | V                                               |
+| `missing.py`, `ha/entities.py`                                                              | C, S, R, D                                      |
+| `http_policy.py`, `ha/proxy.py`                                                             | P, N, C                                         |
+| `native_yaml.py`, `ha/documents.py`                                                         | C, D                                            |
+| `controls.py`, `ha/switches.py`                                                             | I13                                             |
+| A new Home Assistant release series                                                         | Everything, before it is added to `tested.json` |
+| `preflight` or the way the contract is mounted                                              | P, N, C                                         |
 
 ## Setup
 
@@ -250,20 +252,21 @@ does the rest itself.
 
 An invented plug speaks the miio protocol with a token. Like a real one it does not answer a wrong token.
 
-| ID  | Purpose                                                                         | Do                                           | Assert                                                                                                                  |
-| --- | ------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| I1  | A declared plug needs no click                                                  | New home with address and token              | Name and area as declared; the switch shows the plug's state                                                            |
-| I2  | It really switches                                                              | Turn the switch on and off in HA             | The plug received `set_power` with `on`, then `off`; HA shows each                                                      |
-| I3  | HA follows the plug                                                             | Change the plug's own state                  | HA shows it within 60 seconds                                                                                           |
-| I4  | Edits made in HA stay                                                           | Rename it in HA; restart                     | The edited name                                                                                                         |
-| I5  | An unplugged one is no fault                                                    | Unplug, restart HA, plug in                  | `unavailable`, NOT REPORTED(devices), then its state; the name is unchanged                                             |
-| I6  | A plug can move                                                                 | New address on both sides                    | The entry has it; the state is read                                                                                     |
-| I7  | A token can change                                                              | New token on both sides                      | The entry has it; the state is read                                                                                     |
-| I8  | Several changes at once do not block each other                                 | New token, address, name and area together   | All four                                                                                                                |
-| I9  | A wrong token does not cut a working connection                                 | Declare a wrong token; then the right one    | REPORTED(devices), the entry keeps the working token and the state is read; then NOT REPORTED(devices)                  |
-| I10 | A removal is complete, and so is a return                                       | Remove it, then declare it again             | No device; then name, area and state                                                                                    |
-| I11 | Declared before it is plugged in                                                | Declare it while it is off; plug it in       | REPORTED(devices), for a wrong token looks the same; then name, area and state without a restart, NOT REPORTED(devices) |
-| I12 | Another plug is not taken for the declared one, nor connected again each minute | Declare a MAC at the address of another plug | `Another device answers at its address.`, once; unchanged after 75 seconds; the first plug works                        |
+| ID  | Purpose                                                                         | Do                                                                 | Assert                                                                                                                  |
+| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| I1  | A declared plug needs no click                                                  | New home with address and token                                    | Name and area as declared; the switch shows the plug's state                                                            |
+| I2  | It really switches                                                              | Turn the switch on and off in HA                                   | The plug received `set_power` with `on`, then `off`; HA shows each                                                      |
+| I3  | HA follows the plug                                                             | Change the plug's own state                                        | HA shows it within 60 seconds                                                                                           |
+| I4  | Edits made in HA stay                                                           | Rename it in HA; restart                                           | The edited name                                                                                                         |
+| I5  | An unplugged one is no fault                                                    | Unplug, restart HA, plug in                                        | `unavailable`, NOT REPORTED(devices), then its state; the name is unchanged                                             |
+| I6  | A plug can move                                                                 | New address on both sides                                          | The entry has it; the state is read                                                                                     |
+| I7  | A token can change                                                              | New token on both sides                                            | The entry has it; the state is read                                                                                     |
+| I8  | Several changes at once do not block each other                                 | New token, address, name and area together                         | All four                                                                                                                |
+| I9  | A wrong token does not cut a working connection                                 | Declare a wrong token; then the right one                          | REPORTED(devices), the entry keeps the working token and the state is read; then NOT REPORTED(devices)                  |
+| I10 | A removal is complete, and so is a return                                       | Remove it, then declare it again                                   | No device; then name, area and state                                                                                    |
+| I11 | Declared before it is plugged in                                                | Declare it while it is off; plug it in                             | REPORTED(devices), for a wrong token looks the same; then name, area and state without a restart, NOT REPORTED(devices) |
+| I12 | Another plug is not taken for the declared one, nor connected again each minute | Declare a MAC at the address of another plug                       | `Another device answers at its address.`, once; unchanged after 75 seconds; the first plug works                        |
+| I13 | The panel switches it, for those who may                                        | Switch it in the entity dialog as administrator; open it read-only | The plug received `set_power`, the logbook names the user; the read-only login sees history only                        |
 
 ## A: the phone app
 

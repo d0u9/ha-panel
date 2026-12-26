@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import preview from "../dev/preview/config.json";
 import integration from "../integration/ha_panel/__init__.py?raw";
 import backendApi from "../integration/ha_panel/api.py?raw";
+import backendControls from "../integration/ha_panel/controls.py?raw";
 import backendDistribution from "../integration/ha_panel/distribution.py?raw";
 import { subpages } from "../src/app/registry";
 import { groupBy } from "../src/core/group";
@@ -284,6 +285,13 @@ it("draws save and discard buttons only through SaveActions", () => {
   expect(own.map(({ file }) => file)).toEqual([]);
 });
 
+it("takes files only through FileButton", () => {
+  const own = sources.filter(
+    ({ file, code }) => file !== "theme/FileButton.tsx" && /type=\{?["']file["']/.test(code),
+  );
+  expect(own.map(({ file }) => file)).toEqual([]);
+});
+
 it("keeps the panel API in its own modules, the same on both sides", () => {
   const path = /["'`]\/?(?:api\/)?ha_panel\//;
   expect(sources.filter(({ code }) => path.test(code)).map(({ file }) => file)).toEqual([
@@ -300,7 +308,7 @@ it("keeps the panel API in its own modules, the same on both sides", () => {
   const messages = (code: string) =>
     Array.from(code.matchAll(/["'](ha_panel\/[a-z_]+)["']/g), ([, message]) => message).sort();
   expect(messages(sources.map(({ code }) => code).join("\n"))).toEqual(
-    messages(backendApi + backendDistribution),
+    messages(backendApi + backendControls + backendDistribution),
   );
 });
 
@@ -331,6 +339,20 @@ it("keeps text shown to users in the locale catalogs", () => {
       )
       .map(({ file }) => file),
   ).toEqual([]);
+});
+
+it("changes the browser's history entry only through the view state, and uses no browser storage", () => {
+  const using = (pattern: RegExp) =>
+    sources.filter(({ code }) => pattern.test(code)).map(({ file }) => file);
+  expect(using(/\b(?:replaceState|pushState|history\.state)\b/)).toEqual(["core/view-state.ts"]);
+  expect(using(/\b(?:localStorage|sessionStorage|indexedDB)\b/)).toEqual([]);
+});
+
+it("follows outside state only through the shared hooks", () => {
+  const found = sources.filter(({ code }) => /\buseSyncExternalStore\b/.test(code));
+  expect(found.map(({ file }) => file).filter((file) => !file.startsWith("ha/"))).toEqual([
+    "core/channel.ts",
+  ]);
 });
 
 it("keeps no mutable state at module level", () => {

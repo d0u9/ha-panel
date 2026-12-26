@@ -15,11 +15,13 @@ something without a row adds the row and its owner in the same change.
 | History, statistics, registries                                             | `hass.connection` websocket commands                                                                                                                       | a second websocket, REST calls, a stored token                      |
 | Subscribe to HA data                                                        | `getCollection` from `home-assistant-js-websocket`                                                                                                         | reference counting, grace timers or reconnect handling by hand      |
 | Call a Home Assistant service                                               | a `Kind` in `integration/ha_panel/ha/`, asked through `Home.ensure`                                                                                        | service calls from the browser or a feature module                  |
+| Switch an entity, or say which ones a user can switch                       | `useSwitches` in `src/backend/use-switches.ts`, over `integration/ha_panel/controls.py` and `integration/ha_panel/ha/switches.py`                          | lists of switchable domains, permission checks in a component       |
 | Observe frontend HA updates                                                 | `src/ha/hass-store.ts` through the hooks in `src/ha/home.ts`                                                                                               | rerendering the React root for every HA update                      |
 | Identify the current user                                                   | `useUser` in `src/ha/session.ts`                                                                                                                           | user lookups by name                                                |
 | Mount the panel from HA or local preview                                    | `src/ha/host.ts` (`PanelHost`, `HassSnapshot`)                                                                                                             | a second host contract or provider-specific page API                |
 | Read entity existence at action time                                        | `useEntityExists` in `src/ha/home.ts`                                                                                                                      | reading the raw HA store in a page                                  |
 | Interpret a Home Assistant state                                            | `toEntity` in `src/ha/entity.ts`, giving the `Entity` of `src/core/entity.ts`                                                                              | type inference and HA state comparisons in renderers                |
+| Tell whether a value or an entity is on                                     | `isOn` in `src/core/entity.ts`, `entityOn` in `src/binding/state.ts`                                                                                       | comparisons with state texts                                        |
 | Validate incoming history stream messages                                   | `src/ha/history.ts`                                                                                                                                        | wire-format assumptions in pages or charts                          |
 | Edit and save the entity visibility policy draft                            | `useEntityPolicyEditor` in `src/data/use-entity-policy.ts`                                                                                                 | per-page drafts or saves of `entity-policy.json`                    |
 | Choose a reading's text and icon                                            | `displayText` in `src/binding/state.ts`, `readingIcon` in `markers/registry.tsx`                                                                           | per-view state formatting or icon tables                            |
@@ -86,25 +88,35 @@ something without a row adds the row and its owner in the same change.
 | Read every entity's name and attributes, not its value                      | `useEntityDetails` in `src/ha/home.ts`                                                                                                                     | `useAllEntities` where no value is shown                            |
 | Read an automation's status and last run                                    | `useAutomations` in `src/ha/home.ts`                                                                                                                       | comparing automation states or attributes in a page                 |
 | Link to HA's page for an automation                                         | `src/ha/automations.ts`                                                                                                                                    | HA automation URLs elsewhere                                        |
+| Link to HA's page for a device                                              | `src/ha/devices.ts`                                                                                                                                        | HA page paths outside `src/ha/`                                     |
 | Read an available update or a timestamp entity                              | `updateState` and `timeState` in `src/ha/entity.ts`                                                                                                        | comparing update states or parsing times in a page                  |
 | Read HA's integrations, flows, repairs, notifications and backend texts     | `useHealth` in `src/ha/health.ts`                                                                                                                          | other subscriptions to the same HA lists                            |
 | Decide what needs attention and link to HA's page for it                    | `src/ha/health.ts`; `src/pages/system-health/model.ts` words it                                                                                            | repair, update or backup rules elsewhere                            |
 | Load a list HA returns whole and refresh it on its event                    | `listCollection` in `src/ha/list.ts`                                                                                                                       | per-list fetch, refresh and race handling                           |
 | Follow a collection from a component                                        | `useCollection` in `src/ha/use-collection.ts`                                                                                                              | per-hook connection and snapshot handling                           |
+| Follow a value the backend answers with                                     | `useShared` in `src/core/channel.ts`                                                                                                                       | `useSyncExternalStore` in a backend hook                            |
 | Determine Environment reading group membership and ordering                 | `src/pages/environment/list/grouping/registry.ts`                                                                                                          | grouping logic in rendering components                              |
 | Build room history cards from live reading groups                           | `src/pages/environment/history/room-model.ts`                                                                                                              | separate area resolution, sensor lists or unit inference            |
 | Select shared history chart ranges                                          | `src/core/history.ts` and `src/pages/environment/history/HistoryRangeControl.tsx`                                                                          | per-view range presets and durations                                |
 | Prepare chart intervals and compatible series                               | `src/widgets/chart/series.ts`                                                                                                                              | reclassifying history in page components                            |
+| Tell chart lines apart without colour                                       | `seriesDash` in `src/widgets/chart/series.ts`                                                                                                              | dashes of a page or a legend                                        |
 | Look up an entry by a key from outside                                      | `ownEntry` in `src/core/record.ts`                                                                                                                         | indexing a record with typed or received text                       |
 | Read what applying a deployed section did                                   | `SectionResult` in `integration/ha_panel/store.py`                                                                                                         | parsing a status text                                               |
 | Group items by a key                                                        | `groupBy` in `src/core/group.ts`                                                                                                                           | a map filled in a loop                                              |
 | Open a stream and show a failure as the collection's state                  | `openOrFail` in `src/ha/list.ts`                                                                                                                           | `try` around each subscription                                      |
+| Say that no visible entity has a room                                       | `src/pages/environment/list/NoRooms.tsx`                                                                                                                   | the text in another view                                            |
+| Show a dialog about an entity or a marker                                   | `src/pages/environment/detail/EntityDialog.tsx`, opened through `useEntityTrigger`                                                                         | a dialog per view                                                   |
 | Say that Environment grouping information loads or is incomplete            | `src/pages/environment/list/RegistryNotice.tsx`                                                                                                            | per-view notices                                                    |
 | Set how long the backend waits or retries                                   | `integration/ha_panel/timing.json`; for onboarding also `integration/ha_panel/onboarding.json`; read in `integration/ha_panel/__init__.py`                 | seconds in the code                                                 |
 | Validate a runtime object envelope                                          | `src/core/record.ts`                                                                                                                                       | repeated record-shape checks in collections                         |
+| Check that a value from outside is one of a few, a text or a flag           | `oneOf`, `isText` and `isFlag` in `src/core/record.ts`                                                                                                     | `Object.hasOwn` or `typeof` checks per page                         |
 | Sort table rows by a column                                                 | `src/theme/sort.ts` and `src/theme/SortButton.tsx`                                                                                                         | per-table comparators, sort selects or header click handlers        |
+| Restore a view choice or a scroll position on going back                    | `useViewState` in `src/core/view-state.ts`, `useKeptScroll` in `src/core/kept-scroll.ts`; `useSort` in `src/theme/sort.ts`; `src/theme/PageScroll.tsx`     | `history.replaceState`, browser storage                             |
 | Save or discard a page draft                                                | `src/theme/SaveActions.tsx`                                                                                                                                | per-page save or discard buttons                                    |
+| Let the user choose a file                                                  | `src/theme/FileButton.tsx`                                                                                                                                 | a file input in a page                                              |
+| Show label and value pairs                                                  | `src/theme/Facts.tsx`                                                                                                                                      | a local `<dl>` grid                                                 |
 | Choose visual tokens and shared interaction styles                          | `src/theme/tokens.css` and [design system](design-system.md)                                                                                               | per-page palettes, font sizes, radii or elevation                   |
+| Decide whether Environment lists an entity by its room                      | `hasRoom` and `useHasRoom` in `src/pages/environment/rooms.ts`                                                                                             | an area check in a view                                             |
 | Choose floor-plan label display density                                     | `src/pages/environment/markers/display.ts` and `src/theme/tokens.css`                                                                                      | per-marker font overrides or stored layout sizes                    |
 | Observe the panel theme for imperative rendering                            | `src/theme/mode.ts`                                                                                                                                        | reading HA or watching DOM classes in widgets                       |
 
@@ -120,6 +132,13 @@ Guarded now:
   `integration/ha_panel/ha/`, except for the entry point `__init__.py`, and lets the layer import only the panel's terms.
   `tests/backend/test_home_boundary.py` runs the executor with an invented home
   and no HA module.
+- `tests/view-state.test.ts` checks what going back restores and that another page's history entry is left
+  alone; `tests/guards.test.ts` confines the history entry to `src/core/view-state.ts` and rejects browser storage.
+- `tests/guards.test.ts` lets only `useShared` and the hooks of `src/ha/` follow state outside React.
+- `tests/entity-controls.test.ts` checks when an entity is on, the messages for switches, that device settings are
+  offered to administrators only, and which kept dialog may open again.
+- `tests/backend/test_controls.py` checks that only a user whom Home Assistant lets control an entity is
+  offered its switch and can use it, and that a message is for administrators unless it says otherwise.
 - `tests/backend/test_api.py` drives the panel API without Home Assistant and checks that a
   repeated save or conflict resolution gives the same answer.
 - `tests/guards.test.ts` confines panel API paths and messages to
@@ -139,9 +158,11 @@ Guarded now:
   raw colors do not appear outside `src/theme/`.
 - `tests/guards.test.ts` lets only `src/theme/SaveActions.tsx` use the save and
   discard icons, so editing pages share one Save and Discard pair.
+- `tests/guards.test.ts` lets only `src/theme/FileButton.tsx` hold a file input.
 - `tests/guards.test.ts` enforces the design-system palette and typography,
   radius and elevation utilities. `tests/theme.test.ts` checks text contrast
-  between theme color roles and complete matching light/dark palettes, including chart-series contrast.
+  between theme color roles and complete matching light/dark palettes, including chart-series contrast,
+  the readability of alert signs and that no two chart lines look the same.
 - `tests/theme.test.ts` checks that all floor-plan label size choices have
   complete shared theme presets.
 - `tests/guards.test.ts` centralizes HA theme selection and requires Canvas
@@ -163,10 +184,10 @@ Guarded now:
 - `tests/registries.test.ts` covers registry decoding, membership resolution,
   updates, reconnect and shared subscription cleanup. `tests/list-grouping.test.ts`
   covers the grouping registry, unknown types, search, multi-tag membership,
-  ungrouped ordering, Room entities outside the authored floor plan and
+  ungrouped ordering, Room entities outside the authored floor plan, entities without a room and
   runtime room history grouping by type and unit.
 - `tests/entity-manager.test.ts` covers dynamic inventory, stable references across renames,
-  independent rules, policy validation, failure decoding and admin navigation.
+  independent rules, policy validation, failure decoding, the shown and the exact state and admin navigation.
   `tests/backend/test_store.py` verifies conditional saves and path checks for entity policy,
   first layout saves with their image, pruning of unreferenced images and section export.
 - `tests/guards.test.ts` checks that every standalone page is mounted by the
@@ -180,7 +201,7 @@ Guarded now:
   missing data and update timestamps. `tests/registries.test.ts` checks
   integration-based discovery including registrations without enabled entities.
 - `tests/preview.test.ts` checks the finite panel host contract, projection
-  identities, preview routing and example fixture references.
+  identities, preview routing, example fixture references and the invented n8n replies.
 - The layout is homedash-glance's `homedash.layout` contract:
   `tests/layout-contract.test.ts` runs its valid and invalid samples and its
   placement vectors from `contracts/homedash/`, a copy of the owner's files

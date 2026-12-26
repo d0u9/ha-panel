@@ -9,12 +9,12 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt
 
 from ..wanted import APPLIED, FAILED, WAITING, Outcome
-from . import accounts, connections, documents, entities, matter, mqtt, onboarding, proxy, registries
+from . import accounts, connections, documents, entities, matter, mqtt, onboarding, proxy, registries, switches
 from .issues import KEPT_COPIES, DOMAIN, UNAPPLIED, report_issue
 from .release import ACCEPT, read_release, report_release
 from .serve import serve, serve_file, serve_page
 
-KINDS = {kind: entry for module in (accounts, connections, documents, entities, matter, mqtt, onboarding, proxy, registries) for kind, entry in module.KINDS.items()}
+KINDS = {kind: entry for module in (accounts, connections, documents, entities, matter, mqtt, onboarding, proxy, registries, switches) for kind, entry in module.KINDS.items()}
 
 STOPPING = Outcome(WAITING, "Home Assistant is stopping.")
 
@@ -78,6 +78,10 @@ class Home:
         """Return the EntitySettings of the entity IDs that this object's entities have."""
         kind = KINDS[type(wanted)]
         return await kind.belongings(self.hass, wanted) if kind.belongings else []
+
+    async def switchable(self, user_id, entity_ids):
+        """Return those of the entity IDs that this user can switch on and off now."""
+        return await switches.switchable(self.hass, user_id, entity_ids)
 
     async def read(self, kind):
         """Return every object of this kind the home has."""

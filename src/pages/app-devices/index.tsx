@@ -5,6 +5,7 @@ import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
 import { useEntities } from "../../ha/home";
 import { DateTime } from "../../theme/DateTime";
+import { PageScroll } from "../../theme/PageScroll";
 import labels from "./en.json";
 import { appDeviceReadings } from "./model";
 
@@ -98,7 +99,7 @@ function AppDevices() {
     [registry.model, policy],
   );
   return (
-    <section className="min-h-0 flex-1 overflow-auto">
+    <PageScroll page="app-devices">
       <h1 className="mb-4 text-2xl font-semibold">{labels.title}</h1>
       {(registry.loading || loading) && (
         <p role="status" className="mb-3 text-sm text-muted">
@@ -106,7 +107,7 @@ function AppDevices() {
         </p>
       )}
       {(registry.error || error) && (
-        <p role="status" className="mb-3 text-sm text-muted">
+        <p role="alert" className="mb-3 text-sm">
           {labels.error}
         </p>
       )}
@@ -118,7 +119,7 @@ function AppDevices() {
           <DeviceCard key={device.id} device={device} entityIds={entityIds} />
         ))}
       </div>
-    </section>
+    </PageScroll>
   );
 }
 

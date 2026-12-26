@@ -1,19 +1,22 @@
+import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  activePublicationRules,
-  type DistributionCatalog,
-  type NativeDistribution,
-  type ValidationResult,
+import type {
+  DistributionCatalog,
+  NativeDistribution,
+  ValidationResult,
 } from "../../backend/distribution";
 import { distributionError, useDistribution } from "../../backend/use-distribution";
 import type { Subpage } from "../../core/subpage";
 import { useRegistries } from "../../data/use-registries";
 import { useEntityDetails } from "../../ha/home";
-import { DateTime } from "../../theme/DateTime";
+import { Facts } from "../../theme/Facts";
+import { FileButton } from "../../theme/FileButton";
+import { PageScroll } from "../../theme/PageScroll";
 import { createDistributionChoices, type DistributionChoices } from "./choices";
 import { EntryEditor } from "./EntryEditor";
 import text from "./en.json";
 import { type Collection, createDistributionModel, entryAt } from "./model";
+import { Publication } from "./Publication";
 import {
   exportDistribution,
   exportProvenance,
@@ -119,8 +122,8 @@ function CollectionEditor({
   const { error, update } = useBlockUpdate(change);
   const value = entryAt(block[kind], selected);
   return (
-    <section className="grid content-start gap-3 rounded-surface border border-divider p-4">
-      <h2 className="text-base font-medium">{text[kind]}</h2>
+    <section className="panel-card grid content-start gap-3">
+      <h2 className="text-base font-semibold">{text[kind]}</h2>
       <select
         className="panel-control"
         aria-label={text[kind]}
@@ -245,11 +248,7 @@ function ValidationReport({ validation }: { validation?: ValidationResult }) {
       <p role="status">
         {validation ? (validation.valid ? text.valid : text.invalid) : text.unvalidated}
       </p>
-      {validation && (
-        <p className="break-all">
-          {text.draftRevision}: {validation.revision}
-        </p>
-      )}
+      {validation && <Facts facts={{ [text.draftRevision]: validation.revision }} />}
       {validation?.errors.map((issue, index) => (
         <p key={`${issue.path.join("/")}-${issue.code}-${index}`} role="alert">
           {issue.path.join("/")}: {issue.message}
@@ -277,21 +276,24 @@ function DraftEditor({
   const canExport = !!validation?.valid && !!draft.instance.trim() && !!draft.revision;
   return (
     <div className="grid gap-4">
-      <label className="grid gap-1">
-        {text.instance}
-        <input
-          className="panel-control"
-          value={draft.instance}
-          onChange={(event) => change({ ...draft, instance: event.target.value })}
+      <section className="panel-card grid gap-3">
+        <h2 className="text-base font-semibold">{text.draft}</h2>
+        <label className="grid max-w-md gap-1 text-control text-muted">
+          {text.instance}
+          <input
+            className="panel-control justify-start text-content"
+            value={draft.instance}
+            onChange={(event) => change({ ...draft, instance: event.target.value })}
+          />
+        </label>
+        <Facts
+          facts={{
+            [text.sourceFile]: draft.sourceFile,
+            [text.revision]: draft.revision || text.unavailable,
+          }}
         />
-      </label>
-      <p>
-        {text.sourceFile}: {draft.sourceFile}
-      </p>
-      <p className="break-all">
-        {text.revision}: {draft.revision}
-      </p>
-      <p>{text.readOnly}</p>
+        <p className="text-control text-muted">{text.readOnly}</p>
+      </section>
       <div className="grid gap-4 xl:grid-cols-3">
         {collections.map((kind) => (
           <CollectionEditor
@@ -307,68 +309,8 @@ function DraftEditor({
       <DraftActions {...{ draft, working, canExport, validate }} />
       <ValidationReport validation={validation} />
       {error && <p role="alert">{error}</p>}
-      {!canExport && <p>{text.sourceRevisionRequired}</p>}
+      {!canExport && <p className="text-muted">{text.sourceRevisionRequired}</p>}
     </div>
-  );
-}
-
-function PublicationOverview({
-  publication,
-}: {
-  publication: ReturnType<typeof useDistribution>["publication"];
-}) {
-  if (publication.status === "loading") return <p role="status">{text.loadingPublication}</p>;
-  if (publication.status === "error")
-    return (
-      <p role="alert">
-        {text.publication}: {publication.message}
-      </p>
-    );
-  const value = publication.publication;
-  return (
-    <section className="mb-4 grid gap-2 rounded-surface border border-divider p-3">
-      <h2 className="font-medium">{text.publication}</h2>
-      <p>
-        {text.status}: {value.status}
-      </p>
-      <p className="break-all">
-        {text.activeRevision}: {value.activeRevision ?? text.unavailable}
-      </p>
-      <p className="break-all">
-        {text.attemptedRevision}: {value.configuration ?? text.unavailable}
-      </p>
-      {value.observedAt !== null && (
-        <p>
-          {text.observedAt}: <DateTime value={value.observedAt} />
-        </p>
-      )}
-      {value.errors.map((error, index) => (
-        <p key={`${error}-${index}`} role="alert">
-          {error}
-        </p>
-      ))}
-      {activePublicationRules(value).map((rule) => (
-        <div className="grid gap-1 border-t border-divider pt-2" key={rule.rule}>
-          <p className="font-medium">
-            {rule.rule}: {rule.status}
-          </p>
-          <p className="break-all">
-            {text.publishedRevision}: {rule.publishedRevision ?? text.unavailable}
-          </p>
-          {rule.publishedAt !== null && (
-            <p>
-              {text.publishedAt}: <DateTime value={rule.publishedAt} />
-            </p>
-          )}
-          {rule.count !== undefined && (
-            <p>
-              {text.matched}: {rule.count} · {text.unresolved}: {rule.unresolved ?? 0}
-            </p>
-          )}
-          {rule.error && <p role="alert">{rule.error}</p>}
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -409,35 +351,37 @@ function useDraft(n8n: ReturnType<typeof useDistribution>) {
   return { draft, setDraft, error, busy, load, retryRevision };
 }
 
-function Distribution() {
-  const n8n = useDistribution();
-  const { draft, setDraft, error, busy, load, retryRevision } = useDraft(n8n);
+/** Editing needs the schema n8n gives: without n8n, or with an answer the panel cannot read, it stops. */
+function Unusable({ message }: { message: string }) {
   return (
-    <section className="min-h-0 min-w-0 flex-1 overflow-auto">
-      <h1 className="mb-4 text-2xl font-semibold">{text.title}</h1>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <label className="grid gap-1">
-          {text.import}
-          <input
-            className="panel-file text-sm"
-            type="file"
-            accept=".yaml,.yml,.json"
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void load(file);
-            }}
-          />
-        </label>
-        <button className="panel-control" type="button" onClick={() => n8n.refresh()}>
-          {text.refresh}
-        </button>
-      </div>
-      {error && <p role="alert">{error}</p>}
+    <section className="panel-card max-w-2xl" role="alert">
+      <h2 className="mb-2 text-base font-semibold">{text.unusable}</h2>
+      <p className="wrap-anywhere">{message}</p>
+    </section>
+  );
+}
+
+function DistributionActions({
+  n8n,
+  state: { draft, busy, load, retryRevision },
+}: {
+  n8n: ReturnType<typeof useDistribution>;
+  state: ReturnType<typeof useDraft>;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <FileButton
+        label={text.import}
+        accept=".yaml,.yml,.json"
+        disabled={busy || n8n.data.status !== "ready"}
+        onFile={(file) => void load(file)}
+      />
+      <button className="panel-control" type="button" onClick={() => n8n.refresh()}>
+        <RefreshCw size={15} aria-hidden="true" /> {text.refresh}
+      </button>
       {draft && !draft.revision && (
         <button
-          className="panel-control mb-4"
+          className="panel-control"
           type="button"
           disabled={busy}
           onClick={() => void retryRevision()}
@@ -445,19 +389,41 @@ function Distribution() {
           {text.retryRevision}
         </button>
       )}
-      <PublicationOverview publication={n8n.publication} />
-      {n8n.data.status === "loading" && <p role="status">{text.loading}</p>}
-      {n8n.data.status === "error" && <p role="alert">{n8n.data.message}</p>}
-      {n8n.data.status === "ready" && draft && (
-        <DraftEditor
-          key={draft.sourceFile}
-          draft={draft}
-          change={setDraft}
-          catalog={n8n.data.catalog}
-          n8n={n8n}
-        />
-      )}
-    </section>
+    </div>
+  );
+}
+
+function Distribution() {
+  const n8n = useDistribution();
+  const state = useDraft(n8n);
+  const { draft, setDraft, error } = state;
+  const { data } = n8n;
+  return (
+    <PageScroll page="distribution">
+      <h1 className="mb-4 text-2xl font-semibold">{text.title}</h1>
+      <div className="grid gap-4">
+        <DistributionActions n8n={n8n} state={state} />
+        {error && <p role="alert">{error}</p>}
+        {data.status === "loading" && <p role="status">{text.loading}</p>}
+        {data.status === "error" && <Unusable message={data.message} />}
+        {data.status === "ready" &&
+          (draft ? (
+            <DraftEditor
+              key={draft.sourceFile}
+              draft={draft}
+              change={setDraft}
+              catalog={data.catalog}
+              n8n={n8n}
+            />
+          ) : (
+            <p className="text-muted">{text.start}</p>
+          ))}
+        {/* When both fail, n8n is away and the notice above has said so. */}
+        {(data.status !== "error" || n8n.publication.status !== "error") && (
+          <Publication publication={n8n.publication} />
+        )}
+      </div>
+    </PageScroll>
   );
 }
 

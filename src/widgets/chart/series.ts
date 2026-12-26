@@ -69,6 +69,14 @@ export function plotGroups(series: readonly PlotSeries[]) {
   ];
 }
 
+const dashes: readonly (readonly number[])[] = [[], [7, 4], [2, 3], [10, 3, 2, 3], [4, 2], [12, 5]];
+
+/** Lines differ in their dashes as well as in colour, for those who cannot tell the colours apart. */
+export function seriesDash(index: number): readonly number[] {
+  // Shifted by one in each round of colours, so that no colour meets the same dashes again.
+  return dashes[(index + Math.floor(index / dashes.length)) % dashes.length];
+}
+
 export interface ChartFrame {
   context: CanvasRenderingContext2D;
   series: readonly PlotSeries[];

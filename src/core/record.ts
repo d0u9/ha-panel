@@ -2,6 +2,19 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Whether a value from outside is one of these. */
+export function oneOf<K extends string>(options: readonly K[]) {
+  return (value: unknown): value is K => options.some((option) => option === value);
+}
+
+export function isText(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+export function isFlag(value: unknown): value is boolean {
+  return typeof value === "boolean";
+}
+
 /** The entry a key from outside names; never one every object inherits, such as "constructor". */
 export function ownEntry<T>(entries: Readonly<Record<string, T>>, key: string): T | undefined {
   return Object.hasOwn(entries, key) ? entries[key] : undefined;

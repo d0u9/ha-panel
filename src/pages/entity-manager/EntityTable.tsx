@@ -9,7 +9,7 @@ import { Row } from "./EntityRow";
 import text from "./en.json";
 import { type EntityRow, type Field, fields } from "./model";
 
-const columns = [...fields, "state"] as const;
+export const columns = [...fields, "state"] as const;
 export type Column = (typeof columns)[number];
 const switches = [text.panel, text.ha, text.enabled];
 
@@ -36,7 +36,7 @@ export function EntityTable({
 }) {
   const status = useEntityPolicyStatus();
   return (
-    <div className="overflow-auto rounded-surface border border-divider bg-surface">
+    <div className="@container overflow-auto rounded-surface border border-divider bg-surface">
       {status.error && <p role="alert">{status.error}</p>}
       <table className="w-full text-control text-left">
         <EntityTableHeader {...{ matches, selected, setSelected, sort, setSort }} />
@@ -113,7 +113,7 @@ function EntityTableHeader({
           </th>
         ))}
         {switches.map((label) => (
-          <th className="p-2" key={label}>
+          <th className="p-2 font-semibold text-muted @7xl:whitespace-nowrap" key={label}>
             {label}
           </th>
         ))}

@@ -1,0 +1,46 @@
+{
+  "schema": {
+    "scope": "ha",
+    "publication": "active",
+    "distribution": {},
+    "records": {
+      "ha": {
+        "fields": {
+          "/domain": { "operators": ["equals"], "value": { "type": "string" } }
+        },
+        "attributePath": { "prefix": "/attributes/", "operators": ["equals"], "value": {} }
+      }
+    },
+    "outputs": {
+      "example": {
+        "declaration": { "type": "object", "properties": {} },
+        "contracts": { "ha": { "record": "ha", "settings": {}, "message": {} } }
+      }
+    }
+  },
+  "status": {
+    "scope": "ha",
+    "status": "published",
+    "configuration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "activeRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "observedAt": "2026-01-02T04:45:00Z",
+    "errors": [],
+    "rules": [
+      {
+        "rule": "example-climate",
+        "status": "published",
+        "configuration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "publishedRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "publishedAt": 1767329100000,
+        "count": 3,
+        "unresolved": 0
+      }
+    ]
+  },
+  "validation": {
+    "scope": "ha",
+    "valid": true,
+    "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "errors": []
+  }
+}

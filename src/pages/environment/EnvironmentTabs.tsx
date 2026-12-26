@@ -1,5 +1,6 @@
 import { ChartNoAxesCombined, DoorOpen, List, Map as MapIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
+import { oneOf } from "../../core/record";
 import pageLabels from "./en.json";
 import historyLabels from "./history/en.json";
 import labels from "./list/en.json";
@@ -12,6 +13,7 @@ const views = [
 ] as const;
 
 export type EnvironmentView = (typeof views)[number]["id"];
+export const isEnvironmentView = oneOf(views.map(({ id }) => id));
 
 export function EnvironmentTabs({
   prefix,

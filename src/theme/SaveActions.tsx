@@ -26,11 +26,7 @@ export function SaveActions({
         onClick={onSave}
       >
         <Save size={15} /> {labels.save}
-        {dirty && (
-          <span role="img" aria-label={labels.unsaved}>
-            •
-          </span>
-        )}
+        {dirty && <span role="img" className="unsaved-mark" aria-label={labels.unsaved} />}
       </button>
       <button type="button" className="panel-control" disabled={!dirty} onClick={onDiscard}>
         <RotateCcw size={15} /> {labels.discard}

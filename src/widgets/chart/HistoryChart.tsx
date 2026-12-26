@@ -18,6 +18,7 @@ import {
   position,
   prepareSeries,
   type seriesBounds,
+  seriesDash,
   timeTicks,
 } from "./series";
 import { drawTimeline } from "./timeline";
@@ -128,7 +129,7 @@ export function HistoryChart(props: ChartProps) {
   return (
     <ErrorBoundary
       fallback={(error) => (
-        <p role="alert" className="px-1 py-4 text-sm text-muted">
+        <p role="alert" className="text-sm">
           {fill(labels.failed, { error: messageOf(error) })}
         </p>
       )}
@@ -176,13 +177,16 @@ function ChartLegend({ series }: { series: readonly PlotSeries[] }) {
     <ul className="chart-legend">
       {series.map(({ id, name, intervals }, index) => (
         <li key={id}>
-          <span
-            className="chart-legend__line"
-            style={{
-              color: `var(--panel-${seriesColors[index % seriesColors.length]})`,
-              borderTopStyle: index >= seriesColors.length ? "dashed" : "solid",
-            }}
-          />
+          <svg className="chart-legend__line" viewBox="0 0 28 2" aria-hidden="true">
+            <line
+              x2="28"
+              y1="1"
+              y2="1"
+              stroke={`var(--panel-${seriesColors[index % seriesColors.length]})`}
+              strokeWidth="2"
+              strokeDasharray={seriesDash(index).join(" ")}
+            />
+          </svg>
           <span>{name}</span>
           {!intervals.length && <span className="text-muted">({labels.noHistory})</span>}
         </li>

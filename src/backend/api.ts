@@ -5,7 +5,7 @@ import { notConnected } from "../ha/channel";
 import text from "./en.json";
 import { dataUrl } from "./load";
 
-/** Every path and message of the panel API; the backend's side is api.py and distribution.py. */
+/** Every path and message of the panel API; the backend's side is api.py, controls.py and distribution.py. */
 const base = "/api/ha_panel";
 
 export function pageFolder(section: string) {
@@ -29,6 +29,12 @@ export const askPublication = (channel: Channel) =>
   channel.ask({ type: "ha_panel/distribution_status" });
 export const askValidation = (channel: Channel, block: unknown) =>
   channel.ask({ type: "ha_panel/distribution_validate", block });
+
+/** Which of these entities the user can switch on and off now. */
+export const askSwitchable = (channel: Channel, ids: readonly string[]) =>
+  channel.ask({ type: "ha_panel/switchable", entity_ids: ids });
+export const askSwitch = (channel: Channel, id: string, on: boolean) =>
+  channel.ask({ type: "ha_panel/switch", entity_id: id, on });
 
 /** Requests carry the session only to the origin that serves the panel. */
 export function authPath(url: URL) {

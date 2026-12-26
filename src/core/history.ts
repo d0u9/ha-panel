@@ -1,5 +1,6 @@
 import type { StateValue } from "./entity";
 import labels from "./history.en.json";
+import { oneOf } from "./record";
 
 const hour = 60 * 60 * 1000;
 
@@ -12,6 +13,7 @@ export const historyRanges = {
 } as const;
 
 export type HistoryRange = keyof typeof historyRanges;
+export const isHistoryRange = oneOf(Object.keys(historyRanges) as HistoryRange[]);
 export const defaultHistoryRange: HistoryRange = "24h";
 
 export interface HistorySample {

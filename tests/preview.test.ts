@@ -2,7 +2,13 @@ import { expect, expectTypeOf, it } from "vitest";
 import config from "../dev/preview/config.json";
 import { previewMount, previewSnapshot } from "../dev/preview/host";
 import layout from "../examples/data/layout.json";
+import distribution from "../examples/distribution.json";
 import entities from "../examples/entities.json";
+import {
+  decodeCatalog,
+  decodePublicationStatus,
+  decodeValidation,
+} from "../src/backend/distribution";
 import type { HassSnapshot, PanelHost } from "../src/ha/host";
 import { entity } from "./entity-fixtures";
 
@@ -51,6 +57,12 @@ it("mounts the same panel and route properties as HA for home and settings links
     config.panels["ha-panel-settings"],
   );
   expect(previewMount(config.panels, "/unknown").panel).toBeUndefined();
+});
+
+it("answers for n8n with invented data the panel accepts", () => {
+  const { scope } = decodeCatalog(distribution.schema);
+  expect(decodePublicationStatus(distribution.status).scope).toBe(scope);
+  expect(decodeValidation(distribution.validation)).toMatchObject({ scope, valid: true });
 });
 
 it("provides one invented demo entity for every example floor plan reference", () => {

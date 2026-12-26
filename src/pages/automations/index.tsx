@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { RegistryKind } from "../../core/registry";
 import type { Subpage } from "../../core/subpage";
 import { useEntityPolicy } from "../../data/use-entity-policy";
@@ -6,8 +6,9 @@ import { useRegistries } from "../../data/use-registries";
 import { automationsPath } from "../../ha/automations";
 import { useAutomations } from "../../ha/home";
 import { DateTime } from "../../theme/DateTime";
+import { PageScroll } from "../../theme/PageScroll";
 import { ariaSort, SortButton } from "../../theme/SortButton";
-import { type SortState, sortBy } from "../../theme/sort";
+import { sortBy, useSort } from "../../theme/sort";
 import text from "./en.json";
 import { type AutomationRow, automationRows, type Column, columns, sortValue } from "./model";
 
@@ -21,7 +22,11 @@ function Row({ row }: { row: AutomationRow }) {
           {row.name}
         </a>
       </th>
-      <td className="p-2">{text[row.status]}</td>
+      <td className="p-2">
+        <span className={row.status === "broken" ? "alert-chip" : undefined}>
+          {text[row.status]}
+        </span>
+      </td>
       <td className="p-2 tabular-nums">
         {row.lastTriggered === undefined ? (
           text.unknown
@@ -38,7 +43,7 @@ function Row({ row }: { row: AutomationRow }) {
 }
 
 function AutomationTable({ rows }: { rows: readonly AutomationRow[] }) {
-  const [sort, setSort] = useState<SortState<Column>>({ key: "name", direction: "ascending" });
+  const [sort, setSort] = useSort<Column>("automations", columns);
   return (
     <div className="overflow-auto rounded-surface border border-divider bg-surface">
       <table className="w-full text-left text-control">
@@ -72,7 +77,7 @@ function Automations() {
   const pending = registry.loading || loading;
   const failed = registry.error || error;
   return (
-    <section className="min-h-0 min-w-0 flex-1 overflow-auto">
+    <PageScroll page="automations">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="text-2xl font-semibold">{text.title}</h1>
         <a className="text-control text-accent hover:underline" href={automationsPath}>
@@ -85,7 +90,7 @@ function Automations() {
       {!pending && !failed && !rows.length && (
         <p className="panel-card text-sm text-muted">{text.empty}</p>
       )}
-    </section>
+    </PageScroll>
   );
 }
 

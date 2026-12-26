@@ -28,7 +28,7 @@ it.each(Object.keys(markerRenderers))("renders the registered %s domain", (domai
 it("uses state text for other domains and ? for issues", () => {
   const id = "light.example";
   expect(renderMarker(bind({ [id]: entity(id, "on") }, id))).toBe("on");
-  expect(renderMarker(bind({}, id))).toBe("?");
+  expect(renderMarker(bind({}, id))).toMatchObject({ props: { children: "?" } });
 });
 
 it("shows three ordered readings and counts only overflow", () => {

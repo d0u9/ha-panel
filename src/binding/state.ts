@@ -1,4 +1,4 @@
-import type { Binding, Entity, EntityMetadata } from "../core/entity";
+import { type Binding, type Entity, type EntityMetadata, isOn } from "../core/entity";
 import text from "./en.json";
 
 const missing: Binding = { ok: false, issue: "missing" };
@@ -39,10 +39,15 @@ export function readingText(entity: Entity | undefined, otherwise = valueText(en
   return binding.ok ? formatValue(binding.value, binding.metadata.unit) : otherwise;
 }
 
+/** Undefined when the home has no text of its own for the entity. */
+export type EntityFormatter = (entity: Entity) => string | undefined;
+
 /** The text a reading shows: the home's own formatting where it offers one, else the binding's. */
-export function displayText(
-  entity: Entity | undefined,
-  format?: (entity: Entity) => string | undefined,
-): string {
+export function displayText(entity: Entity | undefined, format?: EntityFormatter): string {
   return (entity && format?.(entity)) ?? readingText(entity);
+}
+
+/** Whether an entity is on; undefined for one without a value or with one that says neither. */
+export function entityOn({ binding }: Entity): boolean | undefined {
+  return binding.ok ? isOn(binding) : undefined;
 }

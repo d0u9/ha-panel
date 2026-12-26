@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { Channel } from "../core/channel";
+import { useEffect, useMemo, useState } from "react";
+import { type Channel, useShared } from "../core/channel";
 import { messageOf } from "../core/error";
 import { useLogger } from "../core/log";
 import type { DataSource, PageData } from "../core/subpage";
@@ -36,10 +36,7 @@ export function usePanelData<T>(page: DataSource<T>) {
     () => (channel ? sharedPageData(channel, page) : undefined),
     [channel, page],
   );
-  const data = useSyncExternalStore(
-    (notify) => shared?.subscribe(notify) ?? (() => {}),
-    () => shared?.state ?? loading,
-  );
+  const data = useShared<PageData<T>>(shared, loading);
   const [lastReady, setLastReady] = useState<PageData<T>>(loading);
   if (data.status === "ready" && data !== lastReady) setLastReady(data);
   // Keep the editor mounted across refresh failures.

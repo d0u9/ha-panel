@@ -6,6 +6,7 @@ import { defineElement } from "./core/elements";
 import { LoggerContext } from "./core/log";
 import { PortalContainer } from "./core/portal";
 import type { Route } from "./core/session";
+import { createViewState, ViewStateContext } from "./core/view-state";
 import { HassStoreContext } from "./ha/context";
 import { createHassStore } from "./ha/hass-store";
 import { type HassSnapshot, type Panel, type PanelHost, toMount } from "./ha/host";
@@ -28,6 +29,7 @@ function PanelRoot({ children }: { children?: ReactNode }) {
 
 class HaPanelRoot extends HTMLElement implements PanelHost {
   private readonly store = createHassStore();
+  private readonly view = createViewState(window);
   private readonly mount = document.createElement("div");
   private root?: Root;
   private panelValue?: Panel;
@@ -40,6 +42,8 @@ class HaPanelRoot extends HTMLElement implements PanelHost {
     mountTheme(shadow);
     this.mount.className = "h-full";
     shadow.append(this.mount);
+    // Before a link leaves the history entry that the view belongs to.
+    this.addEventListener("click", () => this.view.flush(), { capture: true });
   }
 
   set hass(value: HassSnapshot | undefined) {
@@ -55,6 +59,7 @@ class HaPanelRoot extends HTMLElement implements PanelHost {
   set route(value: Route | undefined) {
     if (this.routeValue === value) return;
     this.routeValue = value;
+    if (value) this.view.arrive(value.prefix);
     this.render();
   }
 
@@ -75,19 +80,22 @@ class HaPanelRoot extends HTMLElement implements PanelHost {
   disconnectedCallback() {
     this.root?.unmount();
     this.root = undefined;
+    this.view.stop();
   }
 
   private render() {
     this.root?.render(
       <LoggerContext.Provider value={consoleLogger}>
         <HassStoreContext.Provider value={this.store}>
-          <PanelRoot>
-            <Shell
-              mount={toMount(this.panelValue)}
-              route={this.routeValue}
-              narrow={this.narrowValue}
-            />
-          </PanelRoot>
+          <ViewStateContext.Provider value={this.view}>
+            <PanelRoot>
+              <Shell
+                mount={toMount(this.panelValue)}
+                route={this.routeValue}
+                narrow={this.narrowValue}
+              />
+            </PanelRoot>
+          </ViewStateContext.Provider>
         </HassStoreContext.Provider>
       </LoggerContext.Provider>,
     );

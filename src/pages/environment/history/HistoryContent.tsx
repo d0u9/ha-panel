@@ -65,7 +65,7 @@ export function HistoryContent({
       );
     case "error":
       return (
-        <p role="alert" className="px-1 py-4 text-sm text-muted">
+        <p role="alert" className="text-sm">
           {labels.error}
         </p>
       );

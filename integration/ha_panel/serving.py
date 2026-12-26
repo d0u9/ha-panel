@@ -36,11 +36,12 @@ class Route(NamedTuple):
 
 
 class Message(NamedTuple):
-    """One question over the open connection; async handle(**fields) returns the answer or raises Refused."""
+    """One question over the open connection; async handle(Caller, **fields) returns the answer or raises Refused."""
 
     name: str
     handle: Callable
     fields: Mapping[str, Any] = {}
+    admin: bool = True
 
 
 class Stream(NamedTuple):

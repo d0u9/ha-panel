@@ -1,8 +1,8 @@
-import { Upload } from "lucide-react";
 import { useState } from "react";
 import { usePanelFileAccess } from "../../backend/panel-data";
 import { messageOf } from "../../core/error";
 import { useUser } from "../../ha/session";
+import { FileButton } from "../../theme/FileButton";
 import labels from "./editor/en.json";
 import { createLayout } from "./transfer";
 
@@ -12,8 +12,7 @@ export function EmptyPlan({ folder, reload }: { folder: URL; reload?: () => Prom
   const access = usePanelFileAccess();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  async function upload(image: File | undefined) {
-    if (!image) return;
+  async function upload(image: File) {
     setBusy(true);
     setError(undefined);
     try {
@@ -30,16 +29,13 @@ export function EmptyPlan({ folder, reload }: { folder: URL; reload?: () => Prom
       <h1 className="text-xl font-semibold">{labels.emptyTitle}</h1>
       <p className="text-sm text-muted">{admin ? labels.emptyAdmin : labels.emptyViewer}</p>
       {admin && (
-        <label className="panel-control" data-primary aria-disabled={busy}>
-          <Upload size={15} /> {busy ? labels.uploading : labels.upload}
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            disabled={busy}
-            onChange={(event) => void upload(event.currentTarget.files?.[0])}
-          />
-        </label>
+        <FileButton
+          primary
+          label={busy ? labels.uploading : labels.upload}
+          accept="image/*"
+          disabled={busy}
+          onFile={(image) => void upload(image)}
+        />
       )}
       {error && (
         <p className="text-sm" role="alert">

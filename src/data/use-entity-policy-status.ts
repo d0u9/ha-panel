@@ -1,6 +1,6 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { listenToPolicyStatus } from "../backend/api";
-import type { Channel } from "../core/channel";
+import { type Channel, useShared } from "../core/channel";
 import { messageOf } from "../core/error";
 import { type Logger, useLogger } from "../core/log";
 import { isRecord } from "../core/record";
@@ -58,8 +58,5 @@ export function useEntityPolicyStatus() {
     () => (channel ? sharedPolicyStatus(channel, logger) : undefined),
     [channel, logger],
   );
-  return useSyncExternalStore(
-    (notify) => shared?.subscribe(notify) ?? (() => {}),
-    () => shared?.state ?? waiting,
-  );
+  return useShared(shared, waiting);
 }

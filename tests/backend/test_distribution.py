@@ -37,14 +37,14 @@ class DistributionGatewayTest(unittest.IsolatedAsyncioTestCase):
             await client.request("status")
         session.request.side_effect = RuntimeError("http://example.test refused")
         with self.assertRaises(gateway.Refused) as refused:
-            await client.answer("status")
+            await client.answer("status", None)
         self.assertEqual(str(refused.exception), "n8n is unavailable: RuntimeError.")
         with self.assertRaises(gateway.Refused) as refused:
-            await gateway.DistributionGateway(lambda: session, None, 10).answer("status")
+            await gateway.DistributionGateway(lambda: session, None, 10).answer("status", None)
         self.assertEqual((refused.exception.code, str(refused.exception)), ("n8n_unavailable", "n8n is not configured."))
 
     async def test_without_a_network_only_the_request_fails(self):
         gateway = load_gateway()
         client = gateway.DistributionGateway(MagicMock(side_effect=OSError(19, "No such device")), {"base_url": "http://example.test", "token": "example"}, 10)
         with self.assertRaises(gateway.Refused):
-            await client.answer("status")
+            await client.answer("status", None)

@@ -1,6 +1,6 @@
 import labels from "./en.json";
 
-/** Says that the grouping information still loads or is incomplete; the readings show either way. */
+/** Says that the grouping information still loads or is incomplete; what is incomplete hides no reading. */
 export function RegistryNotice({ loading, error }: { loading: boolean; error: boolean }) {
   return (
     <>
@@ -10,7 +10,7 @@ export function RegistryNotice({ loading, error }: { loading: boolean; error: bo
         </p>
       )}
       {error && (
-        <p role="status" className="text-sm text-muted">
+        <p role="alert" className="text-sm">
           {labels.error}
         </p>
       )}

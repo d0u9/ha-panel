@@ -10,6 +10,7 @@ import {
   mergeHistory,
 } from "../src/ha/history";
 import {
+  type ChartFrame,
   historyIntervals,
   intervalAt,
   numericBounds,
@@ -17,6 +18,7 @@ import {
   prepareSeries,
   seriesBounds,
 } from "../src/widgets/chart/series";
+import { drawTimeline } from "../src/widgets/chart/timeline";
 import { entity } from "./entity-fixtures";
 
 const id = "sensor.example_temperature";
@@ -48,9 +50,32 @@ it("preserves recording gaps and clips the states to the selected time range", (
   ]);
   expect(numericBounds(intervals)).toEqual({ min: 10, max: 12.5 });
   expect(intervalsFor([sample(4, "off"), sample(6, "on")], 2, 9)).toEqual([
-    { start: 4, end: 6, reading: { kind: "categorical", value: "off" } },
-    { start: 6, end: 9, reading: { kind: "categorical", value: "on" } },
+    { start: 4, end: 6, reading: { kind: "categorical", value: "off", on: false } },
+    { start: 6, end: 9, reading: { kind: "categorical", value: "on", on: true } },
   ]);
+});
+
+it("colours on as active and off as inactive, whichever comes first", () => {
+  const colourOf = (states: readonly string[]) => {
+    const bands: string[] = [];
+    const context = {
+      fillStyle: "",
+      fillRect(_left: number, _top: number, width: number) {
+        if (width > 1) bands.push(this.fillStyle);
+      },
+    };
+    const samples = states.map((state, index) => sample(index * 10, state));
+    drawTimeline({
+      ...{ context, start: 0, end: states.length * 10, width: 400, height: 40, left: 0 },
+      ...{ sparkline: true, compact: true, fonts: {} },
+      colors: { accent: "active", inactive: "inactive" },
+      series: [{ intervals: intervalsFor(samples, 0, states.length * 10) }],
+    } as unknown as ChartFrame);
+    return bands;
+  };
+  expect(colourOf(["off", "on"])).toEqual(["inactive", "active"]);
+  expect(colourOf(["on", "off"])).toEqual(["active", "inactive"]);
+  expect(colourOf(["home", "away"])).toEqual(["active", "inactive"]);
 });
 
 it("inspects the recorded interval at a cursor time without filling gaps", () => {

@@ -1,13 +1,16 @@
 import { type ReactNode, useId, useState } from "react";
 import { usePanelFileAccess, usePanelImage } from "../../backend/panel-data";
+import { useKeptScroll } from "../../core/kept-scroll";
 import type { PageProps } from "../../core/subpage";
 import { fill } from "../../core/text";
+import { useViewState } from "../../core/view-state";
 import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
 import { useUser } from "../../ha/session";
 import { SaveActions } from "../../theme/SaveActions";
+import { EntityInteractions } from "./detail/EntityInteractions";
 import { EmptyPlan } from "./EmptyPlan";
 import { EntityPanel } from "./EntityPanel";
-import { EnvironmentTabs, type EnvironmentView } from "./EnvironmentTabs";
+import { EnvironmentTabs, type EnvironmentView, isEnvironmentView } from "./EnvironmentTabs";
 import { EnvironmentList, EnvironmentRoom } from "./EnvironmentViews";
 import editorLabels from "./editor/en.json";
 import { MarkerInspector } from "./editor/MarkerInspector";
@@ -16,12 +19,11 @@ import { type Editor, useLayoutEditor } from "./editor/useLayoutEditor";
 import labels from "./en.json";
 import type { Filter } from "./entities";
 import { FloorPlan, PlanZoom } from "./FloorPlan";
-import { HistoryInteractions } from "./history/HistoryInteractions";
 import { RoomHistory } from "./history/RoomHistory";
 import type { Layout } from "./layout/model";
 import { addMember, type PlaceMember } from "./layout/operations";
 import listLabels from "./list/en.json";
-import { defaultLabelSize, type LabelSize } from "./markers/display";
+import { defaultLabelSize, isLabelSize, type LabelSize } from "./markers/display";
 import { LabelSizeControl } from "./markers/LabelSizeControl";
 import { downloadSection, layoutSection, layoutVersion, persistLayout } from "./transfer";
 import { usePlanNavigation } from "./usePlanNavigation";
@@ -187,6 +189,7 @@ function ViewPanel({
 }) {
   return (
     <div
+      ref={useKeptScroll(`environment/${id}/scroll`)}
       id={`${prefix}-${id}-view`}
       role="tabpanel"
       aria-labelledby={`${prefix}-${id}-tab`}
@@ -236,6 +239,20 @@ function FloorActions({
   );
 }
 
+function useChosenView() {
+  const [view, setView] = useViewState<EnvironmentView>(
+    "environment/view",
+    "floor",
+    isEnvironmentView,
+  );
+  const [labelSize, setLabelSize] = useViewState<LabelSize>(
+    "environment/label-size",
+    defaultLabelSize,
+    isLabelSize,
+  );
+  return { view, setView, labelSize, setLabelSize };
+}
+
 interface WorkspaceProps {
   loaded: Layout;
   version?: string;
@@ -258,12 +275,11 @@ function EnvironmentWorkspace({
   const policy = useEntityPolicyEditor(listLabels.saveHiddenFailed);
   const navigation = usePlanNavigation();
   const { image, imageUrl, imageFailed, onImageError } = useFloorImage(editor, folder, loaded);
-  const [view, setView] = useState<EnvironmentView>("floor");
-  const [labelSize, setLabelSize] = useState<LabelSize>(defaultLabelSize);
+  const { view, setView, labelSize, setLabelSize } = useChosenView();
   const prefix = useId();
 
   return (
-    <HistoryInteractions>
+    <EntityInteractions>
       <section className="flex min-h-0 flex-1 flex-col">
         <h1 className="sr-only">{labels.title}</h1>
         <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -296,7 +312,7 @@ function EnvironmentWorkspace({
           <EnvironmentRoom layout={editor.layout} admin={admin} policy={policy} />
         </ViewPanel>
       </section>
-    </HistoryInteractions>
+    </EntityInteractions>
   );
 }
 

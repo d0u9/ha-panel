@@ -1,25 +1,35 @@
 import { Eye } from "lucide-react";
-import { useState } from "react";
+import { isFlag } from "../../core/record";
+import { useViewState } from "../../core/view-state";
 import { referenceFor } from "../../data/entity-policy";
 import type { EntityPolicyEditor } from "../../data/use-entity-policy";
 import { useAllEntities } from "../../ha/home";
 import type { Layout } from "./layout/model";
 import labels from "./list/en.json";
-import { defaultGrouping, type GroupingId } from "./list/grouping/registry";
-import { type ReadingLayout, ReadingList } from "./list/ReadingList";
+import { defaultGrouping, type GroupingId, isGrouping } from "./list/grouping/registry";
+import { NoRooms } from "./list/NoRooms";
+import { isReadingLayout, type ReadingLayout, ReadingList } from "./list/ReadingList";
 import type { EntityVisibility } from "./list/Readings";
+import { useHasRoom } from "./rooms";
 import { usePlacedEntities, useRoomEntities } from "./usePlacedEntities";
 
 export function EnvironmentList({ layout, admin }: { layout: Layout; admin: boolean }) {
-  const [grouping, setGrouping] = useState<GroupingId>(defaultGrouping);
+  const [grouping, setGrouping] = useViewState<GroupingId>(
+    "environment/list/grouping",
+    defaultGrouping,
+    isGrouping,
+  );
+  const hasRoom = useHasRoom();
+  const placed = usePlacedEntities(layout);
   return (
     <ReadingList
-      readings={usePlacedEntities(layout)}
+      readings={placed.filter(({ id }) => hasRoom(id))}
       layout={layout}
       admin={admin}
+      name="environment/list"
       grouping={grouping}
       onGroupingChange={setGrouping}
-      emptyMessage={labels.empty}
+      empty={placed.length ? <NoRooms /> : <p className="reading-list__empty">{labels.empty}</p>}
     />
   );
 }
@@ -33,11 +43,16 @@ export function EnvironmentRoom({
   admin: boolean;
   policy: EntityPolicyEditor;
 }) {
-  const [presentation, setPresentation] = useState<ReadingLayout>("cards");
-  const [showHidden, setShowHidden] = useState(false);
+  const [presentation, setPresentation] = useViewState<ReadingLayout>(
+    "environment/room/layout",
+    "cards",
+    isReadingLayout,
+  );
+  const [showHidden, setShowHidden] = useViewState("environment/room/show-hidden", false, isFlag);
   const entities = useAllEntities();
+  const hasRoom = useHasRoom();
   const hiddenCount = policy.source.ready
-    ? Object.keys(entities).filter((id) => !policy.visible(id)).length
+    ? Object.keys(entities).filter((id) => hasRoom(id) && !policy.visible(id)).length
     : 0;
   return (
     <ReadingList
@@ -58,9 +73,10 @@ export function EnvironmentRoom({
       readings={useRoomEntities(admin && showHidden ? showAll : policy.visible)}
       layout={layout}
       admin={admin}
+      name="environment/room"
       grouping="room"
       presentation={presentation}
-      emptyMessage={labels.noEntities}
+      empty={<NoRooms />}
     />
   );
 }

@@ -9,6 +9,7 @@ import {
   groupReadings,
 } from "../src/pages/environment/list/grouping/registry";
 import type { GroupContext } from "../src/pages/environment/list/grouping/types";
+import { hasRoom } from "../src/pages/environment/rooms";
 import { allEntityReadings } from "../src/pages/environment/usePlacedEntities";
 import { entitiesOf, entity } from "./entity-fixtures";
 
@@ -124,6 +125,14 @@ it("includes live entities outside the authored floor plan in the Room view", ()
     ["Unassigned", [unplaced]],
   ]);
   expect(groups[1].readings[0].stateText).toBe("unavailable");
+});
+
+it("leaves entities without a room out of the views by room, unless the areas could not be read", () => {
+  const registry = { model: context.registries, error: false };
+  expect([id, second, "future_device.unplaced"].filter((each) => hasRoom(each, registry))).toEqual([
+    id,
+  ]);
+  expect(hasRoom(second, { ...registry, error: true })).toBe(true);
 });
 
 it("builds room history cards from all current types and separates different units", () => {

@@ -306,6 +306,8 @@ Storage facts by environment:
   records them; this repository never does.
 - **Test HA:** the named volume in `dev/ha/compose.yaml`, rebuildable, without backups.
 - **Local preview and CI:** none.
+- **The user's browser:** the history entry of a visit, as the panel model below says; the browser owns
+  where it is and removes it.
 
 In the backend only `integration/ha_panel/store.py` writes, moves or deletes files.
 `tests/backend/test_guards.py` guards it.
@@ -317,7 +319,9 @@ In the backend only `integration/ha_panel/store.py` writes, moves or deletes fil
   be found, backed up, upgraded and removed as a whole. No subpage has a
   store of its own, and nothing is kept in browser storage, in per-user HA
   data or in a second file or key. HA-owned native YAML documents are the declared exception;
-  panel data has only the record of what was declared and applied in them.
+  panel data has only the record of what was declared and applied in them. What the user looks at (open
+  view, sorting, search, scroll position, open dialog) is no panel data: `src/core/view-state.ts` alone puts
+  it in the browser's own history entry (`history.state`), where going back finds it. It may be lost at any time.
 - **One module writes the store.** One backend module, `integration/ha_panel/store.py`, owns its location, validation, reads and atomic conditional writes. The frontend data layer owns API access. Subpages declare their
   section and never write it themselves. Only administrators save, and Home
   Assistant enforces that, not the interface. A failed save is shown and the
@@ -377,8 +381,8 @@ registry).
   reconciler.
   `items.py` says what differs and what is pending, `onboard.py` (startup) completes the first-run
   setup of a new home, `reconcile.py` (startup) merges the contract,
-  `run.py` (runtime) applies what is pending, and `missing.py` reminds of entities the home does not have. `api.py` and `distribution.py` serve the
-  frontend. `features.py` alone lists the features. `contract.py` validates a contract with them
+  `run.py` (runtime) applies what is pending, and `missing.py` reminds of entities the home does not have. `api.py`, `controls.py`
+  (what a user operates) and `distribution.py` serve the frontend. `features.py` alone lists the features. `contract.py` validates a contract with them
   and `check.py` is its command; neither needs a running HA. `installed.py` marks an installation
   that is not new, and `pause.py` decides whether the panel leaves a home on an untested release alone.
   `__init__.py` connects everything; `repairs.py` is where HA looks for the fix of an issue.

@@ -3,13 +3,16 @@ import {
   defaultHistoryRange,
   type HistoryRange,
   historyRanges,
+  isHistoryRange,
   latestHistoryEnd,
 } from "../../../core/history";
+import { useViewState } from "../../../core/view-state";
 import { useRegistries } from "../../../data/use-registries";
 import { useHistorySeries } from "../../../ha/history";
 import { HistoryChart } from "../../../widgets/chart/HistoryChart";
 import type { Layout } from "../layout/model";
 import { groupings, readingGroupContext } from "../list/grouping/registry";
+import { NoRooms } from "../list/NoRooms";
 import { RegistryNotice } from "../list/RegistryNotice";
 import { useRoomEntities } from "../usePlacedEntities";
 import labels from "./en.json";
@@ -89,7 +92,11 @@ export function RoomHistory({
   layout: Layout;
   visible: (id: string) => boolean;
 }) {
-  const [range, setRange] = useState(defaultHistoryRange);
+  const [range, setRange] = useViewState<HistoryRange>(
+    "environment/room-history/range",
+    defaultHistoryRange,
+    isHistoryRange,
+  );
   const readings = useRoomEntities(visible);
   const registry = useRegistries(groupings.room.registries);
   const rooms = roomHistoryGroups(readings, readingGroupContext(layout, registry.model, readings));
@@ -97,7 +104,7 @@ export function RoomHistory({
     <div className="room-history">
       <HistoryRangeControl range={range} onChange={setRange} short />
       <RegistryNotice loading={registry.loading} error={registry.error} />
-      {!rooms.length && <p className="text-sm text-muted">{labels.noEntities}</p>}
+      {!rooms.length && !registry.loading && <NoRooms />}
       <div className="room-history-grid">
         {rooms.map(({ id, name, cards }) => (
           <section key={id} className="grid min-w-0 content-start gap-3">

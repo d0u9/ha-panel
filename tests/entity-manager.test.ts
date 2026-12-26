@@ -125,6 +125,15 @@ it("requires migration of legacy MQTT rules", () => {
   ).toThrow("Legacy MQTT rules must be migrated");
 });
 
+it("shows a state as the other pages do and keeps the exact one to sort by", () => {
+  const id = "sensor.example_temperature";
+  const live = entitiesOf({ [id]: entity(id, "21.0212860107422", { unit_of_measurement: "°C" }) });
+  const [row] = entityRows(live, registry());
+  expect([row.display, row.state]).toEqual(["21 °C", "21.0212860107422"]);
+  expect(entityRows(live, registry(), () => "21,02 °C")[0].display).toBe("21,02 °C");
+  expect(matchingRows([row], "21 °C", "")).toEqual([row]);
+});
+
 it("finds rows by any shown text and limits them to one facet", () => {
   const rows = entityRows(
     entitiesOf({

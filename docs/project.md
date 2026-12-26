@@ -72,6 +72,11 @@ distribution configuration.
   overview and a temperature page.
 - Each subpage has its own URL under the panel path, taken from the `route`
   property HA passes, so it can be bookmarked and the back button works.
+- Going back shows what the user left: the open view, its sorting, search and scroll position, and the
+  open dialog. Home Assistant removes the panel when another page opens, so the panel keeps these in the
+  browser's own entry for that visit (`history.state`). It holds view choices, search text and the entity IDs of the open dialog; a browser that
+  restores its tabs may keep it with them. It is no panel data: a new
+  visit from the sidebar starts afresh. Unsaved drafts are not kept.
 - The integration registers the standalone settings page at `/ha-panel-settings`. It identifies entries with `config.ha_panel` and sets `config.ha_panel.entry` to the standalone page ID. The shell reads destinations from `hass.panels`.
 - Settings has a standalone entry with `require_admin: true`. It is linked
   from the main panel for administrators assigned the settings subpage. Settings shows the version embedded by
@@ -262,7 +267,7 @@ panel save ---------------------------^
   backwards through the sections, so that nothing refers to an area when it is deleted. The proxy
   settings come last, because they restart HA; items that only wait do not hold them back.
   Onboarding does, for `retry_seconds`: a restart would cut it off, but the wizard may need the proxy
-  settings. They are recorded only after the restart confirms them; a failed trial is `refused`.
+  settings. They are recorded only after the restart, when they are in use; a trial HA recorded as failed is `refused`.
 - **Names that change places.** HA allows an area name, label name or entity ID only once. When
   declared items hold each other's new one, `run` gives them another for the moment and tries again.
   One that an undeclared object holds is reported, and nothing moves. What counts is the
@@ -409,10 +414,11 @@ one place, so a change in one part stays there.
 - They share only the panel API: the paths under `/api/ha_panel/`, the
   `ha_panel/` messages and the document formats they carry. The backend is the
   authority on validity and permission; frontend checks only help the user.
-  Every signed-in user may read the environment and entity-manager sections;
-  the others are for administrators.
+  Every signed-in user may read the environment and entity-manager sections, and ask which
+  entities they can switch and switch them, as far as Home Assistant permits it to them. The
+  other sections and messages are for administrators.
 - In the frontend only `src/backend/` names a path or message. In the backend
-  only `api.py` and `distribution.py` do, and their handlers know no Home
+  only `api.py`, `controls.py` and `distribution.py` do, and their handlers know no Home
   Assistant object.
 - API messages carry the panel's own terms, never a Home Assistant object.
 
@@ -439,6 +445,7 @@ how a capability works, only the layer changes.
 | Backend | `drop`                      | the counterpart of `ensure`; an account is deactivated, and one already gone is no error            |
 | Backend | `look`                      | one wanted object as the home has it, or nothing                                                    |
 | Backend | `belongings`                | the entity ID of each entity of one wanted object                                                   |
+| Backend | `switchable`                | the entities among those asked for that a user can switch on and off now                            |
 | Backend | `unfinished`                | whether an interruption left one object half made, so that it is made again                         |
 | Backend | `onboarded`                 | whether HA's first-run setup is complete                                                            |
 | Backend | `watch`                     | a call when objects of given kinds change and once Home Assistant started; returns the cancel       |
@@ -449,8 +456,8 @@ how a capability works, only the layer changes.
 - Browser results are loading, ready or failed with a reason. The browser
   interfaces only read. Their types are in `src/core/`: `session.ts`,
   `entity.ts`, `registry.ts`, `history.ts`, `health.ts` and `channel.ts`.
-- Backend kinds are owner, area, label, device, entity, account, connected device, broker, proxy
-  and YAML document. `wanted.py` declares them, and `serving.py` what `serve` offers; each has one entry in the
+- Backend kinds are owner, area, label, device, entity, account, connected device, broker, proxy,
+  switched entity and YAML document. `wanted.py` declares them, and `serving.py` what `serve` offers; each has one entry in the
   layer's registry of kinds.
 - The layer uses Home Assistant's documented interfaces. A capability without
   one is listed here for a decision before it is used:
@@ -559,12 +566,12 @@ A floor plan with live entity markers.
 - Every viewer can choose Small, Medium or Large floor-plan labels from the
   display toolbar. Small is the default. The setting changes label typography,
   icons and padding in the current Environment view session; marker coordinates
-  and authored layouts remain the same. It requires no administrator privilege
-  and creates no persistent state.
+  and authored layouts remain the same. It requires no administrator privilege.
+  Going back restores it, as every view choice; nothing saves it for a new visit.
 - Everyone sees the deployed layout. A marker's look depends on its entity
   (a value with unit, an on/off icon, home or away). Floor plan and List
-  show a 24-hour history preview on hover. Clicking opens a panel dialog
-  with 1-hour, 24-hour, 3-day, 7-day and 30-day ranges. Home Assistant's recorder
+  show a 24-hour history preview on hover. Clicking opens the [entity dialog](#entity-dialog), which has
+  the history with 1-hour, 24-hour, 3-day, 7-day and 30-day ranges. Home Assistant's recorder
   supplies the data through its history stream. For ranges of 24 hours and longer,
   entities with long-term statistics draw HA's statistics means (5-minute for 24
   hours, hourly beyond), refreshed every five minutes; other entities and the
@@ -580,20 +587,21 @@ A floor plan with live entity markers.
   a range containing both numeric and categorical readings uses a timeline
   so every recorded value remains visible. The editor rechecks entity
   existence when applying an operation.
-- List shows the same placed entities as the floor plan and defaults to Room
+- List shows the entities of the floor plan that have a room and defaults to Room
   grouping. The Group by control also offers Type, Device, Tag, Marker and
   None. Search matches entity names, IDs and group names. Type comes from
   current device-class or domain metadata. Room uses the entity's area, or
   its device's effective area. Device uses the entity registry association.
   Tag combines the labels assigned to the entity, its device and effective
   area, deduplicated by label ID. An entity can appear under multiple tags.
-  Marker follows the authored layout. Unknown or unassigned entities remain
+  Marker follows the authored layout. Entities of an unknown kind remain
   visible, and None preserves layout order. Registry collections refresh
   from HA on registry update events and reconnect; a failed registry request
   reports incomplete group metadata without hiding readings.
-- The Room view shows every live entity available from HA, including entities
+- The Room view shows every live entity that has a room, including entities
   outside the authored floor plan, grouped by the same effective area rule
-  as List. Unassigned entities remain visible. Search and history use the
+  as List. An entity without a room is not shown; Entity Manager lists it. When
+  the areas cannot be read, every entity stays visible. Search and history use the
   same readings as List. Room switches between cards (each room's readings
   grouped by device) and the List table. Values use HA's own state formatting
   (`hass.formatEntityState`) when the host offers it.
@@ -603,7 +611,7 @@ A floor plan with live entity markers.
 - A visited subpage stays mounted while another is open, so it keeps its view
   state within the panel element.
 - Room History follows Room and precedes List. It reads all current HA
-  entities and groups them by the same effective room and type rules, creating
+  entities that have a room and groups them by the same effective room and type rules, creating
   separate charts for distinct units. Compatible numeric histories share a
   scale and legend; categorical or mixed histories have individual timelines.
   Missing history stays blank. A single range control selects 1h, 24h, 3d,
@@ -634,6 +642,27 @@ A floor plan with live entity markers.
     draft has unsaved changes.
 - Markers whose entity no longer exists are hidden for viewers and flagged in
   edit mode.
+
+### Entity dialog
+
+Floor plan, Room and List open the same dialog about an entity, or about all entities of a marker.
+
+- **Controls** are the upper part. They are there only for entities that the user can operate; for
+  any other entity, and for a user who may not control it, the dialog has no such part. Each entity
+  has a row with its state, the time of its last change and a switch. On and off have different
+  colours, there and in the history. The switch shows the state
+  Home Assistant reports, so it moves once that changes. A failure is shown in the row.
+- **History** is the lower part. It scrolls; the controls stay in place.
+- **Device settings** opens Home Assistant's own page of the device, for administrators, who alone
+  can open it. A marker with several devices lists them; without a device there is no link.
+- An entity can be switched when its domain declares the actions `turn_on` and `turn_off` in Home
+  Assistant for an entity with its features, so a new kind of entity needs no change here. Automations
+  and scripts are left out, since the panel never enables or runs one, and so are cameras, climate devices, media players
+  and water heaters, whose states are not on and off.
+- Home Assistant's own permissions decide who may switch. The backend checks them when the dialog
+  opens and again when it switches, and calls the action as that user.
+- Switching is an action of the user, not configuration: nothing is stored, and it also works while
+  the panel waits for an administrator to accept an untested release.
 
 ### HomeDash upgrades
 
@@ -938,7 +967,7 @@ Acceptance:
 | Fact                                            | Owner                       |
 | ----------------------------------------------- | --------------------------- |
 | Panel code, subpages, shared components         | this repository             |
-| Released panel version (pinned, never `latest`) | configuration repository    |
+| Which release is installed: always the latest   | configuration repository    |
 | Panel registration                              | ha_panel integration        |
 | User-to-subpage table, keyed by account name    | configuration repository    |
 | Floor plan image and layout                     | panel data store in HA      |
@@ -955,6 +984,7 @@ Acceptance:
 | Collected entity records and publication status | n8n                         |
 | The `homedash.layout` format                    | homedash-glance             |
 | User IDs, states, history, registries           | Home Assistant at runtime   |
+| What the user looks at, for going back          | the browser's history entry |
 
 ## Delivery
 
@@ -966,8 +996,8 @@ Acceptance:
   `custom_components/ha_panel`; the data directory is HA's
   `ha_panel/data/`, independent of where the code sits. `mise run package` builds the same archive from the working
   tree for testing, versioned `0.0.0-dev+<commit>` (`.dirty` with uncommitted
-  changes); only tagged releases are committed to the configuration
-  repository. Installation replaces code only and preserves the data directory.
+  changes). The configuration repository pins no version: each export takes the
+  latest release, and a local build only when told to. Installation replaces code only and preserves the data directory.
   The module URL incorporates its content hash to invalidate browser caches.
 - Home Assistant is not pinned. Each release lists the HA release series it
   was tested on in `integration/ha_panel/tested.json`. On another series the
@@ -1017,6 +1047,8 @@ used in production. It reloads source and fixture changes during development.
   preview's official mock WebSocket implementation, including entities,
   devices, rooms and tags. The panel queries the same registry commands
   in the preview and in a deployed HA.
+- `examples/system-health.json` and `examples/distribution.json` supply the invented replies for
+  System Health and for n8n.
 - `dev/preview/config.json` declares the preview's panel registrations,
   data folder, narrow-screen breakpoint and official provider URL.
 - The [HA demo provider](https://demo.home-assistant.io/components.html)

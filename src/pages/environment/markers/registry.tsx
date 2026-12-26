@@ -69,7 +69,7 @@ export const markerRenderers: Readonly<Record<string, MarkerRenderer>> = {
 const fallback: MarkerRenderer = ({ value, metadata }) => formatValue(value, metadata.unit);
 
 export function renderMarker(binding: Binding): ReactNode {
-  if (!binding.ok) return "?";
+  if (!binding.ok) return <span className="alert-chip">?</span>;
   const domain = binding.metadata.domain ?? "";
   return (Object.hasOwn(markerRenderers, domain) ? markerRenderers[domain] : fallback)(binding);
 }

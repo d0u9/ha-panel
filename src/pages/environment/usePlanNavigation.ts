@@ -1,13 +1,8 @@
-import {
-  type PointerEvent,
-  type RefObject,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type PointerEvent, type RefObject, useCallback, useLayoutEffect, useRef } from "react";
+import { useKeptScroll } from "../../core/kept-scroll";
+import { useViewState } from "../../core/view-state";
 import { type Point, project, toFraction } from "./layout/geometry";
-import { clampZoom, minZoom, wheelZoomFactor } from "./zoom";
+import { clampZoom, isZoom, minZoom, wheelZoomFactor } from "./zoom";
 
 const panThreshold = 4;
 
@@ -73,6 +68,7 @@ function useWheelZoom(
   viewport: RefObject<HTMLElement | null>,
   zoomBy: (factor: number, clientX: number, clientY: number) => void,
 ) {
+  const keepScroll = useKeptScroll("environment/floor/plan-scroll");
   return useCallback(
     (element: HTMLElement | null) => {
       viewport.current = element;
@@ -84,20 +80,22 @@ function useWheelZoom(
         event.preventDefault();
         zoomBy(wheelZoomFactor(delta, mode, element.clientHeight), event.clientX, event.clientY);
       };
+      const forget = keepScroll(element);
       element.addEventListener("wheel", onWheel, { passive: false });
       return () => {
         viewport.current = null;
+        forget?.();
         element.removeEventListener("wheel", onWheel);
       };
     },
-    [viewport, zoomBy],
+    [viewport, zoomBy, keepScroll],
   );
 }
 
 function usePlanZoom(image: RefObject<HTMLImageElement | null>) {
   const viewport = useRef<HTMLElement>(null);
   const pending = useRef<{ x: number; y: number; anchor: Point }>(null);
-  const [zoom, setZoom] = useState(minZoom);
+  const [zoom, setZoom] = useViewState("environment/floor/zoom", minZoom, isZoom);
 
   const pointAt = useCallback(
     (x: number, y: number) => {

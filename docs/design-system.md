@@ -9,8 +9,8 @@ introduces its content and behavior through the existing visual system.
 Use a quiet, precise interface with clear information density, measured spacing
 and strong alignment. The floor plan and live readings are the primary visual
 content. Grouped records use continuous tables rather than disconnected cards.
-Controls and navigation are compact and visually consistent. Reserve elevation
-for floating overlays and map markers that require separation from the image.
+Controls and navigation are compact and visually consistent. Cards and
+tables lie on the ground with a faint shadow; only floating overlays and map markers rise further.
 Use color and icons to communicate selection, actions and meaningful states.
 
 A visual change starts with an existing pattern. If a new reusable pattern is
@@ -23,8 +23,8 @@ against the same system before considering the feature complete.
 `src/theme/tokens.css` is the only owner of production visual tokens. CSS
 custom properties declare the approved values, Tailwind aliases expose them
 to components and shared classes implement interaction states. The palette is
-warm neutral, graphite and deep teal in light mode, and deep graphite,
-warm gray and muted light teal in dark mode. All colors are semantic roles:
+white surfaces on a warm white ground with ink blue in light mode, and night blue
+with a light blue in dark mode. Orange is only for what needs attention. All colors are semantic roles:
 
 | Role        | Token                 | Use                                                  |
 | ----------- | --------------------- | ---------------------------------------------------- |
@@ -35,8 +35,23 @@ warm gray and muted light teal in dark mode. All colors are semantic roles:
 | Divider     | `--panel-divider`     | Fine borders and separators                          |
 | Accent      | `--panel-accent`      | Selection, focus, primary actions and data series    |
 | Accent soft | `--panel-accent-soft` | Hover, selected background and secondary data series |
+| Alert       | `--panel-alert`       | Solid ground of a sign that something needs the user |
+| Alert ink   | `--panel-alert-ink`   | Text and symbols on that ground                      |
 | Canvas      | `--panel-canvas`      | Neutral floor-plan surround                          |
 | Backdrop    | `--panel-backdrop`    | Modal backdrop                                       |
+
+Nothing depends on telling colors apart. The accent is blue and the alert orange, the pair that
+stays distinct in the common color deficiencies, and each state also has its own shape or pattern:
+
+- **Needs the user:** a sign, dark on solid orange, with a symbol, a word or a count. `role="alert"`
+  brings its exclamation mark by itself, `.panel-card[data-alert]` turns the heading into a sign and
+  `.alert-chip` marks a word or a symbol. No tinted boxes and no colored edges.
+- **No value:** hatched, with a dashed edge and an unplugged symbol.
+- **On and off:** a filled switch with its knob right and a bar, or a hollow one with its knob left
+  and a ring.
+- **Chart lines:** each has its own dashes (`seriesDash`), also in the legend.
+
+Orange has no other use, chart series included, so that it stays noticed.
 
 Use the accent sparingly to maintain visual hierarchy. Readable text and
 identifiable symbols accompany state distinctions. A new semantic color has
@@ -76,19 +91,25 @@ surface borders and dividers fine and consistent.
 
 ## Component patterns
 
-| Pattern             | Shared implementation                                                             | Usage                                                  |
-| ------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Shell and main tabs | `.panel-shell`, `.panel-navigation`, `.panel-tab`                                 | Consistent page width, spacing and selected navigation |
-| Controls            | `.panel-control`                                                                  | Buttons, select controls and their interaction states  |
-| Column sorting      | `SortButton` (`src/theme/SortButton.tsx`), `sortBy` (`src/theme/sort.ts`)         | Every table header; click sorts, click again reverses  |
-| Save and discard    | `SaveActions` (`src/theme/SaveActions.tsx`)                                       | The first controls of every editing page's action row  |
-| Local tabs          | `.environment-tabs`                                                               | Related view and range controls                        |
-| Search              | `.entity-search` or `.reading-list__search`                                       | Consistent labeling, input border and focus            |
-| Surfaces            | `.panel-card`, `.reading-list__table`                                             | Continuous information areas with restrained borders   |
-| Data rows           | `.entity-row`, `.reading-list__row`                                               | Aligned content, consistent hover and focus            |
-| Data table          | `.reading-list__columns`, `.reading-list__header`, `.reading-list__group-heading` | Compact grouped records and consistent columns         |
-| Floor plan          | `.floor-plan-canvas`, `.marker`, `.marker-group`                                  | Legible map overlays with stable coordinate placement  |
-| Floating detail     | `.history-preview`, `.history-dialog`                                             | Shared panel borders, radius and elevation             |
+| Pattern               | Shared implementation                                                                | Usage                                                    |
+| --------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Shell and main tabs   | `.panel-shell`, `.panel-navigation`, `.panel-tab`                                    | Consistent page width, spacing and selected navigation   |
+| Controls              | `.panel-control`                                                                     | Buttons, select controls and their interaction states    |
+| Text beside a control | `.panel-label`                                                                       | Field labels and counts in an action row                 |
+| Column sorting        | `SortButton` (`src/theme/SortButton.tsx`), `sortBy`, `useSort` (`src/theme/sort.ts`) | Every table header; click sorts, click again reverses    |
+| Save and discard      | `SaveActions` (`src/theme/SaveActions.tsx`)                                          | The first controls of every editing page's action row    |
+| Choosing a file       | `FileButton` (`src/theme/FileButton.tsx`)                                            | Every upload or import; never the browser's own field    |
+| On and off            | `.panel-switch`                                                                      | A checkbox with the role `switch`; acts at once          |
+| Alert                 | `role="alert"`, `.alert-chip`, `.alert-count`, `.panel-card[data-alert]`             | Signs for what needs the user, as described above        |
+| Label and value pairs | `Facts` (`src/theme/Facts.tsx`)                                                      | Read-only details in two aligned columns                 |
+| Local tabs            | `.environment-tabs`                                                                  | Related view and range controls                          |
+| Search                | `.entity-search` or `.reading-list__search`                                          | Consistent labeling, input border and focus              |
+| Surfaces              | `.panel-card`, `.reading-list__table`                                                | Continuous information areas with restrained borders     |
+| Page body             | `PageScroll` (`src/theme/PageScroll.tsx`)                                            | The scrolling area of a page; keeps its position on back |
+| Data rows             | `.entity-row`, `.reading-list__row`                                                  | Aligned content, consistent hover and focus              |
+| Data table            | `.reading-list__columns`, `.reading-list__header`, `.reading-list__group-heading`    | Compact grouped records and consistent columns           |
+| Floor plan            | `.floor-plan-canvas`, `.marker`, `.marker-group`                                     | Legible map overlays with stable coordinate placement    |
+| Floating detail       | `.history-preview`, `.entity-dialog`                                                 | Shared panel borders, radius and elevation               |
 
 Every table sorts by any data column from its header: `SortButton` shows the
 column's label and direction, and `sortBy` orders rows with one comparison
@@ -100,6 +121,10 @@ Every page that edits saved configuration starts its action row with
 `SaveActions`: Save is the primary button and marks unsaved changes; Discard
 returns the draft to the saved version. Pages never draw their own save or
 discard buttons.
+
+A table row keeps its height while it is edited. A state that comes and goes shows
+as a symbol in space reserved for it, with its text as the label; the text itself and the
+actions that belong to one row are in the row's expanded detail. Only an error adds a line.
 
 All interactive controls retain keyboard focus, selected and disabled states.
 Select controls draw their focus outline inside the control border. Grouped

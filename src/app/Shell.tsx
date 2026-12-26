@@ -1,8 +1,9 @@
 import { House } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { usePanelData } from "../backend/panel-data";
 import { ErrorBoundary } from "../core/ErrorBoundary";
 import { messageOf } from "../core/error";
+import { PortalContainer } from "../core/portal";
 import type { Mount, Route } from "../core/session";
 import type { DataSubpage, Subpage } from "../core/subpage";
 import { fill } from "../core/text";
@@ -38,20 +39,24 @@ function KeptPages({
   selected: Subpage<unknown>;
   narrow: boolean;
 }) {
+  const portal = useContext(PortalContainer);
   return pages.map((page) => (
-    <div key={page.id} style={{ display: page === selected ? "contents" : "none" }}>
-      <ErrorBoundary
-        fallback={(error) => (
-          <p role="alert">{fill(labels.pageFailed, { error: messageOf(error) })}</p>
-        )}
-      >
-        {page.dataFiles ? (
-          <LoadedPage page={page} narrow={narrow} />
-        ) : (
-          <page.Component narrow={narrow} />
-        )}
-      </ErrorBoundary>
-    </div>
+    // Without a place for it, a hidden page's dialog does not stand over the page that is shown.
+    <PortalContainer.Provider key={page.id} value={page === selected ? portal : null}>
+      <div style={{ display: page === selected ? "contents" : "none" }}>
+        <ErrorBoundary
+          fallback={(error) => (
+            <p role="alert">{fill(labels.pageFailed, { error: messageOf(error) })}</p>
+          )}
+        >
+          {page.dataFiles ? (
+            <LoadedPage page={page} narrow={narrow} />
+          ) : (
+            <page.Component narrow={narrow} />
+          )}
+        </ErrorBoundary>
+      </div>
+    </PortalContainer.Provider>
   ));
 }
 
