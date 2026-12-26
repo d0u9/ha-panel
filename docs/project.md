@@ -853,9 +853,10 @@ migrated.
    they appear.
    An `http/http.json` section (done) declares `use_x_forwarded_for` and
    `trusted_proxies`; an empty object leaves HA's HTTP settings alone. A
-   changed setting is stored as HA's pending HTTP configuration and HA
-   restarts to try it; the next startup promotes it. A failed trial is
-   reported, not retried, until the section changes.
+   changed setting is stored in HA's HTTP configuration and HA restarts
+   once to use it. It is confirmed before the restart, so that HA does not
+   ask an administrator to confirm it. A trial that HA itself recorded as
+   failed is reported, not retried, until the section changes.
    Automations, scripts and scenes use HA-native `automations.yaml`, `scripts.yaml`
    and `scenes.yaml` in the HA configuration directory. The deployment must include these
    files through HA configuration. Only declared entries are changed in them, one by one, as

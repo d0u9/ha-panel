@@ -17,7 +17,12 @@ def holds(config, wanted):
 
 
 async def ensure_proxy(hass, proxy):
-    """Home Assistant tries a new HTTP setting as pending after a restart, then reverts unless it is promoted."""
+    """Store new HTTP settings and restart Home Assistant, which reads them only at a start.
+
+    Left pending, they would be on trial after the restart: its frontend would ask every administrator to
+    confirm them. So they are promoted before it stops. A trial guards against a port or certificate the server
+    cannot start with, and nothing here changes those.
+    """
     store = await async_get_and_load_store(hass)
     pending = store.pending
     if holds(store.stable, proxy.settings) and not store.stable.get("error"):
@@ -27,12 +32,15 @@ async def ensure_proxy(hass, proxy):
             # A trial of this setting failed; retrying would restart HA in a loop. A saved change retries.
             return Outcome(REFUSED, pending.get("error_message") or pending["error"])
         if str(store.active_config_type) == "pending":
+            # Home Assistant stopped before the promotion.
             await store.async_promote_pending()
             return Outcome(APPLIED, change="promoted")
     config = {key: value for key, value in (store.stable or store.default).items() if key not in META}
     await store.async_set_pending({**config, **proxy.settings})
-    await hass.services.async_call("homeassistant", "restart")
-    return Outcome(WAITING, "Home Assistant restarts to try it.")
+    # Raises when Home Assistant refuses to restart; the settings then stay pending and the next attempt tries again.
+    await hass.services.async_call("homeassistant", "restart", blocking=True)
+    await store.async_promote_pending()
+    return Outcome(WAITING, "Home Assistant restarts to use it.")
 
 
 async def look_proxy(hass, proxy):

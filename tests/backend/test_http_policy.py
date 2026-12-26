@@ -49,28 +49,48 @@ class HttpTest(ContractCase):
         self.hass = SimpleNamespace(bus=SimpleNamespace(async_listen=Mock()), services=SimpleNamespace(async_call=AsyncMock()), is_stopping=False, state="running")
         self.panel = load(http_store, self.issues)
 
-    async def test_sets_pending_restarts_then_promotes_once_running(self):
+    async def test_restarts_once_without_a_trial_to_confirm(self):
         self.home(HttpStore(dict(BASE)))
         self.declare(WANTED)
+
+        async def restart(*_arguments, **_options):
+            # Promoted earlier, a refused restart would leave settings that look applied and are not in use.
+            self.assertEqual((self.http.stable, self.http.pending), (BASE, {"server_port": 8123, **WANTED}))
+
+        self.hass.services.async_call.side_effect = restart
         await self.start()
-        self.assertEqual(self.http.pending, {"server_port": 8123, **WANTED})
-        self.hass.services.async_call.assert_awaited_once_with("homeassistant", "restart")
+        self.assertEqual((self.http.stable, self.http.pending), ({"server_port": 8123, **WANTED}, None))
+        self.hass.services.async_call.assert_awaited_once_with("homeassistant", "restart", blocking=True)
         self.assertEqual((self.problems(), len(self.runner.pending)), ([], 1))
-        self.http.active_config_type = "pending"
         await self.start()
-        self.assertEqual((self.http.stable["trusted_proxies"], self.runner.pending), (WANTED["trusted_proxies"], []))
+        self.assertEqual(self.runner.pending, [])
         # Edited in Home Assistant afterwards: kept, and no other restart.
         self.http.stable = self.http.stable | {"trusted_proxies": []}
         await self.start()
         self.assertEqual(self.http.stable["trusted_proxies"], [])
         self.hass.services.async_call.assert_awaited_once()
 
+    async def test_a_refused_restart_is_reported_and_tried_again(self):
+        self.home(HttpStore(dict(BASE)))
+        self.declare(WANTED)
+        self.hass.services.async_call.side_effect = [RuntimeError("Invalid configuration."), None]
+        await self.start()
+        self.assertEqual((self.http.stable, self.problems()), (BASE, [{"item": "proxy", "error": "Invalid configuration."}]))
+        await self.runner.attempt()
+        self.assertEqual((self.http.stable["trusted_proxies"], self.http.pending), (WANTED["trusted_proxies"], None))
+
+    async def test_a_stop_before_the_promotion_is_made_up_for_after_the_restart(self):
+        self.home(HttpStore(dict(BASE), {**BASE, **WANTED}, active="pending"))
+        self.declare(WANTED)
+        await self.start()
+        self.assertEqual((self.http.stable["trusted_proxies"], self.http.pending, self.runner.pending), (WANTED["trusted_proxies"], None, []))
+        self.hass.services.async_call.assert_not_awaited()
+
     async def test_a_new_home_that_restarts_for_its_first_settings_keeps_no_copy_of_an_edit(self):
-        # After the restart the home has an owner; its stored settings still name no proxy.
+        # After the restart the home has an owner; its stored settings named no proxy before.
         self.home(HttpStore({"server_port": 8123}))
         self.declare(WANTED)
         await self.start(owner="created")
-        self.http.active_config_type = "pending"
         await self.start()
         self.assertEqual((self.http.stable["trusted_proxies"], self.preserved()), (WANTED["trusted_proxies"], []))
 
@@ -98,7 +118,7 @@ class HttpTest(ContractCase):
         self.hass.services.async_call.assert_not_awaited()
         self.runner.patience = 0
         await self.runner.attempt()
-        self.hass.services.async_call.assert_awaited_once_with("homeassistant", "restart")
+        self.hass.services.async_call.assert_awaited_once_with("homeassistant", "restart", blocking=True)
 
     async def test_removals_come_after_changes_and_run_backwards_through_the_sections(self):
         self.home(HttpStore(dict(BASE)))
