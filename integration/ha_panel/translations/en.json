@@ -56,7 +56,7 @@
           }
         },
         "abort": {
-          "not_deleted": "The copy could not be deleted. See whether Home Assistant can write to /config."
+          "not_deleted": "The copy could not be deleted: {error}"
         }
       }
     },

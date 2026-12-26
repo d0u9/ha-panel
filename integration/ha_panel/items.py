@@ -74,6 +74,9 @@ class Items(NamedTuple):
     left_out: Callable | None = None
     # generated(key) says whether the home makes up the item's first value, so that replacing it displaces no edit.
     generated: Callable | None = None
+    # made_up(field, value) says whether the home takes this value by itself; while nothing declares the field,
+    # replacing it displaces no edit, and an export names it as left out: declared, it would stay for good.
+    made_up: Callable | None = None
     # unique(key) returns the field whose value no two items may share, or None.
     unique: Callable | None = None
     # references(key, item) returns the (section, key) of the items an item refers to, which an export must have too.
@@ -91,6 +94,10 @@ class Items(NamedTuple):
     entries: Callable | None = None
     # edit(content, change) returns the file's content with one change made, and whether that loses comments.
     edit: Callable | None = None
+
+    def by_itself(self, declared, fields):
+        """Return the names of the fields the home made up and nobody declared."""
+        return {field for field, value in fields.items() if self.made_up and field not in declared and self.made_up(field, value)}
 
     def needed(self, content):
         """Name the secrets a document cannot do without."""

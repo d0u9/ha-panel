@@ -267,7 +267,7 @@ class EntityTest(ContractCase):
             if name == "async_delete_issue":
                 shown.pop(args[2], None)
             else:
-                shown[args[2]] = options["translation_key"], [failure["item"] for failure in options["data"]["failures"]]
+                shown[args[2]] = options["translation_key"], [line.removeprefix("- ") for line in options["translation_placeholders"]["details"].split("\n")]
         return {kind: items for kind, items in shown.values() if kind in ("removed", "unseen")}
 
     def remind(self):

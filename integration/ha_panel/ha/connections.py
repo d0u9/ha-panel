@@ -9,7 +9,8 @@ from .entities import of_connection
 from .flows import find_entry, on_entries
 from .kind import Kind, on_events
 
-# Each has async connect(hass, device), returning an Outcome or None once applied, and settings(entry, declared), what the entry says of what is declared.
+# Each has async connect(hass, device), returning an Outcome or None once applied, settings(entry, declared), what the entry says of what is declared,
+# and left_out(entry), the names of its options that settings does not tell.
 INTEGRATIONS = {module.DOMAIN: module for module in (esphome, miio)}
 
 
@@ -43,8 +44,8 @@ async def look_connected(hass, device):
     if entry is None or entry.source == SOURCE_IGNORE:
         return None
     module = module_for(device.integration)
-    left_out = tuple(sorted(entry.options.keys() - getattr(module, "KNOWN_OPTIONS", set())))
-    return device._replace(settings=module.settings(entry, device.settings), secret=None, title=entry.title, left_out=left_out)
+    return device._replace(settings=module.settings(entry, device.settings), secret=None, title=entry.title,
+                           left_out=tuple(sorted(module.left_out(entry))))
 
 
 async def entities_of_connection(hass, device):

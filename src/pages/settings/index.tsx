@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { KeptCopy, SectionStatus } from "../../backend/api";
 import { usePanelFileAccess } from "../../backend/panel-data";
 import { downloadBlob, exportName } from "../../core/download";
@@ -35,41 +35,36 @@ function useSections() {
   const logger = useLogger();
   const [sections, setSections] = useState<Readonly<Record<string, SectionStatus>>>({});
   const [error, setError] = useState<string>();
-  useEffect(() => {
-    let active = true;
-    async function refresh() {
-      try {
-        const status = await access.configurationStatus();
-        if (active) {
-          setSections(status);
-          setError(undefined);
-        }
-      } catch (reason) {
-        logger.warning("Configuration status not loaded", { error: messageOf(reason) });
-        if (active) setError(text.statusError);
-      }
+  // Apart from error, which the next refresh clears.
+  const [copyError, setCopyError] = useState<string>();
+  const refresh = useCallback(async () => {
+    try {
+      setSections(await access.configurationStatus());
+      setError(undefined);
+    } catch (reason) {
+      logger.warning("Configuration status not loaded", { error: messageOf(reason) });
+      setError(text.statusError);
     }
+  }, [access, logger]);
+  useEffect(() => {
     void refresh();
     const interval = setInterval(() => void refresh(), statusRefresh);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, [access, logger]);
+    return () => clearInterval(interval);
+  }, [refresh]);
   async function handle(section: string, copy: KeptCopy, resolve: boolean) {
     if (resolve && !window.confirm(text.confirmResolve)) return;
+    setCopyError(undefined);
     try {
       const blob = await access.conflict(section, copy.version, resolve);
       if (!resolve)
         downloadBlob(blob, exportName(`${section}-replaced`, panelVersion, new Date(copy.keptAt)));
-      setSections(await access.configurationStatus());
-      setError(undefined);
     } catch (reason) {
       logger.warning("Conflict version not handled", { section, error: messageOf(reason) });
-      setError(text.conflictError);
+      setCopyError(messageOf(reason));
     }
+    await refresh();
   }
-  return { sections, error, handle };
+  return { sections, error: copyError ?? error, handle };
 }
 
 const shownDifferences = 10;

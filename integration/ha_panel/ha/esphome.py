@@ -27,6 +27,10 @@ def settings(entry, declared):
     return {name: value for name, value in found.items() if value or name in declared}
 
 
+def left_out(entry):
+    return entry.options.keys() - KNOWN_OPTIONS
+
+
 async def connect(hass, device):
     """Home Assistant discovers devices and asks for a new key itself; this answers its flows."""
     flows = hass.config_entries.flow

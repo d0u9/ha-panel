@@ -5,7 +5,7 @@ from functools import wraps
 import json
 import re
 
-from .conflicts import delete_copies, described
+from .conflicts import KeptCopies, compared
 from .serving import Reply, Route, Stream
 from .store import Conflict, InvalidData
 
@@ -127,7 +127,7 @@ class PanelApi:
         return Reply(content=content, mime="application/zip", headers=NO_STORE | {"Content-Disposition": "attachment"})
 
     async def configuration_status(self, _request):
-        statuses = await asyncio.to_thread(described, self.store)
+        statuses = await compared(self.store, self.actual)
         for section, found in (await self.left_out()).items():
             statuses[section]["notExported"] = [f"{one['item']}: {', '.join(one['options'])}" for one in found]
         return Reply(content=json.dumps(statuses).encode(), mime="application/json")
@@ -139,5 +139,5 @@ class PanelApi:
 
     @answered
     async def resolve_conflict(self, request):
-        deleted = await delete_copies(self.home, self.store, request.params["section"], [request.params["version"]])
-        return Reply(204 if deleted else 500)
+        error = await KeptCopies(self.home, self.store, self.actual).delete(request.params["section"], [request.params["version"]])
+        return Reply(500, error.encode()) if error else Reply(204)

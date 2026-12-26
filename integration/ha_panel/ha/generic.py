@@ -33,3 +33,7 @@ async def connect(hass, device):
 def settings(entry, declared):
     encrypted = bool(entry.data.get(KEY))
     return {"encrypted": encrypted} if encrypted or "encrypted" in declared else {}
+
+
+def left_out(entry):
+    return set(entry.options)

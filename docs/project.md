@@ -493,15 +493,16 @@ Code and data are separate. Changing data never needs a new build.
   replaced whole when its package revision differs from the one last applied, recorded in
   `data/.applied-desired.json` alongside the applied content revision. A displaced edit is preserved
   as a zip in `data/.conflicts/`, whose `about.json` says why. Repairs and Settings show when and why it
-  was kept and each value that is another one now, until an administrator deletes the copy in either
-  place. Exporting does not delete it. A section that fails validation is reported
+  was kept and each value that is another one in HA now, until an administrator deletes the copy in
+  either place. The issue itself names no value, as every signed-in user can read issues; the form of
+  its fix does. Exporting does not delete it. A section that fails validation is reported
   independently and retried at the next startup.
 - Integration credentials: the contract's `credentials.json`. It is read on
   each reconcile and never enters the store, the desired tree or an export. The export
   includes `secrets-required`, listing credential references only. A full export reports
-  unreadable sections in `export-errors.json` and includes all readable sections. Options of a declared device that the panel does not know are named, without
-  their values, in `not-exported.json` and in Settings. The file name
-  carries the local export time and the commit the panel was built from.
+  unreadable sections in `export-errors.json` and includes all readable sections. Options of a
+  declared device that the panel does not know are named, without their values, in `not-exported.json`
+  and in Settings; so is a passive scanning mode nobody declared. The file name carries the local export time and the commit the panel was built from.
 - Data and images are read by authenticated HA HTTP requests under
   `/api/ha_panel/`. Administrators save with `If-Match`; missing headers
   return 428, changed revisions return 412. Comparison and atomic replacement

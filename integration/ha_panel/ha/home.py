@@ -10,7 +10,7 @@ from homeassistant.util import dt
 
 from ..wanted import APPLIED, FAILED, WAITING, Outcome
 from . import accounts, connections, documents, entities, mqtt, onboarding, proxy, registries
-from .issues import DELETE_COPIES, DOMAIN, UNAPPLIED, report_issue
+from .issues import KEPT_COPIES, DOMAIN, UNAPPLIED, report_issue
 from .release import ACCEPT, read_release, report_release
 from .serve import serve, serve_file, serve_page
 
@@ -131,9 +131,9 @@ class Home:
         """
         self.issue((kind, section), partial(report_issue, self.hass, kind, section, failures, about, fix))
 
-    def fix_conflicts(self, delete):
-        """Let administrators delete kept copies in Repairs: that awaits delete(section, versions), which returns whether it was possible."""
-        self.hass.data[DELETE_COPIES] = delete
+    def fix_conflicts(self, copies):
+        """Let administrators read and delete kept copies in Repairs, through copies.read and copies.delete."""
+        self.hass.data[KEPT_COPIES] = copies
 
     def local_time(self, seconds):
         """Return a time since the epoch as the home's clock shows it."""

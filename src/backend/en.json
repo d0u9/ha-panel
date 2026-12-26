@@ -3,7 +3,7 @@
   "saveFailed": "Save failed (HTTP {status}).",
   "exportFailed": "Export failed (HTTP {status}).",
   "statusFailed": "Could not load configuration status.",
-  "conflictFailed": "Could not access conflict version.",
+  "conflictFailed": "Could not read or delete the copy: {reason}",
   "imageFailed": "Could not load image.",
   "n8nFailed": "n8n request failed."
 }

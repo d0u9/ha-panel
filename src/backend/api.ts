@@ -154,8 +154,12 @@ export function panelFiles(channel: Channel | undefined) {
     },
     async conflict(section: string, version: string, resolve = false) {
       const path = `${base}/conflicts/${encodeURIComponent(section)}/${encodeURIComponent(version)}`;
-      const failure = () => text.conflictFailed;
-      return (await read(path, failure, { method: resolve ? "DELETE" : "GET" })).blob();
+      const response = await request(path, { method: resolve ? "DELETE" : "GET" });
+      if (!response.ok) {
+        const reason = (await response.text()) || `HTTP ${response.status}`;
+        throw new Error(fill(text.conflictFailed, { reason }));
+      }
+      return response.blob();
     },
     async read(url: URL) {
       const failure = () => text.imageFailed;

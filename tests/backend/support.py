@@ -77,9 +77,8 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
             await self.runner.record_saved()
 
     def problems(self):
-        details = [call.kwargs["data"]["failures"]
-                   for call in self.issues.async_create_issue.call_args_list if call.kwargs["translation_key"] == "unapplied"]
-        return details[-1] if details else []
+        """What the last attempt reported for the section."""
+        return self.runner.reported.get(self.section, [])
 
     def stored(self):
         return json.loads(self.store.read(self.section, self.document)[0])
@@ -101,7 +100,7 @@ def load_panel(section, modules):
     modules["homeassistant.util"] = UTIL
     with patch.dict(sys.modules, modules | {"yaml": YAML}):
         name = next(name for name in modules if "." not in name and name.endswith("ha_panel"))
-        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing")}
+        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing", "conflicts")}
         loaded |= {part: importlib.import_module(f"{name}.ha.{part}") for part in ("entities", "registries")}
         loaded["ha"] = importlib.import_module(f"{name}.ha")
         return SimpleNamespace(Home=importlib.import_module(f"{name}.ha.home").Home, section=importlib.import_module(f"{name}.{section}"), **loaded)

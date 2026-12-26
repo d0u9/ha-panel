@@ -108,12 +108,36 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((copy["reason"], copy["differences"]), (EDITED, [{"what": "sensor.example_temperature, hidden", "kept": "true", "now": "–"}]))
         self.assertEqual(state["notExported"], ["Example: one, two"])
 
+    async def test_an_issue_holds_no_value_of_a_kept_copy(self):
+        # Every signed-in user can read issues; the section may be for administrators only.
+        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES}, EDITED)
+        self.home.local_time.return_value = "2026-01-02 03:04"
+        conflicts.report_conflicts(self.home, conflicts.described(self.store))
+        self.assertNotIn("sensor.example_temperature", str(self.home.report.call_args_list))
+        versions, shown = await conflicts.KeptCopies(self.home, self.store, self.api.actual).read("entity-manager")
+        self.assertEqual(versions, self.store.conflict_versions("entity-manager"))
+        self.assertIn("sensor.example_temperature", str(shown))
+
+    def test_a_damaged_copy_does_not_keep_the_panel_from_starting(self):
+        folder = self.store.root / ".conflicts" / "entity-manager"
+        folder.mkdir(parents=True)
+        good = self.store.package({"entity-manager": ({"entity-policy.json": RULES}, ())})
+        # One bit says that the file is encrypted; another method of compression is not supported.
+        for damaged in (b"damaged", good.replace(b"PK\x01\x02\x14\x03\x14\x00\x00", b"PK\x01\x02\x14\x03\x14\x00\x01"), good.replace(b"\x08\x00", b"\x07\x00")):
+            with self.subTest(damaged=damaged):
+                (folder / f"{'a' * 64}.zip").write_bytes(damaged)
+                copy, = conflicts.described(self.store)["entity-manager"]["conflicts"]
+                self.assertEqual((copy["reason"], copy["differences"]), ("The copy cannot be read.", None))
+
     def test_an_accounts_copy_in_an_older_format_is_still_compared(self):
         definition = accounts.DEFINITION
         old = {"accounts.json": json.dumps({"alice": {"name": "Alice", "group": "admin"}}).encode()}
         new = {"accounts.json": json.dumps({"alice": {"name": "Alice", "group": "owner"}}).encode()}
         self.assertEqual(conflicts.differences(definition, old, new), [{"what": "alice, group", "kept": "admin", "now": "owner"}])
         self.assertIsNone(conflicts.differences(definition, {"accounts.json": b"["}, new))
+        # One that names none of the present items may mean something else by its names.
+        unrelated = {"accounts.json": json.dumps({"people": {"name": "Alice", "group": "admin"}}).encode()}
+        self.assertIsNone(conflicts.differences(definition, unrelated, new))
         self.assertIsNone(conflicts.differences(environment.DEFINITION, {}, {}))
         self.assertIn("older format", OLD_FORMAT)
 

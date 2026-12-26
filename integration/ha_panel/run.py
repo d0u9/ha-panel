@@ -352,9 +352,10 @@ class Runner:
             return {}
         before, after = change.before or {}, change.after or {}
         # A value cleared in the home is an edit too, unless it never had one; one the home cannot tell is not in current.
+        own = items.by_itself(before, current)
         displaced = any(field in current and current[field] not in (before.get(field), after.get(field)) and (field in before or current[field])
-                        for field in change.fields)
-        return {item.key: current} if displaced else {}
+                        for field in change.fields - own)
+        return {item.key: {field: value for field, value in current.items() if field not in own}} if displaced else {}
 
     async def left_by_failure(self, item):
         try:
@@ -408,8 +409,8 @@ class Runner:
                 # The export reports the unreadable section itself.
                 continue
             found = {key: await self.found(section.items, key, item) for key, item in stored.items()}
-            if lines := [{"item": f"{one.title} ({section.items.title(key)})", "options": list(options)} for key, one in found.items()
-                         if one and (options := section.items.left_out(one))]:
+            if lines := [{"item": f"{one.title} ({section.items.title(key)})", "options": sorted(options)} for key, one in found.items()
+                         if one and (options := {*section.items.left_out(one), *section.items.by_itself(stored[key], section.items.fields(one))})]:
                 result[name] = lines
         return result
 
@@ -503,7 +504,9 @@ class Runner:
             return None
         if export and items.check_export:
             items.check_export(found)
-        return {field: value for field, value in (declared | items.fields(found)).items() if value is not None or field in declared}
+        fields = items.fields(found)
+        own = items.by_itself(declared, fields)
+        return {field: value for field, value in (declared | fields).items() if field in declared or value is not None and field not in own}
 
 
 class SavedSection:

@@ -305,6 +305,35 @@ class DevicesTest(ContractCase):
         await self.start()
         self.assertEqual(self.options.saved, {"allow_service_calls": True, "subscribe_logs": False, "bluetooth_scanning_mode": "auto"})
         self.assertEqual((self.problems(), self.runner.pending), ([], []))
+        # Nobody chose passive, so nothing is kept of it.
+        self.assertEqual(self.preserved(), [])
+
+    async def test_a_scanning_mode_chosen_in_home_assistant_is_kept_when_it_is_replaced(self):
+        self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "active"}), options=Options(False, "active"))
+        self.declare_devices([{"mac": MAC, "bluetooth_scanning_mode": "auto"}])
+        await self.start()
+        self.assertEqual(len(self.preserved()), 1)
+
+    async def test_passive_chosen_over_a_declared_mode_is_kept_when_the_declaration_goes(self):
+        known = entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "auto"})
+        self.home(entry=known, options=Options(False, "auto"))
+        self.declare_devices([{"mac": MAC, "bluetooth_scanning_mode": "auto"}])
+        await self.start()
+        known.options["bluetooth_scanning_mode"] = self.options.scanning = "passive"
+        self.declare_devices([{"mac": MAC}])
+        await self.start()
+        self.assertEqual(self.options.saved["bluetooth_scanning_mode"], "auto")
+        self.assertEqual([json.loads(copy) for copy in self.preserved()], [{"esphome": [{"mac": MAC, "bluetooth_scanning_mode": "passive"}]}])
+
+    async def test_a_kept_copy_is_compared_with_what_the_home_has(self):
+        # subscribe_logs is not declared and still on: only the mode is another one now.
+        known = entry(options={"allow_service_calls": False, "subscribe_logs": True, "bluetooth_scanning_mode": "active"})
+        self.home(entry=known, options=Options(False, "active"))
+        self.declare_devices([{"mac": MAC, "bluetooth_scanning_mode": "auto"}])
+        await self.start()
+        known.options["bluetooth_scanning_mode"] = "auto"
+        copy, = (await self.panel.conflicts.compared(self.store, self.runner.actual))["devices"]["conflicts"]
+        self.assertEqual(copy["differences"], [{"what": f"esphome/{MAC}, bluetooth_scanning_mode", "kept": "active", "now": "auto"}])
 
     async def test_a_scanning_mode_nobody_declared_stays(self):
         self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "active"}), options=Options(False, "active"))
@@ -367,13 +396,23 @@ class DevicesTest(ContractCase):
 
     async def test_an_export_has_the_scanning_mode_of_a_bluetooth_proxy(self):
         # Also the default: a new home would take the firmware's.
-        for mode in ("auto", "active", "passive"):
+        for mode in ("auto", "active"):
             with self.subTest(mode=mode):
                 self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": mode}), options=Options(False, mode))
                 self.declare_devices([{"mac": MAC}])
                 await self.start()
                 actual = await self.runner.actual()
                 self.assertEqual(json.loads(actual["devices"]), {"esphome": [{"mac": MAC, "bluetooth_scanning_mode": mode}]})
+
+    async def test_an_export_declares_passive_only_when_it_was_declared(self):
+        # Otherwise a home made from the export would keep it for good, and nothing would say so.
+        for declared, exported, left_out in (({}, {}, ["bluetooth_scanning_mode"]), ({"bluetooth_scanning_mode": "passive"},) * 2 + ([],)):
+            with self.subTest(declared=declared):
+                self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "passive"}), options=Options(False, "passive"))
+                self.declare_devices([{"mac": MAC} | declared])
+                await self.start()
+                self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"esphome": [{"mac": MAC} | exported]})
+                self.assertEqual([name for one in (await self.runner.left_out()).get("devices", []) for name in one["options"]], left_out)
 
     async def test_a_key_changed_in_home_assistant_holds_nothing_else_back(self):
         known = entry(data={"noise_psk": "key"})

@@ -10,7 +10,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import entity_policy
 from .api import PanelApi
-from .conflicts import delete_copies, described, report_conflicts
+from .conflicts import KeptCopies, described, report_conflicts
 from .contract import credentials_file, desired_folder
 from .credentials import read_secret
 from .distribution import DistributionGateway
@@ -79,7 +79,7 @@ async def async_setup(hass, config):
     runner = run(pending, home, store, partial(read_secret, credentials), timing | {"paused": paused}, LOGGER)
     Reminder(runner, home, timing).start()
     home.report_release(release, paused, partial(accept, store, release, runner, LOGGER))
-    home.fix_conflicts(partial(delete_copies, home, store))
+    home.fix_conflicts(KeptCopies(home, store, runner.actual))
     report_conflicts(home, await hass.async_add_executor_job(described, store))
     reconcilers = {section: SavedSection(runner, section) for section in runner.sections}
     home.serve(PanelApi(home, store, reconcilers, runner.actual, runner.left_out).offers(partial(runner.subscribe, entity_policy.status)))

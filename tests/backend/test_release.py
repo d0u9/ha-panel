@@ -19,11 +19,11 @@ class ConfirmRepairFlow:
     async def async_step_confirm(self, user_input=None):
         return {"type": "form"} if user_input is None else {"type": "create_entry"}
 
-    def async_abort(self, reason):
-        return {"type": "abort", "reason": reason}
+    def async_abort(self, reason, **shown):
+        return {"type": "abort", "reason": reason} | shown
 
-    def async_show_form(self, step_id):
-        return {"type": "form", "step_id": step_id}
+    def async_show_form(self, step_id, **shown):
+        return {"type": "form", "step_id": step_id} | shown
 
     def async_create_entry(self, data):
         return {"type": "create_entry"}
@@ -105,21 +105,26 @@ class ReleaseTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await flow.async_step_confirm({}), {"type": "abort", "reason": "not_saved"})
         self.assertEqual(await flow.async_step_confirm({}), {"type": "create_entry"})
 
-    async def test_kept_copies_are_deleted_only_after_a_second_confirmation(self):
-        layer, hass, delete = load(), Hass(), AsyncMock(side_effect=[False, True])
+    async def test_kept_copies_are_shown_to_administrators_and_deleted_after_a_second_confirmation(self):
+        layer, hass = load(), Hass()
         home = layer.home(hass)
-        home.fix_conflicts(delete)
-        home.report("accounts", [{"item": "bob, group", "error": "admin → user"}], "conflict", fix={"section": "accounts", "versions": "a,b"})
+        copies = SimpleNamespace(read=AsyncMock(side_effect=[(["a", "b"], [{"item": "bob, group", "error": "admin → user"}]), (["c"], []), (["c"], []), ([], [])]), delete=AsyncMock(side_effect=["Read-only.", "", ""]))
+        home.fix_conflicts(copies)
+        home.report("accounts", [{"error": "Replaced."}], "conflict", fix={"section": "accounts"})
         created = layer.issues.async_create_issue.call_args.kwargs
-        self.assertEqual((created["is_fixable"], created["translation_placeholders"]["details"]), (True, "- bob, group: admin → user"))
+        self.assertEqual((created["is_fixable"], created["data"]), (True, {"section": "accounts"}))
         flow = await layer.repairs.async_create_fix_flow(hass, "conflict_accounts", created["data"])
         flow.hass = hass
-        self.assertEqual(await flow.async_step_confirm(), {"type": "form"})
-        self.assertEqual(await flow.async_step_confirm({}), {"type": "form", "step_id": "delete"})
-        delete.assert_not_awaited()
-        self.assertEqual(await flow.async_step_delete({}), {"type": "abort", "reason": "not_deleted"})
+        shown = await flow.async_step_confirm()
+        self.assertEqual(shown["description_placeholders"], {"section": "accounts", "details": "- bob, group: admin → user"})
+        self.assertEqual((await flow.async_step_confirm({}))["step_id"], "delete")
+        copies.delete.assert_not_awaited()
+        self.assertEqual((await flow.async_step_delete({}))["description_placeholders"], {"error": "Read-only."})
+        # A copy kept meanwhile is shown before the issue goes.
+        self.assertEqual((await flow.async_step_delete({}))["step_id"], "confirm")
+        copies.delete.assert_awaited_with("accounts", ["a", "b"])
         self.assertEqual(await flow.async_step_delete({}), {"type": "create_entry"})
-        delete.assert_awaited_with("accounts", ["a", "b"])
+        copies.delete.assert_awaited_with("accounts", ["c"])
 
     async def test_a_long_list_ends_with_how_many_are_left(self):
         layer = load()

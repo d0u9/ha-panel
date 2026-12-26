@@ -55,3 +55,10 @@ it("reports a save as failed while disconnected and names a stale revision", asy
     panelFiles(stale as unknown as Channel).save(folder, "a.json", "{}", '"1"'),
   ).rejects.toThrow("Configuration changed");
 });
+
+it("says why a kept copy could not be deleted", async () => {
+  const answer = (response: Response) =>
+    panelFiles({ request: async () => response } as unknown as Channel).conflict("a", "0", true);
+  await expect(answer(new Response("Read-only.", { status: 500 }))).rejects.toThrow("Read-only.");
+  await expect(answer(new Response("", { status: 404 }))).rejects.toThrow("404");
+});

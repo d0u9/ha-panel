@@ -287,7 +287,7 @@ class PanelStore:
             self.atomic_write(path, self.package({section: exported}, about={"reason": reason}))
 
     def kept(self, section, version):
-        """Return when a copy was kept, in seconds since the epoch, why, and its files; a damaged one has no files."""
+        """Return when a copy was kept, in seconds since the epoch, why, and its files; one that cannot be read has no files."""
         with self.lock:
             path = self.conflict_path(section, version)
             kept_at = path.stat().st_mtime
@@ -296,8 +296,9 @@ class PanelStore:
                     names = archive.namelist()
                     files = {name.partition("/")[2]: archive.read(name) for name in names if name.startswith(f"{section}/")}
                     reason = json.loads(archive.read(ABOUT_FILE))["reason"] if ABOUT_FILE in names else UNKNOWN
-            except zipfile.BadZipFile:
-                return kept_at, "The copy is damaged.", None
+            except Exception:
+                # What a damaged zip raises depends on the byte that is wrong. Only this copy cannot be shown; the panel starts all the same.
+                return kept_at, "The copy cannot be read.", None
             return kept_at, reason, files
 
     def export_conflict(self, section, version):

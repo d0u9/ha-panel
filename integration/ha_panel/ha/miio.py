@@ -27,3 +27,7 @@ async def connect(hass, device):
 
 def settings(entry, _declared):
     return {"host": entry.data.get("host")}
+
+
+def left_out(entry):
+    return set(entry.options)

@@ -10,7 +10,6 @@
   "conflict": "Copy kept",
   "confirmResolve": "Delete this copy? The old settings in it cannot be restored afterwards. The present settings are not changed.",
   "statusError": "Could not load configuration status.",
-  "conflictError": "Could not read or delete the copy.",
   "keptAt": "Copy of replaced settings, kept on",
   "difference": "{what}: {kept} → {now}",
   "moreDifferences": "and {count} more; download the copy to see all",
@@ -19,5 +18,5 @@
   "whatToDo": "Listed is each old value and the present one. If the present ones are right, delete the copy. To get an old value back, set it again, then delete the copy.",
   "download": "Download copy",
   "deleteCopy": "Delete copy",
-  "notExported": "An export does not have these options, because this HA Panel does not know them. Note them down and set them by hand after a rebuild:"
+  "notExported": "An export does not have these options, so a home made from it would not have them. Set them by hand after a rebuild. A passive bluetooth_scanning_mode is here when nobody declared it:"
 }
