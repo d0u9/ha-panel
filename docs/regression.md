@@ -19,7 +19,7 @@ All of them passed on 2026-12-25 with Home Assistant 2026.12.3; the version case
 | `missing.py`, `ha/entities.py`                                                              | C, S, R, D                                      |
 | `http_policy.py`, `ha/proxy.py`                                                             | P, N, C                                         |
 | `native_yaml.py`, `ha/documents.py`                                                         | C, D                                            |
-| `controls.py`, `ha/switches.py`                                                             | I13                                             |
+| `controls.py`, `ha/switches.py`                                                             | I13, C18                                        |
 | A new Home Assistant release series                                                         | Everything, before it is added to `tested.json` |
 | `preflight` or the way the contract is mounted                                              | P, N, C                                         |
 
@@ -166,6 +166,7 @@ In this order on one home. Install with the deployment's command.
 | C15 | Comments and undeclared entries survive the first change | Write an automation with comments by hand, declare another, start                                                                                                                        | Both run; `.conflicts/automations/` has the file with its comments                                                                                                                            |
 | C16 | An upgrade from the release that replaced whole files    | Install that release, in HA edit a declared automation and add one, then run the present release                                                                                         | The contract is applied once more: the edit is in `.conflicts/`, the added one stays; the next start is QUIET                                                                                 |
 | C17 | A kept copy can be understood and deleted                | Cause a conflict; read it in Repairs and Settings, then submit its fix                                                                                                                   | Both show time, reason, old and present value; nothing is deleted before the second confirmation; then the copy and the issue are gone. A read-only user's `repairs/list_issues` has no value |
+| C18 | A disabled automation stays disabled                     | Disable a declared automation on the Automations page; restart, then install a contract that changes another one                                                                         | It is still disabled after each; its entry in `automations.yaml` is unchanged; the logbook names the user                                                                                     |
 
 ## E: ESPHome
 

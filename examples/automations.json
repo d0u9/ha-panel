@@ -1,0 +1,10 @@
+{
+  "automation.example_evening_lights": {
+    "alias": "Example evening lights",
+    "description": "Turns the example light on at sunset."
+  },
+  "automation.example_low_battery": {
+    "alias": "Example low battery",
+    "description": "Reminds you to replace a battery when it falls below 20%, 10%, 5% or 1%."
+  }
+}

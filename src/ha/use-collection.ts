@@ -10,6 +10,13 @@ const disconnected = {
   message: notConnected,
 } as const;
 
+/** One left a moment ago keeps its state for its next follower; a failure is worth another try. */
+export function follow<T>(collection: Collection<CollectionResult<T>>, notify: () => void) {
+  const cancel = collection.subscribe(notify);
+  if (collection.state?.status === "error") void collection.refresh();
+  return cancel;
+}
+
 /** Follow one collection. `open` must keep its identity; without it nothing is loaded. */
 export function useCollection<T>(
   open?: (connection: Connection) => Collection<CollectionResult<T>>,
@@ -18,7 +25,7 @@ export function useCollection<T>(
   const selection = useMemo(() => {
     const collection = open && connection ? open(connection) : undefined;
     return {
-      subscribe: (notify: () => void) => collection?.subscribe(notify) ?? (() => {}),
+      subscribe: (notify: () => void) => (collection ? follow(collection, notify) : () => {}),
       snapshot: () => collection?.state ?? (open && !connection ? disconnected : loading),
     };
   }, [connection, open]);

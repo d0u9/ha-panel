@@ -433,25 +433,25 @@ terms; nothing else knows Home Assistant. No Home Assistant field, event,
 command, exception or object crosses the boundary. When Home Assistant changes
 how a capability works, only the layer changes.
 
-| Side    | Interface                   | Asks for                                                                                            |
-| ------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
-| Browser | `session`                   | user ID, administrator, dark mode, openable pages                                                   |
-| Browser | `home`                      | entities with their value, names, placement and settings; area and label choices                    |
-| Browser | `history`                   | the samples of one entity over a range                                                              |
-| Browser | `health`                    | problems, updates, backup times and sources that could not be read                                  |
-| Browser | `channel`                   | the signed-in connection `src/backend/` sends requests and receives messages through                |
-| Backend | `read`                      | every object of one kind the home has                                                               |
-| Backend | `ensure`                    | one wanted object; answers applied, waiting or failed with a reason                                 |
-| Backend | `drop`                      | the counterpart of `ensure`; an account is deactivated, and one already gone is no error            |
-| Backend | `look`                      | one wanted object as the home has it, or nothing                                                    |
-| Backend | `belongings`                | the entity ID of each entity of one wanted object                                                   |
-| Backend | `switchable`                | the entities among those asked for that a user can switch on and off now                            |
-| Backend | `unfinished`                | whether an interruption left one object half made, so that it is made again                         |
-| Backend | `onboarded`                 | whether HA's first-run setup is complete                                                            |
-| Backend | `watch`                     | a call when objects of given kinds change and once Home Assistant started; returns the cancel       |
-| Backend | `report`                    | a section's failures shown to administrators; none clears them                                      |
-| Backend | `release`, `report_release` | the home's release series and those tested; the warning about it, which an administrator can accept |
-| Backend | `serve`                     | pages and API handlers; a handler gets the user ID, the administrator flag and the content          |
+| Side    | Interface                   | Asks for                                                                                                      |
+| ------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Browser | `session`                   | user ID, administrator, dark mode, openable pages                                                             |
+| Browser | `home`                      | entities with their value, names, placement and settings; area and label choices; descriptions of automations |
+| Browser | `history`                   | the samples of one entity over a range                                                                        |
+| Browser | `health`                    | problems, updates, backup times and sources that could not be read                                            |
+| Browser | `channel`                   | the signed-in connection `src/backend/` sends requests and receives messages through                          |
+| Backend | `read`                      | every object of one kind the home has                                                                         |
+| Backend | `ensure`                    | one wanted object; answers applied, waiting or failed with a reason                                           |
+| Backend | `drop`                      | the counterpart of `ensure`; an account is deactivated, and one already gone is no error                      |
+| Backend | `look`                      | one wanted object as the home has it, or nothing                                                              |
+| Backend | `belongings`                | the entity ID of each entity of one wanted object                                                             |
+| Backend | `switchable`                | the entities among those asked for that a user can switch on and off now                                      |
+| Backend | `unfinished`                | whether an interruption left one object half made, so that it is made again                                   |
+| Backend | `onboarded`                 | whether HA's first-run setup is complete                                                                      |
+| Backend | `watch`                     | a call when objects of given kinds change and once Home Assistant started; returns the cancel                 |
+| Backend | `report`                    | a section's failures shown to administrators; none clears them                                                |
+| Backend | `release`, `report_release` | the home's release series and those tested; the warning about it, which an administrator can accept           |
+| Backend | `serve`                     | pages and API handlers; a handler gets the user ID, the administrator flag and the content                    |
 
 - Browser results are loading, ready or failed with a reason. The browser
   interfaces only read. Their types are in `src/core/`: `session.ts`,
@@ -468,6 +468,10 @@ how a capability works, only the layer changes.
     integration. The panel uses the interface HA's own wizard uses, only in
     `ha/onboarding.py`. Accepted on 2026-12-23: without it every new
     installation needs the wizard by hand.
+  - Automation descriptions (`src/ha/automations.ts`): Home Assistant documents no way
+    to read an automation's configuration. The panel uses the `automation/config` message
+    of HA's own pages, only for the description. Accepted on 2026-12-27: without it the
+    page cannot say what an automation does.
 - Every operation is idempotent: repeating it reaches the same result, and an
   object already as wanted is not written. This holds for the panel API too.
 - Reasons and logs never contain a password or key.
@@ -656,8 +660,8 @@ Floor plan, Room and List open the same dialog about an entity, or about all ent
 - **Device settings** opens Home Assistant's own page of the device, for administrators, who alone
   can open it. A marker with several devices lists them; without a device there is no link.
 - An entity can be switched when its domain declares the actions `turn_on` and `turn_off` in Home
-  Assistant for an entity with its features, so a new kind of entity needs no change here. Automations
-  and scripts are left out, since the panel never enables or runs one, and so are cameras, climate devices, media players
+  Assistant for an entity with its features, so a new kind of entity needs no change here. Scripts
+  are left out, since the panel never runs one, and so are cameras, climate devices, media players
   and water heaters, whose states are not on and off.
 - Home Assistant's own permissions decide who may switch. The backend checks them when the dialog
   opens and again when it switches, and calls the action as that user.
@@ -711,12 +715,20 @@ and states through the existing examples and registry collections.
 ## Automations subpage
 
 Automations is registered at `/ha-panel-automations` with `require_admin: true`,
-because HA's own automation pages are for administrators. It is a live, read-only
+because HA's own automation pages are for administrators. It is a live
 table of every automation HA runs, from `automations.yaml` and from packages, with
-its status, last run, area and labels. The panel visibility rules apply.
+its description, status, last run, area and labels. The panel visibility rules apply.
 Choosing a name opens HA's own page for it: the editor by unique ID, which HA
 turns into its read-only view for an automation it cannot edit, or that view
-directly for one without an ID. The panel never enables, runs or edits one.
+directly for one without an ID.
+
+An administrator enables and disables an automation with the switch that begins its row, through the
+same path as an entity's switch in the [entity dialog](#entity-dialog). HA keeps that choice, also
+over a restart; it is no part of the configuration or of an export. Disabling one stops its running
+actions, as in HA. An unavailable automation has no switch. The panel never runs or edits one.
+
+The description comes from HA's `automation/config` message, an
+[accepted exception](#panel-and-home-assistant). If HA changes it, the page says that information is missing and shows the rest.
 
 ## System Health subpage
 

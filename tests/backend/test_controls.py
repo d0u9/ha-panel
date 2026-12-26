@@ -75,7 +75,7 @@ class ControlsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_offers_a_switch_where_home_assistant_declares_both_actions(self):
         found = await self.switches.switchable(self.hass, "alice", [*STATES, "switch.example_missing"])
-        self.assertEqual(found, ["switch.example_plug", "switch.example_other", "fan.example_full", "invented.example"])
+        self.assertEqual(found, ["switch.example_plug", "switch.example_other", "fan.example_full", "automation.example", "invented.example"])
 
     async def test_offers_nothing_to_a_user_who_may_not_control_it(self):
         for user_id in ("bob", "unknown"):
@@ -89,7 +89,7 @@ class ControlsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.hass.services.async_call.await_count, 1)
 
     async def test_refuses_what_it_does_not_offer(self):
-        for entity_id, user_id in (("automation.example", "alice"), ("switch.example_missing", "alice"), ("switch.example_plug", "bob")):
+        for entity_id, user_id in (("script.example", "alice"), ("switch.example_missing", "alice"), ("switch.example_plug", "bob")):
             self.assertEqual((await self.switch(entity_id, True, user_id)).state, self.wanted.FAILED)
         self.hass.services.async_call.assert_not_awaited()
 

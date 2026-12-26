@@ -99,7 +99,7 @@ surface borders and dividers fine and consistent.
 | Column sorting        | `SortButton` (`src/theme/SortButton.tsx`), `sortBy`, `useSort` (`src/theme/sort.ts`) | Every table header; click sorts, click again reverses    |
 | Save and discard      | `SaveActions` (`src/theme/SaveActions.tsx`)                                          | The first controls of every editing page's action row    |
 | Choosing a file       | `FileButton` (`src/theme/FileButton.tsx`)                                            | Every upload or import; never the browser's own field    |
-| On and off            | `.panel-switch`                                                                      | A checkbox with the role `switch`; acts at once          |
+| On and off            | `Switch` (`src/theme/Switch.tsx`), `.panel-switch`                                   | A checkbox with the role `switch`; acts at once          |
 | Alert                 | `role="alert"`, `.alert-chip`, `.alert-count`, `.panel-card[data-alert]`             | Signs for what needs the user, as described above        |
 | Label and value pairs | `Facts` (`src/theme/Facts.tsx`)                                                      | Read-only details in two aligned columns                 |
 | Local tabs            | `.environment-tabs`                                                                  | Related view and range controls                          |

@@ -14,5 +14,6 @@
   "loading": "Loading automations…",
   "error": "Some automation information could not be loaded.",
   "empty": "Home Assistant has no automations to show.",
-  "openAll": "Open in Home Assistant"
+  "openAll": "Open in Home Assistant",
+  "switch": "On / off"
 }

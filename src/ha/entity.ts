@@ -165,10 +165,11 @@ export function toAutomation(state: HassEntityState): Automation | undefined {
     return undefined;
   const { id, name } = toEntity(state);
   const raw = state.attributes.last_triggered;
+  const on = onOff(state.state);
   return {
     id,
     name,
-    status: state.state === "on" ? "enabled" : state.state === "off" ? "disabled" : "broken",
+    status: on === undefined ? "broken" : on ? "enabled" : "disabled",
     // HA reports null for one that never ran, and nothing for one it could not load.
     lastTriggered: raw === null ? null : readTime(raw),
   };

@@ -10,6 +10,7 @@ import { devicePath } from "../src/ha/devices";
 import { toEntity } from "../src/ha/entity";
 import { DeviceSettings } from "../src/pages/environment/detail/DeviceSettings";
 import { isOpenDialog } from "../src/pages/environment/detail/EntityInteractions";
+import { Switch } from "../src/theme/Switch";
 import { entity } from "./entity-fixtures";
 
 const user = vi.hoisted(() => ({ id: "alice", admin: true }));
@@ -39,6 +40,15 @@ it("tells when the value changed apart from when the entity was updated", () => 
     changedAt: Date.parse("2026-01-01T10:00:00Z"),
     updatedAt: Date.parse("2026-01-01T11:00:00Z"),
   });
+});
+
+it("shows a switch as the home reports it, and none to press without a state", () => {
+  const markup = (on?: boolean) =>
+    renderToStaticMarkup(createElement(Switch, { name: "Example", on, onSwitch: async () => {} }));
+  expect(markup(true)).toContain('aria-checked="true"');
+  expect(markup(false)).toContain('aria-checked="false"');
+  expect(markup(false)).not.toContain("disabled");
+  expect(markup()).toContain("disabled");
 });
 
 it("links to the device settings for administrators only", () => {

@@ -1,9 +1,13 @@
-import { expect, it } from "vitest";
+import type { Collection, Connection } from "home-assistant-js-websocket";
+import { expect, it, vi } from "vitest";
 import { panelNavigation } from "../src/app/navigation";
 import { subpages } from "../src/app/registry";
 import { createRegistryModel } from "../src/data/registry-model";
+import { decodeDescription } from "../src/ha/automations";
 import { toAutomation } from "../src/ha/entity";
 import { toMount, toMounts } from "../src/ha/host";
+import { type CollectionResult, reloadedCollection } from "../src/ha/list";
+import { follow } from "../src/ha/use-collection";
 import { automationRows, sortValue } from "../src/pages/automations/model";
 import { sortBy } from "../src/theme/sort";
 import { entity } from "./entity-fixtures";
@@ -96,6 +100,49 @@ it("sorts by the time an automation last ran, with never-run ones last", () => {
     "automation.late",
     "automation.never",
   ]);
+});
+
+it("reads what an automation's author wrote about it", () => {
+  expect(decodeDescription({ config: { description: "Example." } })).toBe("Example.");
+  for (const config of [null, {}, { description: "" }])
+    expect(decodeDescription({ config })).toBeUndefined();
+  expect(() => decodeDescription(null)).toThrow();
+});
+
+it("reads descriptions again when Home Assistant reloads its automations", async () => {
+  let reload = () => {};
+  let description = "First.";
+  const connection = {
+    sendMessagePromise: vi.fn(async () => ({ config: { description } })),
+    subscribeEvents: async (receive: () => void) => {
+      reload = receive;
+      return () => {};
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as Connection;
+  const read = () => connection.sendMessagePromise<unknown>({ type: "example" });
+  const seen: unknown[] = [];
+  reloadedCollection(connection, "_haPanel/example", "automation_reloaded", async () =>
+    decodeDescription(await read()),
+  ).subscribe((value) => seen.push(value));
+  await vi.waitFor(() => expect(seen.at(-1)).toEqual({ status: "ready", entries: "First." }));
+  description = "Second.";
+  reload();
+  await vi.waitFor(() => expect(seen.at(-1)).toEqual({ status: "ready", entries: "Second." }));
+});
+
+it("asks again when somebody comes back to a failed collection", () => {
+  const collection = (status: "ready" | "error") => ({
+    state: status === "ready" ? { status, entries: "Example." } : { status, message: "Example." },
+    refresh: vi.fn(async () => {}),
+    subscribe: () => () => {},
+  });
+  const [failed, ready] = [collection("error"), collection("ready")];
+  for (const one of [failed, ready])
+    follow(one as unknown as Collection<CollectionResult<string>>, () => {});
+  expect(failed.refresh).toHaveBeenCalledOnce();
+  expect(ready.refresh).not.toHaveBeenCalled();
 });
 
 it("opens for assigned administrators only", () => {

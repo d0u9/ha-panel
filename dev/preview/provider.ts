@@ -1,15 +1,17 @@
 import type { HassEntityState } from "home-assistant-js-websocket";
+import automations from "../../examples/automations.json";
 import distribution from "../../examples/distribution.json";
 import fixtures from "../../examples/registries.json";
 import health from "../../examples/system-health.json";
 import { entityDomain } from "../../src/core/entity";
+import { ownEntry } from "../../src/core/record";
 import type { RegistryKind } from "../../src/core/registry";
 import { registryDefinitions } from "../../src/ha/registries";
 import type { PreviewData } from "./host";
 
 type DemoEntity = Pick<HassEntityState, "entity_id" | "state" | "attributes">;
 
-const switches = new Set(["input_boolean", "switch"]);
+const switches = new Set(["automation", "input_boolean", "switch"]);
 
 interface DemoProvider extends HTMLElement {
   entities: DemoEntity[];
@@ -58,6 +60,9 @@ export async function loadProvider(url: string, entities: DemoEntity[]) {
   provider.hass.mockWS("ha_panel/distribution_status", () => distribution.status);
   provider.hass.mockWS("ha_panel/distribution_validate", () => distribution.validation);
   mockSwitches(provider);
+  provider.hass.mockWS("automation/config", (message) => ({
+    config: ownEntry<unknown>(automations, (message as { entity_id: string }).entity_id) ?? null,
+  }));
   for (const [command, reply] of Object.entries(health.replies)) {
     provider.hass.mockWS(command, () => reply);
   }

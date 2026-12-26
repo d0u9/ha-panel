@@ -8,9 +8,9 @@ from ..wanted import FAILED, Outcome, Switched
 from .kind import Kind
 
 ACTIONS = {True: "turn_on", False: "turn_off"}
-# These have both actions, but no switch: the panel never enables an automation or runs a script, and the states of
-# the others are not on and off, so a switch could not show them.
-OTHERS = {"automation", "camera", "climate", "media_player", "script", "water_heater"}
+# These have both actions, but no switch: the panel never runs a script, and the states of the others are not on and
+# off, so a switch could not show them.
+OTHERS = {"camera", "climate", "media_player", "script", "water_heater"}
 
 
 def declared_for(state, action):

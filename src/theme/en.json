@@ -3,5 +3,6 @@
   "discard": "Discard",
   "unsaved": "Unsaved changes",
   "ascending": "sorted ascending",
-  "descending": "sorted descending"
+  "descending": "sorted descending",
+  "switchFailed": "Could not switch it."
 }

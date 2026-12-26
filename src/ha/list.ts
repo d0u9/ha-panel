@@ -19,18 +19,16 @@ export async function openOrFail<T>(
   }
 }
 
-/** A list HA returns whole: fetched again after its event and after a reconnect. */
-export function listCollection<T>(
+/** What `read` gives: read again after HA's event and after a reconnect. */
+export function reloadedCollection<T>(
   connection: Connection,
   key: string,
-  { command, event, decode }: { command: string; event: string; decode: (data: unknown) => T },
+  event: string,
+  read: (connection: Connection) => Promise<T>,
 ) {
   const load = async (conn: Connection): Promise<CollectionResult<T>> => {
     try {
-      return {
-        status: "ready",
-        entries: decode(await conn.sendMessagePromise({ type: command })),
-      };
+      return { status: "ready", entries: await read(conn) };
     } catch (error) {
       return { status: "error", message: errorMessage(error) };
     }
@@ -49,5 +47,16 @@ export function listCollection<T>(
         void refresh(conn).then((result) => store.setState(result, true));
       }, event),
     ),
+  );
+}
+
+/** A list HA returns whole. */
+export function listCollection<T>(
+  connection: Connection,
+  key: string,
+  { command, event, decode }: { command: string; event: string; decode: (data: unknown) => T },
+) {
+  return reloadedCollection(connection, key, event, async (conn) =>
+    decode(await conn.sendMessagePromise({ type: command })),
   );
 }
