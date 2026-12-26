@@ -1,5 +1,6 @@
-import { downloadBlob } from "../../core/download";
+import { downloadBlob, exportName } from "../../core/download";
 import type { PageData } from "../../core/subpage";
+import { panelVersion } from "../../core/version";
 import { exportLayout, layoutFile } from "./adapters/homedash";
 import labels from "./editor/en.json";
 import type { Layout } from "./layout/model";
@@ -12,7 +13,7 @@ export async function downloadSection(
   exportPackage: (section: string) => Promise<Blob>,
   section: string,
 ) {
-  downloadBlob(await exportPackage(section), `ha-panel-${section}.zip`);
+  downloadBlob(await exportPackage(section), exportName(section, panelVersion, new Date()));
 }
 
 export function layoutVersion(data: PageData<unknown>) {

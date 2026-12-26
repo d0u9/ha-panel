@@ -499,7 +499,8 @@ Code and data are separate. Changing data never needs a new build.
 - Integration credentials: the contract's `credentials.json`. It is read on
   each reconcile and never enters the store, the desired tree or an export. The export
   includes `secrets-required`, listing credential references only. A full export reports
-  unreadable sections in `export-errors.json` and includes all readable sections.
+  unreadable sections in `export-errors.json` and includes all readable sections. The file name
+  carries the local export time and the commit the panel was built from.
 - Data and images are read by authenticated HA HTTP requests under
   `/api/ha_panel/`. Administrators save with `If-Match`; missing headers
   return 428, changed revisions return 412. Comparison and atomic replacement

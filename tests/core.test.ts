@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { exportName } from "../src/core/download";
 import { entityDomain, isEntityId } from "../src/core/entity";
 import { groupBy } from "../src/core/group";
 import { ownEntry } from "../src/core/record";
@@ -76,4 +77,14 @@ it("shows only as many time labels as fit", () => {
   expect(timeTicks(1000, 90)).toBe(5);
   expect(timeTicks(380, 90)).toBe(3);
   expect(timeTicks(50, 90)).toBe(2);
+});
+
+it("names an export by its local time and the commit of the panel", () => {
+  const at = new Date(2026, 0, 2, 3, 4, 5);
+  const name = (version: string) => exportName("config", version, at);
+  expect(name("v0.0.0-1a2b3c4")).toBe("ha-panel-config-2026-01-02-030405-1a2b3c4.zip");
+  expect(name("0.0.0-dev+1a2b3c4.dirty")).toBe(
+    "ha-panel-config-2026-01-02-030405-1a2b3c4.dirty.zip",
+  );
+  expect(name("0.0.0")).toBe("ha-panel-config-2026-01-02-030405-0.0.0.zip");
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SectionStatus } from "../../backend/api";
 import { usePanelFileAccess } from "../../backend/panel-data";
-import { downloadBlob } from "../../core/download";
+import { downloadBlob, exportName } from "../../core/download";
 import { messageOf } from "../../core/error";
 import { useLogger } from "../../core/log";
 import type { Subpage } from "../../core/subpage";
@@ -19,7 +19,7 @@ function useExport() {
     setBusy(true);
     setError(undefined);
     try {
-      downloadBlob(await access.exportPackage(), "ha-panel-config.zip");
+      downloadBlob(await access.exportPackage(), exportName("config", panelVersion, new Date()));
     } catch (reason) {
       setError(messageOf(reason));
     } finally {

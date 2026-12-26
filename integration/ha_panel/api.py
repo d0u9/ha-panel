@@ -121,9 +121,8 @@ class PanelApi:
     async def export(self, request):
         section = request.query.get("section")
         content = await asyncio.to_thread(self.store.export_package, section, await self.actual())
-        name = f"ha-panel-{section}.zip" if section else "ha-panel-config.zip"
-        return Reply(content=content, mime="application/zip",
-                     headers=NO_STORE | {"Content-Disposition": f'attachment; filename="{name}"'})
+        # The browser names the file: it knows the user's local time.
+        return Reply(content=content, mime="application/zip", headers=NO_STORE | {"Content-Disposition": "attachment"})
 
     async def configuration_status(self, _request):
         statuses = await asyncio.to_thread(self.store.statuses)
