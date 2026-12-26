@@ -34,7 +34,7 @@ def load(http_store, issues):
         "homeassistant.exceptions": module("e", HomeAssistantError=RuntimeError),
         "homeassistant.helpers": module("homeassistant.helpers", issue_registry=issues),
         # The layer also knows other kinds and serves pages; nothing here uses that.
-        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "accounts", "connections", "documents", "entities", "mqtt", "registries", "release", "serve")},
+        **{f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "accounts", "connections", "documents", "entities", "matter", "mqtt", "registries", "release", "serve")},
     }
     panel = load_panel("http_policy", modules)
     panel.accounts = modules["test_ha_panel.ha.accounts"]

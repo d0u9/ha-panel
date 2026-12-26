@@ -50,6 +50,7 @@ def load(issues, registry, available_areas):
         "test_ha_panel.ha.documents": Mock(KINDS={}),
         "test_ha_panel.ha.proxy": Mock(KINDS={}),
         "test_ha_panel.ha.release": Mock(KINDS={}),
+        "test_ha_panel.ha.matter": Mock(KINDS={}),
         "test_ha_panel.ha.mqtt": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
     }

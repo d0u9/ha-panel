@@ -11,7 +11,7 @@ import zipfile
 from support import ContractCase, load_panel, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
-UNUSED = ("onboarding", "entities", "accounts", "connections", "proxy", "registries", "release", "mqtt", "serve")
+UNUSED = ("onboarding", "entities", "accounts", "connections", "proxy", "registries", "release", "matter", "mqtt", "serve")
 
 
 def load(issues):

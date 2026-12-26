@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from support import UTIL, module
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
-KINDS = ("accounts", "connections", "documents", "entities", "mqtt", "onboarding", "proxy", "registries", "serve")
+KINDS = ("accounts", "connections", "documents", "entities", "matter", "mqtt", "onboarding", "proxy", "registries", "serve")
 
 
 class ConfirmRepairFlow:

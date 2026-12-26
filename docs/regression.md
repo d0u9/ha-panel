@@ -13,6 +13,7 @@ All of them passed on 2026-12-25 with Home Assistant 2026.12.3; the version case
 | `ha/esphome.py`, `ha/connections.py`, `ha/flows.py`, `devices.py`  | E, B, I, X, D                                   |
 | `ha/miio.py`, `ha/generic.py`                                      | I, B, X, D                                      |
 | `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                 | M, X, D                                         |
+| `ha/matter.py`, `matter_adapter.py`                                | T, X, D                                         |
 | `registry_policy.py`, `entity_policy.py` and their `ha/` modules   | C, S, R, D                                      |
 | `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`         | V                                               |
 | `missing.py`, `ha/entities.py`                                     | C, S, R, D                                      |
@@ -209,6 +210,18 @@ The sensor has a temperature, a humidity and a battery entity.
 | M10 | A wrong password does not cut a working connection | Declare a wrong password; then the right one                                   | REPORTED(integrations) and still LIVE; then NOT REPORTED(integrations)                                                                            |
 | M11 | A removal is complete, and so is a return          | Remove the broker, then declare it again                                       | No MQTT entry; then LIVE, name and area as declared                                                                                               |
 | M12 | Options reach HA                                   | Declare `birth_message` under `options`                                        | A subscriber receives the declared payload                                                                                                        |
+
+## T: Matter Server
+
+A Matter Server in a container beside HA; no Matter device is needed.
+
+| ID  | Purpose                              | Do                                                                | Assert                                                                                   |
+| --- | ------------------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| T1  | A missing server holds nothing back  | Declare its address, but do not start it; install                 | REPORTED(integrations) with the address and what to do; the declared areas exist         |
+| T2  | It connects by itself                | Start the server                                                  | Within 150 seconds the entry is `loaded`; NOT REPORTED(integrations); a restart is QUIET |
+| T3  | One added by hand is not added again | On another home add it in HA first, then declare the same address | One entry, the same as before; no `conflict_` issue                                      |
+| T4  | Another address keeps the entry      | Declare a second name of the same server                          | The same `entry_id` with the new address                                                 |
+| T5  | A removal leaves the connection      | Remove the declaration                                            | The entry is there                                                                       |
 
 ## B: Bluetooth sensors (BTHome, Inkbird)
 

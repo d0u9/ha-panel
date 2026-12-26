@@ -166,6 +166,12 @@ class Broker(NamedTuple):
     unknown: frozenset = frozenset()
 
 
+class MatterServer(NamedTuple):
+    """The home's one connection to a Matter Server, which pairs the Matter devices and keeps their keys."""
+
+    url: str
+
+
 class Proxy(NamedTuple):
     """The reverse proxy settings of the home's own web server; settings holds the declared ones."""
 

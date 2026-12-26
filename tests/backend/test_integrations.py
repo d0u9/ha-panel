@@ -286,5 +286,124 @@ class MqttTest(ContractCase):
         self.assertIn("cannot be exported safely", str((await self.runner.actual())["integrations"]))
 
 
+class MatterFlow:
+    """Like HA: one form adds the server or gives the entry there is another address, only when the server answers."""
+
+    def __init__(self, entries, first="manual"):
+        self.entries, self.first, self.answers, self.aborted = entries, first, [], []
+        self.answering = {"ws://matter.invalid:5580/ws", "ws://other.invalid:5580/ws"}
+
+    async def async_init(self, _domain, context):
+        assert context == {"source": "user"}
+        return {"type": "form", "flow_id": "example", "step_id": self.first}
+
+    async def async_configure(self, _flow_id, answer):
+        self.answers.append(answer)
+        if answer == {"use_addon": False}:
+            return {"type": "form", "flow_id": "example", "step_id": "manual"}
+        if answer["url"] not in self.answering:
+            return {"type": "form", "flow_id": "example", "step_id": "manual", "errors": {"base": "cannot_connect"}}
+        if self.entries:
+            self.entries[0].data = answer
+            return {"type": "abort", "reason": "reconfiguration_successful"}
+        self.entries.append(matter_entry(answer["url"]))
+        return {"type": "create_entry"}
+
+    def async_abort(self, flow_id):
+        self.aborted.append(flow_id)
+
+
+def matter_entry(url, source="user"):
+    return SimpleNamespace(domain="matter", entry_id="example", data={"url": url}, source=source)
+
+
+def matter(host="matter"):
+    return {"matter": {"url": f"ws://{host}.invalid:5580/ws"}}
+
+
+class MatterTest(ContractCase):
+    section, document = "integrations", "integrations.json"
+
+    def setUp(self):
+        super().setUp()
+        self.issues, self.entries = Mock(), []
+        self.flow = MatterFlow(self.entries)
+        # Without a way to remove an entry: nothing may ask for it.
+        self.hass = SimpleNamespace(is_stopping=False, state="running", bus=SimpleNamespace(async_listen=Mock()), config_entries=SimpleNamespace(
+            flow=self.flow, async_entries=lambda domain: self.entries if domain == "matter" else []))
+        self.panel = load_panel("integrations", stubs(self.issues))
+
+    async def test_the_server_is_added_once(self):
+        for first, answers in (("manual", 1), ("on_supervisor", 2)):
+            with self.subTest(first=first):
+                self.entries.clear()
+                self.flow.first, self.flow.answers = first, []
+                self.declare({})
+                await self.start()
+                self.declare(matter())
+                await self.start()
+                self.assertEqual(([entry.data for entry in self.entries], len(self.flow.answers)), ([matter()["matter"]], answers))
+                await self.start()
+                self.assertEqual((len(self.flow.answers), self.runner.pending), (answers, []))
+
+    async def test_one_added_by_hand_is_left_as_it_is(self):
+        self.entries.append(matter_entry("ws://matter.invalid:5580/ws", source="zeroconf"))
+        self.declare(matter())
+        await self.start()
+        self.assertEqual((self.flow.answers, self.runner.pending, self.preserved()), ([], [], []))
+
+    async def test_a_discovery_that_is_ignored_is_no_connection(self):
+        self.entries.append(matter_entry("", source="ignore"))
+        self.flow.entries = []
+        self.declare(matter())
+        await self.start()
+        self.assertEqual(len(self.flow.entries), 1)
+
+    async def test_a_server_that_does_not_answer_is_reported_and_tried_again(self):
+        self.flow.answering.clear()
+        self.declare(matter())
+        await self.start()
+        problem, = self.problems()
+        self.assertIn("cannot connect to the Matter Server at ws://matter.invalid:5580/ws", problem["error"])
+        self.assertEqual((self.entries, self.flow.aborted), ([], ["example"]))
+        self.assertIsNotNone(self.runner.retry_timer.task)
+        self.flow.answering.add("ws://matter.invalid:5580/ws")
+        await self.runner.attempt()
+        self.assertEqual((len(self.entries), self.problems(), self.runner.pending), (1, [], []))
+
+    async def test_a_changed_address_is_set_and_an_edit_in_home_assistant_stays_until_then(self):
+        self.declare(matter())
+        await self.start()
+        self.entries[0].data = {"url": "ws://edited.invalid:5580/ws"}
+        await self.start()
+        self.assertEqual(self.entries[0].data["url"], "ws://edited.invalid:5580/ws")
+        self.assertEqual(json.loads((await self.runner.actual())["integrations"]), matter("edited"))
+        self.declare(matter("other"))
+        await self.start()
+        self.assertEqual((self.entries[0].data, self.runner.pending), (matter("other")["matter"], []))
+        self.assertEqual([json.loads(copy) for copy in self.preserved()], [matter("edited")])
+
+    async def test_a_removed_declaration_leaves_the_connection(self):
+        self.declare(matter())
+        await self.start()
+        self.declare({})
+        await self.start()
+        self.assertEqual((len(self.entries), self.runner.pending, self.preserved()), (1, [], []))
+
+    async def test_several_connections_are_never_guessed(self):
+        self.entries.extend([matter_entry("ws://a.invalid"), matter_entry("ws://b.invalid")])
+        self.declare(matter())
+        await self.start()
+        self.assertIn("more than one Matter entry", self.problems()[0]["error"])
+        self.assertEqual(self.flow.answers, [])
+
+    def test_only_an_address_without_a_password_is_valid(self):
+        self.panel.section.validate(json.dumps(matter()).encode())
+        for broken in ({}, {"url": 1}, {"url": "http://matter.invalid"}, {"url": "ws://"}, {"url": "ws://matter.invalid:x"}, {"url": "ws://alice:invented@matter.invalid"},
+                       {"url": "ws://matter.invalid", "other": 1}):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                self.panel.section.validate(json.dumps({"matter": broken}).encode())
+
+
 if __name__ == "__main__":
     unittest.main()

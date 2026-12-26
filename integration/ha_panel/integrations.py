@@ -3,12 +3,13 @@
 import json
 
 from .items import Items, item_changes
+from .matter_adapter import Matter
 from .mqtt_adapter import Mqtt
 from .store import InvalidData, Section
 
 SECTION = "integrations"
 FILE = "integrations.json"
-ADAPTERS = {adapter.domain: adapter for adapter in (Mqtt(),)}
+ADAPTERS = {adapter.domain: adapter for adapter in (Mqtt(), Matter())}
 
 
 def decode_integrations(content):

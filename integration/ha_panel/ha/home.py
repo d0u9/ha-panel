@@ -9,12 +9,12 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt
 
 from ..wanted import APPLIED, FAILED, WAITING, Outcome
-from . import accounts, connections, documents, entities, mqtt, onboarding, proxy, registries
+from . import accounts, connections, documents, entities, matter, mqtt, onboarding, proxy, registries
 from .issues import KEPT_COPIES, DOMAIN, UNAPPLIED, report_issue
 from .release import ACCEPT, read_release, report_release
 from .serve import serve, serve_file, serve_page
 
-KINDS = {kind: entry for module in (accounts, connections, documents, entities, mqtt, onboarding, proxy, registries) for kind, entry in module.KINDS.items()}
+KINDS = {kind: entry for module in (accounts, connections, documents, entities, matter, mqtt, onboarding, proxy, registries) for kind, entry in module.KINDS.items()}
 
 STOPPING = Outcome(WAITING, "Home Assistant is stopping.")
 

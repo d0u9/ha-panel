@@ -79,7 +79,7 @@ def load(issues, areas, labels, devices):
         issue_registry=issues,
     )
     # The layer also knows other kinds and serves pages; nothing here uses that.
-    others = {f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "entities", "accounts", "connections", "documents", "proxy", "release", "mqtt", "serve")}
+    others = {f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "entities", "accounts", "connections", "documents", "proxy", "release", "matter", "mqtt", "serve")}
     panel = load_panel("registry_policy", others | {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),

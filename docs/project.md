@@ -253,6 +253,11 @@ panel save ---------------------------^
   sets them all. A broker HA has but nothing declares is neither changed nor exported. HA tests the
   connection before it takes new settings; from then on they are applied, and a broker that is
   unreachable later is HA's to report.
+- **Matter.** `integrations.json` may declare the address of the Matter Server as
+  `{"matter": {"url": "ws://host-a:5580/ws"}}`. `run` adds the connection, or gives the one HA has this
+  address, through HA's form, which first tests it. While the server does not answer, a Repairs issue
+  names the address and what to do. A declaration that is removed leaves the connection: the names and
+  areas of the Matter devices would go with it. The devices themselves are paired in HA.
 - **Order.** Areas and labels come before what refers to them. Removals run after every change,
   backwards through the sections, so that nothing refers to an area when it is deleted. The proxy
   settings come last, because they restart HA; items that only wait do not hold them back.

@@ -108,6 +108,7 @@ def load(issues, provider, onboarded):
         "test_ha_panel.ha.proxy": Mock(KINDS={}),
         "test_ha_panel.ha.release": Mock(KINDS={}),
         "test_ha_panel.ha.entities": Mock(KINDS={}),
+        "test_ha_panel.ha.matter": Mock(KINDS={}),
         "test_ha_panel.ha.mqtt": Mock(KINDS={}),
         "test_ha_panel.ha.registries": Mock(KINDS={}),
         "test_ha_panel.ha.serve": Mock(),
