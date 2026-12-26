@@ -88,13 +88,31 @@ def encode(items):
     return json.dumps(document).encode()
 
 
+def area_reference(area_id):
+    return SECTION, f"area/{area_id}"
+
+
+def label_reference(label_id):
+    return SECTION, f"label/{label_id}"
+
+
+def references(_key, item):
+    return [area_reference(item["area_id"])] if item.get("area_id") else []
+
+
+def changes(before, after):
+    """Removing an area or label removes its icon too, though only its name was declared."""
+    return [change._replace(before={"icon": None} | change.before) if change.after is None and not change.key.startswith("device/") else change
+            for change in item_changes(before, after)]
+
+
 def wanted(change, _secrets):
     kind, _, name = change.key.partition("/")
     item = change.item
     if kind == "device":
         whole = change.before is None or change.after is None
         return Device(device_ref(name), item if whole else {field: item.get(field) for field in change.fields})
-    return {"area": Area, "label": Label}[kind](name, item["name"], item.get("icon"), None if change.before is None else change.fields)
+    return {"area": Area, "label": Label}[kind](name, item.get("name"), item.get("icon"), change.fields)
 
 
 def fields(found):
@@ -103,5 +121,5 @@ def fields(found):
     return {"name": found.name, "icon": found.icon}
 
 
-ITEMS = Items(decode, encode, item_changes, wanted, fields, (Area, Label, Device), unique=lambda key: None if key.startswith("device/") else "name")
+ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, unique=lambda key: None if key.startswith("device/") else "name")
 DEFINITION = Section(FILE, validate_registry, default=EMPTY, items=ITEMS)

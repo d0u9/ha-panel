@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from support import ContractCase, load_panel, module
 
@@ -41,7 +41,7 @@ def load(issues, registry, available_areas):
             "homeassistant.helpers", entity_registry=entity_registry,
             area_registry=area_registry, label_registry=label_registry, issue_registry=issues,
             device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device_registry_updated",
-                                   async_get=lambda hass: SimpleNamespace(async_get_devices=lambda identifiers: hass.devices.get(next(iter(identifiers)), []))),
+                                   async_get=lambda hass: SimpleNamespace(async_get=hass.known.get, async_get_devices=lambda identifiers: hass.devices.get(next(iter(identifiers)), []))),
         ),
         # The layer also knows accounts and connections and serves pages; nothing here uses that.
         "test_ha_panel.ha.onboarding": Mock(KINDS={}),
@@ -96,7 +96,7 @@ class EntityTest(ContractCase):
     def setUp(self):
         super().setUp()
         self.issues, self.registry, self.areas = Mock(), Registry(), {"area_a"}
-        self.hass = SimpleNamespace(is_stopping=False, state="running", bus=SimpleNamespace(async_listen=Mock()), devices={},
+        self.hass = SimpleNamespace(is_stopping=False, state="running", bus=SimpleNamespace(async_listen=Mock()), devices={}, known={},
                                     config_entries=SimpleNamespace(async_get_entry=lambda _id: SimpleNamespace(data={"example_id": SECRET})))
         self.panel = load(self.issues, self.registry, self.areas)
 
@@ -204,9 +204,136 @@ class EntityTest(ContractCase):
         await self.start()
         entry.name, entry.labels, entry.disabled_by = "Edited", {"b", "a"}, "integration"
         actual = json.loads((await self.runner.actual())["entity-manager"])
-        self.assertEqual(actual, [rule(name="Edited", labels=["a", "b"], disabled_by=None), OTHER])
+        self.assertEqual(actual, [rule(name="Edited", labels=["a", "b"], disabled_by=None, new_entity_id="sensor.example_original"), OTHER])
         self.registry.entry = None
         self.assertEqual(json.loads((await self.runner.actual())["entity-manager"]), [rule(name="One", labels=["a"], disabled_by=None), OTHER])
+
+    async def test_an_export_drops_an_entity_that_is_gone_when_only_its_id_is_declared(self):
+        self.declare([rule(new_entity_id="sensor.example_renamed"), OTHER])
+        await self.start()
+        # It has not appeared yet.
+        self.assertEqual(json.loads((await self.runner.actual())["entity-manager"]), [rule(new_entity_id="sensor.example_renamed"), OTHER])
+        self.discover()
+        await self.runner.attempt()
+        await self.runner.record_saved()
+        self.registry.entry = None
+        self.assertEqual(json.loads((await self.runner.actual())["entity-manager"]), [OTHER])
+        # What the panel shows still has it, so that an administrator can decide.
+        self.assertEqual(json.loads((await self.runner.actual("entity-manager"))["entity-manager"]), [rule(new_entity_id="sensor.example_renamed"), OTHER])
+
+    async def test_an_export_drops_nothing_when_the_record_cannot_be_read(self):
+        self.discover()
+        self.declare([rule(new_entity_id="sensor.example_renamed")])
+        await self.start()
+        self.registry.entry = None
+        (self.root / "data/.applied.json").write_text("{broken")
+        await self.start(contract=False, saved=False)
+        self.assertEqual(json.loads((await self.runner.actual())["entity-manager"]), [rule(new_entity_id="sensor.example_renamed")])
+
+    async def test_an_export_gives_no_two_entities_one_id(self):
+        entities = self.panel.wanted.EntitySetting
+        other = REF | {"uniqueId": "example/other"}
+        self.discover()
+        self.declare([rule(name="One", new_entity_id="sensor.wanted")])
+        with patch.object(self.registry, "async_update_entity", side_effect=ValueError("in use")):
+            await self.start()
+        with patch.object(self.runner.home, "belongings", AsyncMock(return_value=[entities(other, "new_entity_id", "sensor.wanted")])):
+            exported = json.loads((await self.runner.actual())["entity-manager"])
+        self.assertEqual(exported, [rule(name="One", new_entity_id="sensor.wanted")])
+
+    async def test_which_entities_another_home_finds_by_a_reference(self):
+        entry = self.discover(domain="sensor", platform="example", unique_id="example/unique", config_entry_id="entry-1", device_id="device-1")
+        reference = lambda: self.panel.entities.reference(self.hass, self.registry, entry)
+        self.assertEqual(reference(), REF)
+        for unusable in ("entry-1-level", 7, ""):
+            entry.unique_id = unusable
+            self.assertIsNone(reference())
+        # A phone's: with the secret nowhere, and only if that finds the same entity.
+        entry.unique_id = f"{SECRET}_battery_level"
+        phone = SimpleNamespace(id="device-1", identifiers={("example", "example-phone")})
+        self.assertIsNone(reference())
+        self.hass.known["device-1"] = phone
+        self.assertIsNone(reference())
+        self.hass.devices["example", "example-phone"], self.registry.on_device = [phone], [entry]
+        self.assertEqual(reference(), REF | {"uniqueId": "example-phone/battery_level"})
+
+    async def reminded(self, reminder):
+        """Check, and return {kind: the entities it names} of the issues there are."""
+        await reminder.check()
+        shown = {}
+        for name, args, options in self.issues.method_calls:
+            if name == "async_delete_issue":
+                shown.pop(args[2], None)
+            else:
+                shown[args[2]] = options["translation_key"], [failure["item"] for failure in json.loads(options["translation_placeholders"]["details"])["failures"]]
+        return {kind: items for kind, items in shown.values() if kind in ("removed", "unseen")}
+
+    def remind(self):
+        reminder = self.panel.missing.Reminder(self.runner, self.runner.home, {"retry_seconds": 60, "unseen_seconds": 86400})
+        self.addCleanup(reminder.next_check.update, False)
+        self.addCleanup(reminder.patience.update, False)
+        reminder.start()
+        return reminder
+
+    async def test_an_administrator_is_reminded_of_a_removed_entity_until_its_rule_is_gone(self):
+        subject = json.dumps(REF, sort_keys=True)
+        self.discover()
+        self.declare([rule(name="One", icon="mdi:eye"), OTHER])
+        await self.start()
+        reminder = self.remind()
+        self.assertEqual(await self.reminded(reminder), {})
+        self.registry.entry = None
+        self.assertEqual(await self.reminded(reminder), {"removed": [subject]})
+        # The same again is not a new issue: one that was ignored stays so.
+        calls = len(self.issues.method_calls)
+        await reminder.check()
+        self.assertEqual(len(self.issues.method_calls), calls)
+        entry = self.discover()
+        self.assertEqual(await self.reminded(reminder), {})
+        self.assertIsNotNone(entry)
+        self.registry.entry = None
+        self.assertEqual(await self.reminded(reminder), {"removed": [subject]})
+        self.store.save(self.section, self.document, json.dumps([OTHER]).encode(), self.store.current_revision(self.section, self.document))
+        self.assertIsNone(reminder.next_check.task)
+        await self.runner.saved(self.section)
+        self.assertIsNotNone(reminder.next_check.task)
+        self.assertEqual(await self.reminded(reminder), {})
+
+    async def test_an_entity_that_never_appeared_is_reminded_of_only_after_long(self):
+        self.declare([rule(name="One")])
+        await self.start()
+        reminder = self.remind()
+        self.assertEqual(await self.reminded(reminder), {})
+        await reminder.lose_patience()
+        self.assertEqual(await self.reminded(reminder), {"unseen": [json.dumps(REF, sort_keys=True)]})
+        self.discover()
+        await self.runner.attempt()
+        self.assertEqual(await self.reminded(reminder), {})
+
+    async def test_only_another_missing_entity_makes_another_issue(self):
+        await self.start()
+        reminder, names = self.remind(), []
+        reminder.home = SimpleNamespace(report=lambda name, failures, kind: names.append((name, len(failures))))
+        for subjects in ({"b"}, {"a", "b"}, {"a"}, set(), {"b"}):
+            reminder.show("removed", "example", subjects)
+        first, cleared, both, one, none, again = names
+        self.assertEqual((cleared, one, none, again), ((first[0], 0), (both[0], 1), (both[0], 0), first))
+        self.assertNotEqual(first[0], both[0])
+
+    async def test_an_entity_id_set_after_a_failed_attempt_is_an_edit(self):
+        entry = self.discover()
+        self.declare([rule(new_entity_id="sensor.taken")])
+        with patch.object(self.registry, "async_update_entity", side_effect=ValueError("in use")):
+            await self.start()
+            entry.entity_id = "sensor.edited"
+            await self.runner.attempt()
+        await self.runner.attempt()
+        self.assertEqual((entry.entity_id, [json.loads(document) for document in self.preserved()]), ("sensor.taken", [[rule(new_entity_id="sensor.edited")]]))
+
+    def test_settings_refer_to_areas_and_labels(self):
+        items = self.panel.section.decode(json.dumps([rule(area_id="area_a", labels=["b", "a"], name="One") | {"hidden": True}, OTHER]).encode())
+        references = [reference for key, item in items.items() for reference in self.panel.section.references(key, item)]
+        self.assertCountEqual(references, [("registry", "area/area_a"), ("registry", "label/a"), ("registry", "label/b")])
 
     async def test_a_save_starts_from_what_the_home_has(self):
         entry = self.discover(disabled_by=None)

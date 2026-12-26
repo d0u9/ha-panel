@@ -4,5 +4,6 @@
   "user_save_seconds": 2,
   "save_seconds": 30,
   "n8n_timeout_seconds": 10,
-  "report_seconds": 5
+  "report_seconds": 5,
+  "unseen_seconds": 86400
 }

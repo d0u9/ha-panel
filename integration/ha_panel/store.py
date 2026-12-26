@@ -462,7 +462,8 @@ class PanelStore:
             for name in self.sections if section is None else (section,):
                 try:
                     files = self.section_files(name)
-                    if files and actual and name in actual:
+                    # What others refer to may be all of a section that has no file yet.
+                    if actual and name in actual:
                         if isinstance(actual[name], Exception):
                             raise actual[name]
                         files = files | {self.sections[name].document: actual[name]}

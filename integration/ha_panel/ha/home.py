@@ -73,6 +73,11 @@ class Home:
         """Return this object as the home has it, or None when it has none."""
         return await KINDS[type(wanted)].look(self.hass, wanted)
 
+    async def belongings(self, wanted):
+        """Return the EntitySettings of the entity IDs that this object's entities have."""
+        kind = KINDS[type(wanted)]
+        return await kind.belongings(self.hass, wanted) if kind.belongings else []
+
     async def read(self, kind):
         """Return every object of this kind the home has."""
         return await KINDS[kind].read(self.hass)

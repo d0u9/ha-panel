@@ -2,7 +2,7 @@
 
 from homeassistant.helpers import area_registry, device_registry, entity_registry, label_registry
 
-from ..wanted import WAITING, EntitySetting, Outcome
+from ..wanted import WAITING, EntitySetting, Outcome, starts_with_secret
 from .kind import Kind, on_events
 
 # How each stored value reads in the registry; other fields are the same in both.
@@ -38,6 +38,45 @@ def find(hass, setting):
     # Home Assistant takes a new entity ID under another name than it shows it.
     shown = "entity_id" if setting.field == "new_entity_id" else setting.field
     return registry, entity_id and registry.async_get(entity_id), shown
+
+
+def reference(hass, registry, entry):
+    """Return a reference that finds the entity in another home too, or None when there is none."""
+    ref = {"domain": entry.domain, "platform": entry.platform, "uniqueId": entry.unique_id}
+    if not isinstance(entry.unique_id, str) or not entry.unique_id:
+        # Home Assistant only warns of such an integration.
+        return None
+    if entry.config_entry_id and entry.config_entry_id in entry.unique_id:
+        # Another home has another config entry ID.
+        return None
+    if not starts_with_secret(entry.unique_id):
+        return ref
+    device = device_registry.async_get(hass).async_get(entry.device_id)
+    names = [identifier[1] for identifier in device.identifiers] if device else []
+    if len(names) != 1:
+        return None
+    name, = names
+    ref["uniqueId"] = f"{name}/{entry.unique_id.partition('_')[2]}"
+    return ref if by_device(hass, registry, ref) == entry.entity_id else None
+
+
+def entity_ids(hass, entries):
+    registry = entity_registry.async_get(hass)
+    return [EntitySetting(ref, "new_entity_id", entry.entity_id) for entry in entries if (ref := reference(hass, registry, entry))]
+
+
+def of_device(hass, device_id):
+    return entity_ids(hass, entity_registry.async_entries_for_device(entity_registry.async_get(hass), device_id, include_disabled_entities=True))
+
+
+def of_connection(hass, entry_id):
+    return entity_ids(hass, entity_registry.async_entries_for_config_entry(entity_registry.async_get(hass), entry_id))
+
+
+async def own_entity_id(hass, setting):
+    """As the setting's own reference has it."""
+    _, entry, _ = find(hass, setting)
+    return [EntitySetting(setting.ref, "new_entity_id", entry.entity_id)] if entry else []
 
 
 async def ensure_setting(hass, setting):
@@ -76,4 +115,4 @@ def check_target(hass, field, value):
 
 
 KINDS = {EntitySetting: Kind(on_events(entity_registry.EVENT_ENTITY_REGISTRY_UPDATED), ensure_setting, look=look_setting, drop=drop_setting,
-                            after_onboarding=True)}
+                            belongings=own_entity_id, after_onboarding=True)}

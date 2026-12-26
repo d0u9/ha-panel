@@ -40,7 +40,7 @@ class BoundaryTest(unittest.IsolatedAsyncioTestCase):
             pending = items.outstanding(store, policy.SECTION, None)
             await run.run(pending, home, store, None, {"retry_seconds": 60, "save_seconds": 30, "paused": False}, Mock()).attempt()
         ref = {"identifier": ["example", "plug"]}
-        self.assertEqual(asked, [wanted.Area("area_a", "Area A"), wanted.Label("label_a", "Label A"), wanted.Device(ref, {"area_id": "area_a"})])
+        self.assertEqual(asked, [wanted.Area("area_a", "Area A", fields=frozenset({"name"})), wanted.Label("label_a", "Label A", fields=frozenset({"name"})), wanted.Device(ref, {"area_id": "area_a"})])
         self.assertEqual([failure["item"] for failure in reports[0][1]], ["label/label_a", policy.device_key(ref)])
 
 

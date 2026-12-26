@@ -40,6 +40,8 @@ class Pending(NamedTuple):
     reason: str = ""
     # Whether the home is new or was reset: nothing in it was edited, so nothing it replaces is preserved.
     fresh: bool = False
+    # The fields the home had after the first failed attempt; only what differs from them was edited since.
+    left: dict | None = None
     # Whether this attempt leaves it alone, because what it replaces could not be preserved.
     held: bool = False
 
@@ -68,6 +70,14 @@ class Items(NamedTuple):
     generated: Callable | None = None
     # unique(key) returns the field whose value no two items may share, or None.
     unique: Callable | None = None
+    # references(key, item) returns the (section, key) of the items an item refers to, which an export must have too.
+    references: Callable | None = None
+    # subject(key) names what in the home the item is about, in a section where that can be absent and several items can share it.
+    subject: Callable | None = None
+    # absent(object) says whether the home does not have what it looked for.
+    absent: Callable | None = None
+    # belonging(object) returns the (key, item) of this section that an object is, which belongs to what another item declares.
+    belonging: Callable | None = None
     # Whether applying one restarts the home; such items come after all others.
     restarts: bool = False
     # For a section kept only in a file of the home's own, whose other entries are not the panel's:
@@ -80,6 +90,11 @@ class Items(NamedTuple):
         """Name the secrets a document cannot do without."""
         declared = (self.decode(content) or {}) if self.secrets else {}
         return [name for key, item in declared.items() for name, needed in self.secrets(key, item).items() if needed]
+
+
+def alike(name):
+    """Home Assistant takes names that differ only in case or spaces for the same."""
+    return name.casefold().replace(" ", "")
 
 
 def item_secrets(items, key, item, secrets):

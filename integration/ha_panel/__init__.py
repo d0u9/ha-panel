@@ -20,6 +20,7 @@ from .ha.home import Home
 from .ha.issues import DOMAIN
 from .installed import mark_installed, start_anew
 from .log_fields import with_fields
+from .missing import Reminder
 from .onboard import onboard
 from .pause import accept, starts_paused
 from .reconcile import reconcile
@@ -76,6 +77,7 @@ async def async_setup(hass, config):
         LOGGER.info("Onboarding completed")
     pending = await hass.async_add_executor_job(reconcile, contract, store, owner)
     runner = run(pending, home, store, partial(read_secret, credentials), timing | {"paused": paused}, LOGGER)
+    Reminder(runner, home, timing).start()
     home.report_release(release, paused, partial(accept, store, release, runner, LOGGER))
     report_conflicts(home, await hass.async_add_executor_job(store.statuses))
     reconcilers = {section: SavedSection(runner, section) for section in runner.sections}

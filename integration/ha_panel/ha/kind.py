@@ -16,6 +16,8 @@ class Kind(NamedTuple):
     look: Callable | None = None
     # Async; the counterpart of ensure. An object already gone is dropped.
     drop: Callable | None = None
+    # Async; returns the entity ID, as an EntitySetting, of each entity of one wanted object.
+    belongings: Callable | None = None
     # Async; whether an interruption left this object half made in a way that must not stay.
     unfinished: Callable | None = None
     # Whether it waits for onboarding, which makes the owner and default areas and would clash with these.

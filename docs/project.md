@@ -172,6 +172,7 @@ The fixed functions:
 - Handoff goes one way: a later phase never calls an earlier one.
 - Sections only compute. No section has its own retry or HA subscription. When nothing is pending,
   `run` holds neither.
+  `missing.py` keeps a subscription, since an entity can be removed at any time; it only reads and reminds.
 - `run` returns its one executor. A save in the panel stores the section and hands its changes to
   it.
 - A new need changes the data, not this list. Adding a function, or changing what one takes or
@@ -217,6 +218,7 @@ panel save ---------------------------^
 - **The contract wins a conflict.** There is one when the contract changes or removes something that
   was also edited in HA or the panel. The displaced version goes to `data/.conflicts/` first. A home
   that had no owner at this start was not edited: its own default areas are replaced without a copy.
+  After an item failed, what differs from what the failed attempt left is an edit, and is preserved.
 - **A failed or interrupted item stays pending.** The record changes per item, after it succeeded
   and HA saved it: HA keeps a new area in memory for ten seconds or longer. An item is therefore
   recorded `save_seconds` after the last change, when HA stops in order, or before the next save in
@@ -258,7 +260,9 @@ panel save ---------------------------^
   settings. They are recorded only after the restart confirms them; a failed trial is `refused`.
 - **Names that change places.** HA allows an area name, label name or entity ID only once. When
   declared items hold each other's new one, `run` gives them another for the moment and tries again.
-  One that an undeclared object holds is reported, and nothing moves.
+  One that an undeclared object holds is reported, and nothing moves. What counts is the
+  name an item has in HA, so this also holds for the default areas of a new home. An area or label
+  that HA lacks is created under its ID even when another one is called like that ID.
 - **What HA does not have is not set back.** A device or entity removed from the contract while HA
   does not know it is done with: waiting for it would never end for a retired one. If it returns, HA
   brings back the name and area it remembers.
@@ -310,7 +314,31 @@ HA may differ from what the panel stored, so an export reads the actual values b
 areas, labels, devices, entity settings, integrations and the proxy. An item that is still pending
 exports its stored value. An object the contract or panel never declared is not exported, except in
 automations, scripts and scenes: HA's editor is where they are written, so the whole file is exported,
-with the changes that are still pending.
+with the changes that are still pending. An area or label that an exported device or entity refers to is
+exported too, though it was made only in HA: a home made from the export could not apply the reference
+without it. Nothing else made only in HA is: not a device or setting nobody declared, nor an area or
+label that only an automation names.
+
+The entity ID of every entity of an exported device or entity setting is exported as well. HA derives an ID
+from the names of the device and its area at the moment the entity registers, so a rebuilt home could get
+another one, and automations and the floor plan would refer to nothing. Left out are an entity whose unique
+ID another home would not have, and one whose ID a pending item wants. An entity the home had and lost is
+left out when nothing but its entity ID is declared; with any other setting it stays, as somebody wrote that.
+
+### Entities HA does not have
+
+A setting of an entity HA does not have waits and is no failure: the entity may be switched off. So that a
+retired one is not kept for ever, a Repairs issue names these entities and says where to remove their
+rules, in the Entity Manager. Nothing is removed by itself, except on export as above.
+
+| The entity                              | The issue comes                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------- |
+| Had its settings applied and is removed | Within `retry_seconds`, as an integration that reloads removes it briefly |
+| Has not appeared yet                    | `unseen_seconds` after HA started                                         |
+| Is unavailable but still registered     | Never                                                                     |
+
+There is one issue for each of the first two. It goes once the entity returns or its rule is removed. One that
+was ignored stays ignored until another entity is missing.
 
 ### HA upgrades
 
@@ -405,6 +433,7 @@ how a capability works, only the layer changes.
 | Backend | `ensure`                    | one wanted object; answers applied, waiting or failed with a reason                                 |
 | Backend | `drop`                      | the counterpart of `ensure`; an account is deactivated, and one already gone is no error            |
 | Backend | `look`                      | one wanted object as the home has it, or nothing                                                    |
+| Backend | `belongings`                | the entity ID of each entity of one wanted object                                                   |
 | Backend | `unfinished`                | whether an interruption left one object half made, so that it is made again                         |
 | Backend | `onboarded`                 | whether HA's first-run setup is complete                                                            |
 | Backend | `watch`                     | a call when objects of given kinds change and once Home Assistant started; returns the cancel       |

@@ -1,11 +1,11 @@
 """The administrator-authored entity settings, and which entities the panel hides."""
 
 import json
-import re
 
 from .items import Items, item_changes
+from .registry_policy import area_reference, label_reference
 from .store import InvalidData, Section, valid_string
-from .wanted import WAITING, Area, EntitySetting, Label, valid_entity_id
+from .wanted import WAITING, Area, EntitySetting, Label, starts_with_secret, valid_entity_id
 
 SECTION = "entity-manager"
 FILE = "entity-policy.json"
@@ -46,7 +46,7 @@ def validate_rule(rule, seen):
         raise ValueError()
     if "domain" in ref and not valid_string(ref["domain"], r"[a-z0-9_]+"):
         raise ValueError()
-    if re.match(r"[0-9a-f]{64}_", ref.get("uniqueId", "")):
+    if starts_with_secret(ref.get("uniqueId", "")):
         # A phone's webhook ID: this document is exported, and every user may read it.
         raise InvalidData("A unique ID that starts with a secret is written with its device instead, as in example-phone/battery_level.")
     identity = tuple(sorted(ref.items()))
@@ -70,11 +70,15 @@ def validate_rule(rule, seen):
         raise ValueError()
 
 
+def subject_of(ref):
+    return json.dumps(ref, sort_keys=True)
+
+
 def decode(content):
     """Return one item per setting, since each can wait or fail alone, and one for being hidden in the panel."""
     items = {}
     for rule in decode_policy(content):
-        ref = json.dumps(rule["ref"], sort_keys=True)
+        ref = subject_of(rule["ref"])
         for field, value in rule.get("settings", {}).items():
             items[f"{ref}/{field}"] = {"value": sorted(value) if field == "labels" else value}
         if rule.get("hidden"):
@@ -100,10 +104,21 @@ def wanted(change, _secrets):
     return None if field == HIDDEN else EntitySetting(json.loads(ref), field, change.item["value"])
 
 
+def references(key, item):
+    field, value = key.rpartition("/")[2], item["value"]
+    if field == "labels":
+        return [label_reference(label) for label in value]
+    return [area_reference(value)] if field == "area_id" and value else []
+
+
 def fields(setting):
     # An integration or Home Assistant itself can hide and disable too, which nobody declares.
     known = setting.known and (setting.field not in BY_USER or setting.value in (None, "user"))
     return {"value": setting.value} if known else {}
+
+
+def belonging(setting):
+    return f"{subject_of(setting.ref)}/{setting.field}", {"value": setting.value}
 
 
 def status(pending):
@@ -119,6 +134,7 @@ def status(pending):
     return {"failures": [{"ref": json.loads(ref), "errors": errors} for ref, errors in failures.items()]}
 
 
-ITEMS = Items(decode, encode, item_changes, wanted, fields, (EntitySetting, Area, Label), generated=lambda key: key.endswith("/new_entity_id"),
-              unique=lambda key: "value" if key.endswith("/new_entity_id") else None)
+ITEMS = Items(decode, encode, item_changes, wanted, fields, (EntitySetting, Area, Label), references=references, generated=lambda key: key.endswith("/new_entity_id"),
+              unique=lambda key: "value" if key.endswith("/new_entity_id") else None, subject=lambda key: key.rpartition("/")[0],
+              absent=lambda setting: not setting.known, belonging=belonging)
 DEFINITION = Section(FILE, validate_policy, default=EMPTY, public=True, items=ITEMS)

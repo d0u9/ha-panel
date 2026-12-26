@@ -96,6 +96,7 @@ def load_panel(section, modules):
     modules["homeassistant.helpers.event"] = module("homeassistant.helpers.event", async_call_later=Mock())
     with patch.dict(sys.modules, modules | {"yaml": YAML}):
         name = next(name for name in modules if "." not in name and name.endswith("ha_panel"))
-        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items")}
+        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing")}
+        loaded |= {part: importlib.import_module(f"{name}.ha.{part}") for part in ("entities", "registries")}
         loaded["ha"] = importlib.import_module(f"{name}.ha")
         return SimpleNamespace(Home=importlib.import_module(f"{name}.ha.home").Home, section=importlib.import_module(f"{name}.{section}"), **loaded)

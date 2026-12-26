@@ -38,6 +38,11 @@ def valid_entity_id(value):
     return isinstance(value, str) and len(value) <= 255 and re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", value) is not None
 
 
+def starts_with_secret(unique_id):
+    """Whether an entity's unique ID starts with a phone's webhook ID, which must not leave the home."""
+    return re.match(r"[0-9a-f]{64}_", unique_id) is not None
+
+
 def valid_mac(value):
     """Whether this is a MAC address as the panel writes it, in lower case."""
     return isinstance(value, str) and re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", value) is not None
@@ -48,7 +53,7 @@ def valid_port(value):
 
 
 class Area(NamedTuple):
-    """An area; fields names what to set on one the home already has, None everything."""
+    """An area; fields names what to set on one the home already has; None means everything."""
 
     id: str
     name: str

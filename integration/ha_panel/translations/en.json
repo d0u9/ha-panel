@@ -26,6 +26,14 @@
       "title": "HA Panel found an account with more rights than declared",
       "description": "HA Panel does not change this by itself. If you gave the rights in Home Assistant, ignore this. Otherwise change the account's group in Home Assistant. It is checked at every start. Details: {details}"
     },
+    "removed": {
+      "title": "HA Panel has settings of entities that were removed",
+      "description": "Home Assistant no longer has these entities, but HA Panel still has settings for them. If you no longer use them, remove their rules under Unresolved references in the Entity Manager. If they will return, ignore this. Details: {details}"
+    },
+    "unseen": {
+      "title": "HA Panel has settings of entities that have not appeared",
+      "description": "Home Assistant has not discovered these entities since it started. Their settings apply when they appear. If you no longer use them, remove their rules under Unresolved references in the Entity Manager. If they are only switched off, ignore this. Details: {details}"
+    },
     "desired": {
       "title": "HA Panel {section} deployment package could not be applied",
       "description": "The deployment package could not be applied. Review the configuration and retry. Details: {details}"

@@ -294,6 +294,10 @@ class DesiredPackageTest(unittest.TestCase):
         with self.assertRaises(InvalidData):
             self.store.export_package("environment", actual)
 
+    def test_an_export_has_a_section_only_the_home_has_something_of(self):
+        with zipfile.ZipFile(io.BytesIO(self.store.export_package(actual={"environment": self.layout}))) as archive:
+            self.assertEqual(archive.read("environment/layout.json"), self.layout)
+
     def test_invalid_section_fails_alone_and_retries(self):
         (self.desired / "layout.json").write_bytes(b"{}")
         other = self.desired.parent / "other"

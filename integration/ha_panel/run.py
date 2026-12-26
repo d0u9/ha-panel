@@ -4,7 +4,7 @@ import asyncio
 
 from .conflicts import report_conflicts
 from .credentials import hash_secret
-from .items import Change, Pending, as_secret, item_secrets, outstanding
+from .items import Change, Pending, alike, as_secret, item_secrets, outstanding
 from .retry import PendingRetry
 from .store import InvalidData, error_text
 from .wanted import APPLIED, FAILED, REFUSED, WAITING, Outcome
@@ -46,6 +46,8 @@ class Runner:
         self.checked = False
         self.queued = False
         self.listeners = {}
+        # Called after each attempt.
+        self.attempted = lambda: None
 
     def subscribe(self, view, listener):
         """Tell listener view(pending) now and whenever it changes; return the cancel."""
@@ -127,6 +129,7 @@ class Runner:
             elif self.stop_listening:
                 self.stop_listening()
                 self.stop_listening = None
+        self.attempted()
 
     async def apply_pending(self):
         if not self.checked:
@@ -134,9 +137,11 @@ class Runner:
             self.checked = True
         await self.preserve_edits()
         left = await self.try_each(sorted(self.pending, key=self.order))
-        stuck = await self.make_way(left)
-        if stuck:
-            left = [item for item in left if item not in stuck] + await self.try_each(stuck)
+        tried = None
+        while tried != len(left):
+            # A name that was in use when an item failed may be free now; each round that applies one can free another.
+            tried = len(left)
+            left = await self.change_places(left)
         self.pending = [item._replace(held=False) for item in left]
 
     def resume(self):
@@ -153,30 +158,59 @@ class Runner:
                 if outcome.state == APPLIED:
                     continue
                 item = item._replace(state=outcome.state, reason=outcome.reason)
+                if outcome.state == FAILED and item.left is None and not self.sections[item.section].external_path:
+                    item = item._replace(left=await self.left_by_failure(item))
             left.append(item)
         return left
 
-    async def make_way(self, left):
-        """Give items that keep each other's new name another one for the moment, so that names can change places.
+    def named(self, left):
+        """Return the failed items whose new name no two may share."""
+        return [item for item in left if item.state == FAILED and not item.held and item.change and item.change.after
+                and (unique := self.sections[item.section].items.unique) and unique(item.key) in item.change.fields]
 
-        Return the items to try again; each failed because another of them has its name.
+    async def in_circles(self, left):
+        """Return [(item, the name it has)] of the items that keep each other's new name in a circle.
+
+        One whose new name something else has is not among them: it could not leave its own to another.
         """
-        stuck = []
-        for name, section in self.sections.items():
-            unique = section.items.unique
-            changes = {item.key: item.change for item in self.pending if unique and item.section == name and item.change and unique(item.key) in item.change.fields}
-            remain = {item.key: item for item in left if item.section == name and item.key in changes}
-            failed = {key: item for key, item in remain.items() if item.state == FAILED and not item.held and item.change.after}
-            old = {key: (change.before or {}).get(unique(key)) for key, change in changes.items()}
-            new = {key: item.change.after.get(unique(key)) for key, item in failed.items()}
-            aside = [key for key in failed if old[key] and old[key] in new.values()]
-            for key in aside:
-                change = changes[key]
-                await self.home.ensure(section.items.wanted(change._replace(after=change.after | {unique(key): f"{old[key]}_moving"}), {}))
-            # What was applied since the item failed can have given up its name too.
-            freed = {old[key] for key in changes if key in aside or key not in remain} - {None}
-            stuck += [item for key, item in failed.items() if key in aside or new[key] in freed]
-        return stuck
+        names, holders = {}, {}
+        failed = self.named(left)
+        for item in failed:
+            field = self.sections[item.section].items.unique(item.key)
+            name = (await self.left_by_failure(item)).get(field)
+            names[item.section, item.key] = name, alike(item.change.after[field])
+            if name:
+                holders[item.section, alike(name)] = item.section, item.key
+        after = {key: holders.get((key[0], new)) for key, (_, new) in names.items()}
+        circles = []
+        for item in failed:
+            key = start = item.section, item.key
+            for _ in failed:
+                key = after.get(key)
+                if key == start:
+                    break
+            if key == start and after[start] != start:
+                circles.append((item, names[start][0]))
+        return circles
+
+    async def change_places(self, left):
+        """Try the failed names again; those in a circle first get another one for the moment."""
+        circles = await self.in_circles(left)
+        for item, name in circles:
+            await self.give_name(item, f"{name}_moving")
+        again = self.named(left)
+        left = [item for item in left if item not in again] + await self.try_each(again)
+        for item, name in circles:
+            if any((item.section, item.key) == (other.section, other.key) for other in left):
+                # Something else than the name failed.
+                await self.give_name(item, name)
+        return left
+
+    async def give_name(self, item, name):
+        items = self.sections[item.section].items
+        field = items.unique(item.key)
+        # Nothing but the name: what else is declared is set with the final one.
+        await self.home.ensure(items.wanted(Change(item.key, {**item.change.after, field: None}, {**item.change.after, field: name}), {}))
 
     async def find_unfinished(self):
         """Take up again what an interruption left half made, although the record has it as applied."""
@@ -288,7 +322,7 @@ class Runner:
                     self.seen[name] = await asyncio.to_thread(self.store.entries, name)
                 edited = {}
                 for item in self.pending:
-                    if item.section == name and item.change and item.state != REFUSED and not item.fresh:
+                    if item.section == name and item.change and item.state != REFUSED and not (item.fresh and item.left is None):
                         edited |= await self.edited(section.items, item)
                 if edited:
                     await asyncio.to_thread(self.store.preserve_conflict, name, {section.document: section.items.encode(edited)})
@@ -300,22 +334,37 @@ class Runner:
         """Return {key: item} as the home has it when the change displaces an edit, else nothing."""
         change = item.change
         wanted = items.wanted(change, {})
-        if wanted is None or (change.before is None and items.generated and items.generated(item.key)):
+        if wanted is None or (change.before is None and item.left is None and items.generated and items.generated(item.key)):
             return {}
-        found = self.seen[item.section].get(item.key) if self.sections[item.section].external_path else await self.home.look(wanted)
-        current = items.fields(found) if found else {}
+        current = await self.present(item)
+        if current == item.left:
+            return {}
         before, after = change.before or {}, change.after or {}
         # A value cleared in the home is an edit too, unless it never had one; one the home cannot tell is not in current.
         displaced = any(field in current and current[field] not in (before.get(field), after.get(field)) and (field in before or current[field])
                         for field in change.fields)
         return {item.key: current} if displaced else {}
 
+    async def left_by_failure(self, item):
+        try:
+            return await self.present(item)
+        except (OSError, ValueError):
+            # Unknown, so everything counts as edited; the next attempt reads it again first, and reports the error.
+            return {}
+
+    async def present(self, item):
+        """Return the fields of a pending item as the home has them now, none when it does not have the item."""
+        section = self.sections[item.section]
+        found = self.seen[item.section].get(item.key) if section.external_path else await self.home.look(section.items.wanted(item.change, {}))
+        return section.items.fields(found) if found else {}
+
     async def actual(self, only=None):
         """Return {section: document}, of all sections or one, as the home has the applied items; pending ones stay as declared.
 
-        In place of a document stands the error of a section that cannot be told completely.
+        In place of a document stands the error of a section that cannot be told completely. All sections together
+        are an export: they also have what their items refer to, though it was made only in the home.
         """
-        result = {}
+        result, items = {}, {}
         for name, section in self.sections.items():
             if only not in (None, name):
                 continue
@@ -324,17 +373,81 @@ class Runner:
                 continue
             try:
                 stored = section.items.decode((await asyncio.to_thread(self.store.read, name, section.document))[0])
-            except (OSError, ValueError):
-                # The export reads it again and reports the error.
+                if stored:
+                    items[name] = await self.actual_items(name, stored, only is None)
+            except FileNotFoundError:
+                # Nothing is stored, and the section has no default.
                 continue
-            if stored is not None:
-                waiting = {item.key for item in self.pending if item.section == name}
-                try:
-                    result[name] = section.items.encode({key: item for key, declared in stored.items()
-                                                         if (item := declared if key in waiting else await self.current(section.items, key, declared, True)) is not None})
-                except InvalidData as error:
-                    result[name] = error
-        return result
+            except (OSError, ValueError) as error:
+                result[name] = InvalidData(error_text(error))
+        if only is None:
+            await self.add_belongings(items)
+            await self.add_referenced(items)
+        return result | {name: self.sections[name].items.encode(found) for name, found in items.items() if name not in result}
+
+    async def actual_items(self, name, stored, export):
+        items, waiting = self.sections[name].items, {item.key for item in self.pending if item.section == name}
+        if export:
+            stored = await self.without_lost(name, stored)
+        return {key: item for key, declared in stored.items()
+                if (item := declared if key in waiting else await self.current(items, key, declared, True)) is not None}
+
+    async def without_lost(self, name, stored):
+        """Leave out what the home had and lost, when nothing is declared of it but a value the home made up at first."""
+        items = self.sections[name].items
+        lost = {subject for subject, had in (await self.absent(name, stored)).items() if had}
+        lost -= {items.subject(key) for key in stored if lost and not items.generated(key)}
+        return {key: item for key, item in stored.items() if not lost or items.subject(key) not in lost}
+
+    async def missing(self, name):
+        """Return what absent() does for the section as it is stored."""
+        section = self.sections[name]
+        if not section.items.absent:
+            return {}
+        async with self.lock:
+            try:
+                return await self.absent(name, section.items.decode((await asyncio.to_thread(self.store.read, name, section.document))[0]) or {})
+            except (OSError, ValueError):
+                # Nothing is stored, or an unreadable document is already among the pending items.
+                return {}
+
+    async def absent(self, name, stored):
+        """Return {subject: whether the home once had it} of what a section's stored items are about and the home does not have."""
+        items, waiting = self.sections[name].items, {item.key for item in self.pending if item.section == name}
+        found = {}
+        if not items.absent or "" in waiting:
+            # An item without a key says that the record cannot be read; then nothing tells what the home had.
+            return found
+        for key, declared in stored.items():
+            wanted = items.wanted(Change(key, None, declared), {})
+            if wanted and items.absent(await self.home.look(wanted)):
+                subject = items.subject(key)
+                found[subject] = found.get(subject, False) or key not in waiting
+        return found
+
+    async def add_belongings(self, items):
+        """Add the entity IDs of all that is exported: a new home would derive others from the names at that moment."""
+        section = next((name for name, section in self.sections.items() if section.items.belonging), None)
+        if section is None:
+            return
+        own = self.sections[section].items
+        objects = [found for name, exported in items.items() for key, item in exported.items()
+                   if (wanted := self.sections[name].items.wanted(Change(key, None, item), {})) for found in await self.home.belongings(wanted)]
+        target = items.setdefault(section, {})
+        # A pending item may want an ID another entity has now; that one gets none.
+        taken = {alike(item[field]) for key, item in target.items() if (field := own.unique(key))}
+        for key, item in map(own.belonging, objects):
+            if key not in target and (name := alike(item[own.unique(key)])) not in taken:
+                target[key] = item
+                taken.add(name)
+
+    async def add_referenced(self, items):
+        """Add what the items refer to and the home has; without it a home made from them could not apply them."""
+        wanted = {reference: None for name, found in items.items() if (references := self.sections[name].items.references)
+                  for key, item in found.items() for reference in references(key, item)}
+        for name, key in wanted:
+            if name in self.sections and key not in items.get(name, {}) and (item := await self.current(self.sections[name].items, key, {}, True)):
+                items[name] = {key: item} | items.get(name, {})
 
     def actual_file(self, name, section, pending):
         """Return the home's own file, undeclared entries included, with the changes that are not in it yet; or the error."""

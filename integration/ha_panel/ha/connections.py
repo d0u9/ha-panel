@@ -5,6 +5,7 @@ from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from ..wanted import APPLIED, FAILED, REFUSED, ConnectedDevice, Outcome
 from . import esphome, generic, miio
+from .entities import of_connection
 from .flows import find_entry, on_entries
 from .kind import Kind, on_events
 
@@ -44,6 +45,11 @@ async def look_connected(hass, device):
     return device._replace(settings=module_for(device.integration).settings(entry, device.settings), secret=None)
 
 
+async def entities_of_connection(hass, device):
+    entry = find_entry(hass, device.integration, device.mac)
+    return of_connection(hass, entry.entry_id) if entry else []
+
+
 async def drop_connected(hass, device):
     """Remove the config entry; one the administrator told Home Assistant to ignore is no connection."""
     entry = find_entry(hass, device.integration, device.mac)
@@ -53,4 +59,4 @@ async def drop_connected(hass, device):
     return Outcome(APPLIED, change="removed")
 
 
-KINDS = {ConnectedDevice: Kind(listen, ensure_connected, look=look_connected, drop=drop_connected)}
+KINDS = {ConnectedDevice: Kind(listen, ensure_connected, look=look_connected, drop=drop_connected, belongings=entities_of_connection)}

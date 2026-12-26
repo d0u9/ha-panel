@@ -8,14 +8,15 @@ All of them passed on 2026-12-25 with Home Assistant 2026.12.3; the version case
 
 | Change                                                             | Run                                             |
 | ------------------------------------------------------------------ | ----------------------------------------------- |
-| `onboard.py`, `installed.py`, `ha/onboarding.py`, `ha/accounts.py` | P, N, K, W, V, C, A, R                          |
+| `onboard.py`, `installed.py`, `ha/onboarding.py`, `ha/accounts.py` | P, N, K, W, V, C, A, R, D                       |
 | `run.py`, `items.py`, `reconcile.py`, `store.py`, `ha/home.py`     | Everything                                      |
-| `ha/esphome.py`, `ha/connections.py`, `ha/flows.py`, `devices.py`  | E, B, I, X                                      |
-| `ha/miio.py`, `ha/generic.py`                                      | I, B, X                                         |
-| `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                 | M, X                                            |
-| `registry_policy.py`, `entity_policy.py` and their `ha/` modules   | C, S, R                                         |
+| `ha/esphome.py`, `ha/connections.py`, `ha/flows.py`, `devices.py`  | E, B, I, X, D                                   |
+| `ha/miio.py`, `ha/generic.py`                                      | I, B, X, D                                      |
+| `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                 | M, X, D                                         |
+| `registry_policy.py`, `entity_policy.py` and their `ha/` modules   | C, S, R, D                                      |
 | `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`         | V                                               |
-| `native_yaml.py`, `ha/documents.py`                                | C                                               |
+| `missing.py`, `ha/entities.py`                                     | C, S, R, D                                      |
+| `native_yaml.py`, `ha/documents.py`                                | C, D                                            |
 | A new Home Assistant release series                                | Everything, before it is added to `tested.json` |
 | `preflight` or the way the contract is mounted                     | P, N, C                                         |
 
@@ -283,6 +284,27 @@ The test registers as the app does and sends what the app sends.
 | S9  | Two administrators do not overwrite each other                  | Save with an old revision                                                       | Answer 412                                                                                                    |
 | S10 | An export rebuilds the home                                     | Use the export, with the secrets, as the contract of a new home                 | `preflight` accepts it; the same areas, device name and area, entity ID, label and `hidden_by`                |
 | S11 | Nothing waits for a retired device                              | Remove a device from the contract while HA does not have it                     | NOT REPORTED. Known limit: if it returns, it has the name HA remembers                                        |
+
+## D: export and rebuild
+
+**Purpose:** a home that is lost comes back from its export while its sensors stay on.
+
+One home with 100 MQTT sensors of three entities each, 10 BTHome sensors behind a Bluetooth proxy, an
+`xiaomi_miio` plug, two accounts, a floor plan and the proxy settings. 80 of the MQTT sensors are declared, the
+others are not. After the installation edit in HA: names, areas and entity IDs of declared devices and
+entities, an area's name, two automations; let two areas change names, one of them a default area of HA; delete an area; hide and label entities. Give five undeclared sensors
+settings in the panel. Export. Delete the container and all of `/config`; the devices go on sending.
+The export and the earlier `credentials.json` are the contract of a new home.
+
+| ID  | Purpose                                           | Do                                                                                                      | Assert                                                                                                                                                                                     |
+| --- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | An export is complete and has no secret           | Export all                                                                                              | No `export-errors.json`; no password, key or token; `secrets-required` names each one needed; `check` accepts it with the credentials                                                      |
+| D2  | The home is as before                             | Install, kill HA once the first devices are recorded, start                                             | Areas, labels, integrations, accounts, automations, and every declared device and entity equal the ones before; every sensor is LIVE                                                       |
+| D3  | What refers to something made only in HA keeps it | Before the export create an area and a label in HA and give them to a declared device and entity        | Both are in the export and in the new home; an area nothing refers to is not                                                                                                               |
+| D4  | Sensors that are off are no fault                 | Ten declared ones are off during D2; switch them on                                                     | Before: NOT REPORTED. Afterwards: as before the export, without a restart                                                                                                                  |
+| D5  | What nobody declared does not come back           | Before the export name an undeclared sensor, and give a declared entity an undeclared icon in HA        | Both have HA's default. This is the design: declare it in the panel or the contract to keep it. The entity ID of every entity of a declared device does come back, also one only set in HA |
+| D6  | An export of the rebuilt home is the same         | Export again after D4, then restart                                                                     | Every document has the same content; no `conflict_` issue; QUIET                                                                                                                           |
+| D7  | A removed entity is not forgotten                 | In the rebuilt home delete a declared sensor of which only entity IDs are declared, and one with a name | Within 100 seconds one `removed_` issue names both; the first is not in an export, the second is; without its rule, or when the sensor returns, the issue is gone                          |
 
 ## R: random combinations
 

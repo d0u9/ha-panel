@@ -377,7 +377,7 @@ registry).
   reconciler.
   `items.py` says what differs and what is pending, `onboard.py` (startup) completes the first-run
   setup of a new home, `reconcile.py` (startup) merges the contract,
-  and `run.py` (runtime) applies what is pending. `api.py` and `distribution.py` serve the
+  `run.py` (runtime) applies what is pending, and `missing.py` reminds of entities the home does not have. `api.py` and `distribution.py` serve the
   frontend. `features.py` alone lists the features. `contract.py` validates a contract with them
   and `check.py` is its command; neither needs a running HA. `installed.py` marks an installation
   that is not new, and `pause.py` decides whether the panel leaves a home on an untested release alone.

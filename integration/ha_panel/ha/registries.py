@@ -5,6 +5,7 @@ from functools import partial
 from homeassistant.helpers import area_registry, device_registry, label_registry
 
 from ..wanted import APPLIED, FAILED, WAITING, Area, Device, Label, Outcome
+from .entities import of_device
 from .kind import Kind, on_events
 
 DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id"}
@@ -12,23 +13,44 @@ DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id"}
 
 def areas(hass):
     registry = area_registry.async_get(hass)
-    return registry, registry.async_get_area, "id"
+    return registry, registry.async_get_area, registry.async_get_area_by_name, "id"
 
 
 def labels(hass):
     registry = label_registry.async_get(hass)
-    return registry, registry.async_get_label, "label_id"
+    return registry, registry.async_get_label, registry.async_get_label_by_name, "label_id"
+
+
+def create_named(entries, hass, wanted):
+    """Create the entry under its ID; HA derives an ID from the creating name, so it has its ID for a name first."""
+    registry, _, by_name, id_field = entries(hass)
+    holder = by_name(wanted.id)
+    held, name = holder and getattr(holder, id_field), holder and holder.name
+    if holder and by_name(wanted.name):
+        raise ValueError(f"The name {wanted.name} is already in use.")
+    if holder:
+        # Another entry is called like this ID, as after two rooms changed names: it gives the name up for the moment.
+        registry.async_update(held, name=f"{name}_moving")
+    try:
+        created = getattr(registry.async_create(wanted.id), id_field)
+        if created != wanted.id:
+            registry.async_delete(created)
+            raise ValueError(f"Home Assistant created {created}.")
+        if holder:
+            registry.async_update(wanted.id, name=wanted.name)
+    finally:
+        if holder:
+            registry.async_update(held, name=name)
 
 
 async def ensure_named(entries, hass, wanted):
-    """Create the entry under its ID, then give it its name; HA derives an ID from the creating name."""
-    registry, get, id_field = entries(hass)
-    current, fields = get(wanted.id), wanted.fields
-    if current is None:
+    """Create the entry if it is missing, then set what is declared."""
+    registry, get, _, _ = entries(hass)
+    fields = wanted.fields
+    if get(wanted.id) is None:
         fields = None
-        current = registry.async_create(wanted.id)
-        if getattr(current, id_field) != wanted.id:
-            raise ValueError(f"Home Assistant created {getattr(current, id_field)}.")
+        create_named(entries, hass, wanted)
+    current = get(wanted.id)
     changed = {field: getattr(wanted, field) for field in ("name", "icon")
                if (fields is None or field in fields) and getattr(current, field) != getattr(wanted, field)}
     if changed:
@@ -36,13 +58,13 @@ async def ensure_named(entries, hass, wanted):
 
 
 async def look_named(entries, hass, wanted):
-    _, get, _ = entries(hass)
+    _, get, _, _ = entries(hass)
     current = get(wanted.id)
     return current and type(wanted)(wanted.id, current.name, current.icon)
 
 
 async def drop_named(entries, hass, wanted):
-    registry, get, _ = entries(hass)
+    registry, get, _, _ = entries(hass)
     if get(wanted.id) is None:
         return None
     registry.async_delete(wanted.id)
@@ -66,6 +88,7 @@ async def ensure_device(hass, device):
     wanted = {DEVICE_FIELDS[field]: value for field, value in device.settings.items()}
     area = wanted.get("area_id")
     if area and area_registry.async_get(hass).async_get_area(area) is None:
+        # Nothing of the device is set until all of it can be: a part would be set again at every attempt, over an edit made since.
         return Outcome(FAILED, "Area is missing.")
     if any(getattr(entry, field) != value for field, value in wanted.items()):
         update(entry.id, **wanted)
@@ -79,6 +102,11 @@ async def look_device(hass, device):
         return Device(device.ref, {})
     (entry, _), = matches
     return Device(device.ref, {field: getattr(entry, name) for field, name in DEVICE_FIELDS.items()})
+
+
+async def entities_of_device(hass, device):
+    matches = find_devices(hass, device_registry.async_get(hass), device.ref)
+    return of_device(hass, matches[0][0].id) if len(matches) == 1 else []
 
 
 async def drop_device(hass, device):
@@ -103,5 +131,6 @@ def find_devices(hass, registry, ref):
 KINDS = {
     Area: named(area_registry.EVENT_AREA_REGISTRY_UPDATED, areas),
     Label: named(label_registry.EVENT_LABEL_REGISTRY_UPDATED, labels),
-    Device: Kind(on_events(device_registry.EVENT_DEVICE_REGISTRY_UPDATED), ensure_device, look=look_device, drop=drop_device, after_onboarding=True),
+    Device: Kind(on_events(device_registry.EVENT_DEVICE_REGISTRY_UPDATED), ensure_device, look=look_device, drop=drop_device,
+                 belongings=entities_of_device, after_onboarding=True),
 }
