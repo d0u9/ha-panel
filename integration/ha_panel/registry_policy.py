@@ -1,4 +1,4 @@
-"""The administrator-authored areas, labels and device placement."""
+"""The administrator-authored areas, labels, and names, areas and labels of devices."""
 
 import json
 
@@ -42,12 +42,15 @@ def validate_device(device, seen):
     (kind, pair), = ref.items()
     if kind not in DEVICE_REFS or len(pair) != 2 or not all(isinstance(part, str) and part for part in pair):
         raise ValueError()
-    if (kind, *pair) in seen or set(device) - {"ref", "name", "area_id"} or set(device) == {"ref"}:
+    if (kind, *pair) in seen or set(device) - {"ref", "name", "area_id", "labels"} or set(device) == {"ref"}:
         raise ValueError()
     seen.add((kind, *pair))
     if "name" in device and not (isinstance(device["name"], str) and device["name"].strip()):
         raise ValueError()
     if "area_id" in device and device["area_id"] is not None and not valid_string(device["area_id"], r"[a-z0-9_]+"):
+        raise ValueError()
+    # Without a label a device has no such field.
+    if "labels" in device and not (isinstance(device["labels"], list) and device["labels"] and all(valid_string(label, r"[a-z0-9_]+") for label in device["labels"])):
         raise ValueError()
 
 
@@ -61,8 +64,13 @@ def decode(content):
     return (
         {f"area/{key}": entry for key, entry in document["areas"].items()}
         | {f"label/{key}": entry for key, entry in document["labels"].items()}
-        | {device_key(device["ref"]): {name: value for name, value in device.items() if name != "ref"} for device in document["devices"]}
+        | {device_key(device["ref"]): device_item(device) for device in document["devices"]}
     )
+
+
+def device_item(device):
+    """The order of the labels, and one named twice, mean nothing."""
+    return {name: sorted(set(value)) if name == "labels" else value for name, value in device.items() if name != "ref"}
 
 
 def device_key(ref):
@@ -103,7 +111,13 @@ def label_reference(label_id):
 
 
 def references(_key, item):
-    return [area_reference(item["area_id"])] if item.get("area_id") else []
+    areas = [area_reference(item["area_id"])] if item.get("area_id") else []
+    return areas + [label_reference(label) for label in item.get("labels") or []]
+
+
+def belonging(device):
+    """A device belongs to a label it has; it may be declared by any of its references."""
+    return [device_key(ref) for ref in (device.ref, *device.others)], device.settings
 
 
 def changes(before, after):
@@ -127,6 +141,6 @@ def fields(found):
     return {"name": found.name, "icon": found.icon}
 
 
-ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, unique=lambda key: None if key.startswith("device/") else "name",
+ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, belonging=belonging, unique=lambda key: None if key.startswith("device/") else "name",
               title=title)
 DEFINITION = Section(FILE, validate_registry, default=EMPTY, items=ITEMS)

@@ -455,20 +455,36 @@ class Runner:
         return found
 
     async def add_belongings(self, items):
-        """Add the entity IDs of all that is exported: a new home would derive others from the names at that moment."""
-        section = next((name for name, section in self.sections.items() if section.items.belonging), None)
-        if section is None:
-            return
-        own = self.sections[section].items
-        objects = [found for name, exported in items.items() for key, item in exported.items()
-                   if (wanted := self.sections[name].items.wanted(Change(key, None, item), {})) for found in await self.home.belongings(wanted)]
-        target = items.setdefault(section, {})
+        """Add the devices that have an exported label, and the entity ID of all that is exported.
+
+        A new home would derive other entity IDs from the names at that moment.
+        """
         # A pending item may want an ID another entity has now; that one gets none.
-        taken = {alike(item[field]) for key, item in target.items() if (field := own.unique(key))}
-        for key, item in map(own.belonging, objects):
-            if key not in target and (name := alike(item[own.unique(key)])) not in taken:
-                target[key] = item
-                taken.add(name)
+        taken = {(name, alike(value)) for name, exported in items.items() for key, item in exported.items() if (value := self.unique_value(name, key, item))}
+        added = [(name, key, item) for name, exported in items.items() for key, item in exported.items()]
+        while added:
+            found = [belonging for name, key, item in added
+                     if (wanted := self.sections[name].items.wanted(Change(key, None, item), {})) for belonging in await self.home.belongings(wanted)]
+            added = [entry for belonging in found if (entry := self.add_belonging(items, taken, belonging))]
+
+    def add_belonging(self, items, taken, found):
+        """Add an object to the section of its kind and return its (section, key, item), or None when it is there or its value is taken."""
+        name = next((name for name, section in self.sections.items() if section.items and section.items.belonging and type(found) in section.items.kinds), None)
+        if name is None:
+            return None
+        keys, item = self.sections[name].items.belonging(found)
+        value = self.unique_value(name, keys[0], item)
+        if any(key in items.get(name, {}) for key in keys) or value and (name, alike(value)) in taken:
+            return None
+        items.setdefault(name, {})[keys[0]] = item
+        if value:
+            taken.add((name, alike(value)))
+        return name, keys[0], item
+
+    def unique_value(self, name, key, item):
+        """Return the value of the item that no other item may have, or None."""
+        unique = self.sections[name].items.unique
+        return item.get(unique(key)) if unique else None
 
     async def add_referenced(self, items):
         """Add what the items refer to and the home has; without it a home made from them could not apply them."""

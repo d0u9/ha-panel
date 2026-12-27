@@ -294,7 +294,7 @@ What a removal from the contract does:
 | Account                   | Deactivated, never deleted: its user ID and person link remain, HA ends its sign-ins |
 | Area, label               | Deleted                                                                              |
 | Automation, script, scene | Deleted                                                                              |
-| Device placement          | Its declared name and area go back to HA's default; the device stays                 |
+| Device placement          | Its declared name, area and labels go back to HA's default; the device stays         |
 | Device, integration       | Its config entry is removed; adding it back means connecting it again                |
 | Entity setting            | Back to HA's default; an entity ID stays, because others refer to it                 |
 | A whole section folder    | Nothing: the section is no longer managed. An empty document removes all             |
@@ -326,8 +326,10 @@ exports its stored value. An object the contract or panel never declared is not 
 automations, scripts and scenes: HA's editor is where they are written, so the whole file is exported,
 with the changes that are still pending. An area or label that an exported device or entity refers to is
 exported too, though it was made only in HA: a home made from the export could not apply the reference
-without it. Nothing else made only in HA is: not a device or setting nobody declared, nor an area or
-label that only an automation names.
+without it. A device that has an exported label is exported as well, with its labels only, though nobody
+declared it: labelling a device in HA is how an administrator gives it a part, and a home made from the
+export then gives the same device its label. Nothing else made only in HA is: not another device or a
+setting nobody declared, nor an area or label that only an automation names.
 
 The entity ID of every entity of an exported device or entity setting is exported as well. HA derives an ID
 from the names of the device and its area at the moment the entity registers, so a rebuilt home could get
@@ -444,7 +446,7 @@ how a capability works, only the layer changes.
 | Backend | `ensure`                    | one wanted object; answers applied, waiting or failed with a reason                                           |
 | Backend | `drop`                      | the counterpart of `ensure`; an account is deactivated, and one already gone is no error                      |
 | Backend | `look`                      | one wanted object as the home has it, or nothing                                                              |
-| Backend | `belongings`                | the entity ID of each entity of one wanted object                                                             |
+| Backend | `belongings`                | the entity ID of each entity of one wanted object, or each device that has a wanted label                     |
 | Backend | `switchable`                | the entities among those asked for that a user can switch on and off now                                      |
 | Backend | `unfinished`                | whether an interruption left one object half made, so that it is made again                                   |
 | Backend | `onboarded`                 | whether HA's first-run setup is complete                                                                      |
@@ -892,7 +894,7 @@ migrated.
    once their integration adds them, so they move with the integrations.
 5. Add a registry section (done): `registry/registry.json` declares areas
    and labels by ID with name and icon, and devices by an HA identifier or
-   connection pair with name and area. Only what changed is applied, as
+   connection pair with name, area and labels. Only what changed is applied, as
    [Startup and deployment](#startup-and-deployment) defines. Undeclared areas
    and labels are left alone; missing devices are logged and applied when
    they appear.

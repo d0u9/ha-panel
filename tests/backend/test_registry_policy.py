@@ -56,6 +56,9 @@ class Devices:
         found = self.entries.get(next(iter(identifiers or connections)), [])
         return found if isinstance(found, list) else [found]
 
+    def with_label(self, label):
+        return [entry for entry in (*self.entries.values(), *self.children.values()) if label in entry.labels]
+
     def async_update_device(self, device_id, **fields):
         self.updates.append((device_id, fields))
         next(e for e in self.entries.values() if e.id == device_id).__dict__.update(fields)
@@ -74,12 +77,15 @@ def load(issues, areas, labels, devices):
     helpers = module(
         "homeassistant.helpers",
         area_registry=module("a", EVENT_AREA_REGISTRY_UPDATED="area", async_get=lambda hass: areas),
-        label_registry=module("l", EVENT_LABEL_REGISTRY_UPDATED="label", async_get=lambda hass: labels),
-        device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device", async_get=lambda hass: devices),
+        label_registry=module("l", EVENT_LABEL_REGISTRY_UPDATED="label", async_get=lambda hass: labels,
+                              async_get_missing_label_ids=lambda hass, wanted: {label for label in wanted if labels.get(label) is None}),
+        device_registry=module("d", EVENT_DEVICE_REGISTRY_UPDATED="device", async_get=lambda hass: devices,
+                               async_entries_for_label=lambda registry, label: registry.with_label(label)),
         issue_registry=issues,
     )
     # The layer also knows other kinds and serves pages; nothing here uses that.
     others = {f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "entities", "accounts", "connections", "documents", "proxy", "release", "matter", "mqtt", "serve")}
+    others["test_ha_panel.ha.entities"].of_device = Mock(return_value=[])
     panel = load_panel("registry_policy", others | {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
@@ -119,7 +125,7 @@ class RegistryTest(ContractCase):
         return self.areas.writes, self.labels.writes, self.devices.updates
 
     def plug(self):
-        return self.devices.entries.setdefault(MAC, SimpleNamespace(id="device-1", name_by_user=None, area_id=None))
+        return self.devices.entries.setdefault(MAC, SimpleNamespace(id="device-1", name_by_user=None, area_id=None, labels=set(), identifiers=set(), connections={MAC}))
 
     async def installed(self):
         self.plug()
@@ -410,7 +416,7 @@ class RegistryTest(ContractCase):
             self.assertEqual(await self.runner.home.belongings(device), [])
 
     async def test_child_devices_are_found_and_updated_through_their_own_registry_calls(self):
-        self.devices.children[(("example", "child"), "entry-1")] = SimpleNamespace(id="child-1", name_by_user=None, area_id=None)
+        self.devices.children[(("example", "child"), "entry-1")] = SimpleNamespace(id="child-1", name_by_user=None, area_id=None, labels=set())
         self.declare(changed(devices=[{"ref": {"identifier": ["example", "child"]}, "name": "Example Lamp"}]))
         await self.start()
         self.assertEqual(self.devices.updates, [("child-1", {"name_by_user": "Example Lamp"})])
@@ -433,6 +439,47 @@ class RegistryTest(ContractCase):
         self.assertEqual(exported["devices"], [PLUG | {"area_id": "added"}])
         # What the panel shows and saves has only what is declared.
         self.assertEqual(json.loads((await self.runner.actual("registry"))["registry"])["areas"], DOCUMENT["areas"])
+
+    async def test_labels_of_a_device_are_applied_kept_and_given_back(self):
+        labels = {f"label_{key}": {"name": f"Label {key}"} for key in "ab"}
+        self.plug().labels = {"label_a"}
+        self.declare(changed(labels=labels, devices=[PLUG | {"labels": ["label_b", "label_a"]}]))
+        await self.start()
+        self.assertEqual((self.plug().labels, self.runner.pending), ({"label_a", "label_b"}, []))
+        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [PLUG | {"labels": ["label_a", "label_b"]}])
+        # An edit in Home Assistant stays, and is exported.
+        self.plug().labels = set()
+        await self.start()
+        self.assertEqual((self.plug().labels, json.loads((await self.runner.actual())["registry"])["devices"]), (set(), [PLUG]))
+        self.plug().labels = {"label_a"}
+        self.declare(changed(labels=labels))
+        await self.start()
+        self.assertEqual(self.plug().labels, set())
+
+    async def test_a_label_that_is_missing_sets_nothing_of_the_device(self):
+        self.plug()
+        self.declare(changed(devices=[PLUG | {"labels": ["label_b"]}]))
+        await self.start()
+        self.assertEqual(([problem["error"] for problem in self.problems()], self.devices.updates), (["Label is missing."], []))
+
+    async def test_an_export_has_each_device_with_a_declared_label(self):
+        """Labelling a phone in Home Assistant is enough: nobody has to declare it first."""
+        await self.installed()
+        self.labels.async_create("label_b").name = "Label B"
+        phone = ("example", "example-phone")
+        self.devices.entries[phone] = SimpleNamespace(id="phone-1", name_by_user="Example Phone", area_id="area_a", labels={"label_a", "label_b"},
+                                                      identifiers={phone, ("example", "entry-1-phone")}, connections=set())
+        self.devices.entries["example", "other"] = SimpleNamespace(id="other-1", labels={"label_b"}, identifiers={("example", "other")}, connections=set())
+        # The plug is declared by its address, though it has an identifier too.
+        self.devices.entries["example", "plug"] = plug = self.plug()
+        plug.labels, plug.identifiers, plug.connections = {"label_a"}, {("example", "plug")}, {MAC}
+        with patch.object(self.panel.registries, "of_device", Mock(return_value=[])) as entities:
+            exported = json.loads((await self.runner.actual())["registry"])
+            self.assertEqual({call.args[1] for call in entities.call_args_list}, {"device-1", "phone-1"})
+        self.assertEqual(exported["devices"], [PLUG | {"labels": ["label_a"]}, {"ref": {"identifier": list(phone)}, "labels": ["label_a", "label_b"]}])
+        self.assertEqual(exported["labels"], {"label_a": {"name": "Label A"}, "label_b": {"name": "Label B"}})
+        # What the panel shows and saves has only what is declared.
+        self.assertEqual(len(json.loads((await self.runner.actual("registry"))["registry"])["devices"]), 1)
 
     async def test_an_edit_survives_while_the_area_is_missing_and_is_preserved_when_replaced(self):
         for owner in ("existing", "missing"):

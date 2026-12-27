@@ -171,13 +171,15 @@ class StoreTest(unittest.TestCase):
     def test_registry_accepts_its_contract_and_rejects_the_rest(self):
         section, filename = registry_policy.SECTION, registry_policy.FILE
         _, version, _ = self.store.read(section, filename)
-        device = {"ref": {"identifier": ["example", "node-1"]}, "area_id": "area_a"}
+        device = {"ref": {"identifier": ["example", "node-1"]}, "area_id": "area_a", "labels": ["label_a"]}
         valid = {"areas": {"area_a": {"name": "Area A"}}, "labels": {}, "devices": [device]}
         version = self.store.save(section, filename, json.dumps(valid).encode(), version)
         for document in (
             dict(valid, areas={"Area A": {"name": "Area A"}}),
             dict(valid, labels={"label_a": {"name": " "}}),
             dict(valid, devices=[device, device]),
+            dict(valid, devices=[device | {"labels": []}]),
+            dict(valid, devices=[device | {"labels": ["Label A"]}]),
             dict(valid, devices=[{"ref": {"identifier": ["example", "node-1"]}}]),
             dict(valid, devices=[{"ref": {"serial": ["example", "1"]}, "name": "Example"}]),
             {"areas": {}, "labels": {}},

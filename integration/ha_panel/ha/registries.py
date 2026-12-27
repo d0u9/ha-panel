@@ -8,7 +8,7 @@ from ..wanted import APPLIED, FAILED, WAITING, Area, Device, Label, Outcome
 from .entities import of_device
 from .kind import Kind, on_events
 
-DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id"}
+DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id", "labels": "labels"}
 
 
 def areas(hass):
@@ -71,9 +71,9 @@ async def drop_named(entries, hass, wanted):
     return Outcome(APPLIED, change="deleted")
 
 
-def named(event, entries):
+def named(event, entries, belongings=None):
     return Kind(on_events(event), partial(ensure_named, entries), look=partial(look_named, entries), drop=partial(drop_named, entries),
-                after_onboarding=True)
+                belongings=belongings, after_onboarding=True)
 
 
 async def ensure_device(hass, device):
@@ -85,11 +85,13 @@ async def ensure_device(hass, device):
         # Several integrations can report the same identifier or connection; never guess which one.
         return Outcome(FAILED, f"Matches {len(matches)} devices")
     (entry, update), = matches
-    wanted = {DEVICE_FIELDS[field]: value for field, value in device.settings.items()}
+    wanted = {DEVICE_FIELDS[field]: set(value or ()) if field == "labels" else value for field, value in device.settings.items()}
     area = wanted.get("area_id")
     if area and area_registry.async_get(hass).async_get_area(area) is None:
         # Nothing of the device is set until all of it can be: a part would be set again at every attempt, over an edit made since.
         return Outcome(FAILED, "Area is missing.")
+    if label_registry.async_get_missing_label_ids(hass, wanted.get("labels", ())):
+        return Outcome(FAILED, "Label is missing.")
     if any(getattr(entry, field) != value for field, value in wanted.items()):
         update(entry.id, **wanted)
     return None
@@ -101,7 +103,29 @@ async def look_device(hass, device):
     if len(matches) != 1:
         return Device(device.ref, {})
     (entry, _), = matches
-    return Device(device.ref, {field: getattr(entry, name) for field, name in DEVICE_FIELDS.items()})
+    return Device(device.ref, settings_of(entry))
+
+
+def settings_of(entry):
+    settings = {field: getattr(entry, name) for field, name in DEVICE_FIELDS.items()}
+    return settings | {"labels": sorted(settings["labels"]) or None}
+
+
+async def devices_with_label(hass, label):
+    """Return the devices that have the label, each with its labels only: nobody declared its name or area."""
+    registry = device_registry.async_get(hass)
+    found = [(entry, references(hass, registry, entry)) for entry in device_registry.async_entries_for_label(registry, label.id)]
+    return [Device(refs[0], {"labels": settings_of(entry)["labels"]}, tuple(refs[1:])) for entry, refs in found if refs]
+
+
+def references(hass, registry, entry):
+    """Return the references that find this device and no other, in another home too."""
+    pairs = [("identifier", pair) for pair in sorted(entry.identifiers, key=str)] + [("connection", pair) for pair in sorted(getattr(entry, "connections", ()), key=str)]
+    # Another home has another config entry ID. A child device has no connections.
+    own = {config_entry.entry_id for config_entry in hass.config_entries.async_entries()}
+    refs = [{kind: list(pair)} for kind, pair in pairs
+            if len(pair) == 2 and all(isinstance(part, str) and part for part in pair) and not any(entry_id in pair[1] for entry_id in own)]
+    return [ref for ref in refs if [found.id for found, _ in find_devices(hass, registry, ref)] == [entry.id]]
 
 
 async def entities_of_device(hass, device):
@@ -130,7 +154,7 @@ def find_devices(hass, registry, ref):
 
 KINDS = {
     Area: named(area_registry.EVENT_AREA_REGISTRY_UPDATED, areas),
-    Label: named(label_registry.EVENT_LABEL_REGISTRY_UPDATED, labels),
+    Label: named(label_registry.EVENT_LABEL_REGISTRY_UPDATED, labels, devices_with_label),
     Device: Kind(on_events(device_registry.EVENT_DEVICE_REGISTRY_UPDATED), ensure_device, look=look_device, drop=drop_device,
                  belongings=entities_of_device, after_onboarding=True),
 }

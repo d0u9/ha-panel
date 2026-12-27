@@ -75,7 +75,7 @@ class Home:
         return await KINDS[type(wanted)].look(self.hass, wanted)
 
     async def belongings(self, wanted):
-        """Return the EntitySettings of the entity IDs that this object's entities have."""
+        """Return the entity IDs, as EntitySettings, of this object's entities, or the devices that have this label."""
         kind = KINDS[type(wanted)]
         return await kind.belongings(self.hass, wanted) if kind.belongings else []
 

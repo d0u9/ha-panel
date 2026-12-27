@@ -126,7 +126,7 @@ def fields(setting):
 
 
 def belonging(setting):
-    return f"{subject_of(setting.ref)}/{setting.field}", {"value": setting.value}
+    return [f"{subject_of(setting.ref)}/{setting.field}"], {"value": setting.value}
 
 
 def status(pending):

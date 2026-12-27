@@ -85,7 +85,8 @@ class Items(NamedTuple):
     subject: Callable | None = None
     # absent(object) says whether the home does not have what it looked for.
     absent: Callable | None = None
-    # belonging(object) returns the (key, item) of this section that an object is, which belongs to what another item declares.
+    # belonging(object) returns the (keys, item) of this section that an object is, which belongs to what another item
+    # declares; the object may be declared by any of the keys, and the first is for one that is not.
     belonging: Callable | None = None
     # Whether applying one restarts the home; such items come after all others.
     restarts: bool = False

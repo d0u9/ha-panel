@@ -75,6 +75,8 @@ class Device(NamedTuple):
 
     ref: dict
     settings: dict
+    # The other references that name it, when this is what the home has.
+    others: tuple = ()
 
 
 class EntitySetting(NamedTuple):
