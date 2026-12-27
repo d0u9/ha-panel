@@ -706,6 +706,8 @@ the existing state subscriptions provide their current readings. The device
 registry also supplies the device name, manufacturer, model and reported OS
 version when available.
 
+For administrators each card has a link to Home Assistant's own page of the device.
+
 Each device has a card with its available battery readings (identified by
 runtime device class), latest entity update and expandable other readings.
 Unrecognized entities remain visible and a registered device without enabled

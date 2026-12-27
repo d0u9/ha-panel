@@ -1,6 +1,5 @@
 {
   "close": "Close",
   "controls": "Controls",
-  "history": "History",
-  "deviceSettings": "Device settings in Home Assistant"
+  "history": "History"
 }

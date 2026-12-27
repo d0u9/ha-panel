@@ -100,6 +100,7 @@ surface borders and dividers fine and consistent.
 | Save and discard      | `SaveActions` (`src/theme/SaveActions.tsx`)                                          | The first controls of every editing page's action row    |
 | Choosing a file       | `FileButton` (`src/theme/FileButton.tsx`)                                            | Every upload or import; never the browser's own field    |
 | On and off            | `Switch` (`src/theme/Switch.tsx`), `.panel-switch`                                   | A checkbox with the role `switch`; acts at once          |
+| Device settings       | `DeviceLinks` (`src/theme/DeviceLinks.tsx`)                                          | The button to Home Assistant's page of a device          |
 | Alert                 | `role="alert"`, `.alert-chip`, `.alert-count`, `.panel-card[data-alert]`             | Signs for what needs the user, as described above        |
 | Label and value pairs | `Facts` (`src/theme/Facts.tsx`)                                                      | Read-only details in two aligned columns                 |
 | Local tabs            | `.environment-tabs`                                                                  | Related view and range controls                          |

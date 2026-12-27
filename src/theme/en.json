@@ -4,5 +4,6 @@
   "unsaved": "Unsaved changes",
   "ascending": "sorted ascending",
   "descending": "sorted descending",
-  "switchFailed": "Could not switch it."
+  "switchFailed": "Could not switch it.",
+  "deviceSettings": "Device settings in Home Assistant"
 }

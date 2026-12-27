@@ -3,8 +3,10 @@ import type { DeviceRegistryEntry, RegistryKind } from "../../core/registry";
 import type { Subpage } from "../../core/subpage";
 import { useEntityPolicy } from "../../data/use-entity-policy";
 import { useRegistries } from "../../data/use-registries";
+import { useDeviceLinks } from "../../ha/devices";
 import { useEntities } from "../../ha/home";
 import { DateTime } from "../../theme/DateTime";
+import { DeviceLinks } from "../../theme/DeviceLinks";
 import { PageScroll } from "../../theme/PageScroll";
 import labels from "./en.json";
 import { appDeviceReadings } from "./model";
@@ -61,9 +63,12 @@ function DeviceCard({
     .join(" · ");
   return (
     <article className="panel-card min-w-0">
-      <header className="mb-3">
-        <h2 className="wrap-anywhere text-base font-semibold">{device.name}</h2>
-        {description && <p className="mt-1 wrap-anywhere text-xs text-muted">{description}</p>}
+      <header className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="wrap-anywhere text-base font-semibold">{device.name}</h2>
+          {description && <p className="mt-1 wrap-anywhere text-xs text-muted">{description}</p>}
+        </div>
+        <DeviceLinks devices={useDeviceLinks([device])} />
       </header>
       <dl className="grid gap-2 border-t border-divider py-3">
         {batteries.map((reading) => (
