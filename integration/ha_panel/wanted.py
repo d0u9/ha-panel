@@ -68,6 +68,8 @@ class Label(NamedTuple):
     name: str
     icon: str | None = None
     fields: frozenset | None = None
+    # A color of the home's theme by its name, or written as #rrggbb.
+    color: str | None = None
 
 
 class Device(NamedTuple):

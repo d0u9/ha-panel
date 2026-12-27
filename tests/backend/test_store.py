@@ -177,8 +177,9 @@ class StoreTest(unittest.TestCase):
         for document in (
             dict(valid, areas={"Area A": {"name": "Area A"}}),
             dict(valid, labels={"label_a": {"name": " "}}),
+            dict(valid, labels={"label_a": {"name": "Label A", "color": "red;"}}),
+            dict(valid, areas={"area_a": {"name": "Area A", "color": "red"}}),
             dict(valid, devices=[device, device]),
-            dict(valid, devices=[device | {"labels": []}]),
             dict(valid, devices=[device | {"labels": ["Label A"]}]),
             dict(valid, devices=[{"ref": {"identifier": ["example", "node-1"]}}]),
             dict(valid, devices=[{"ref": {"serial": ["example", "1"]}, "name": "Example"}]),

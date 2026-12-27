@@ -59,6 +59,14 @@ export async function loadProvider(url: string, entities: DemoEntity[]) {
   provider.hass.mockWS("ha_panel/distribution_schema", () => distribution.schema);
   provider.hass.mockWS("ha_panel/distribution_status", () => distribution.status);
   provider.hass.mockWS("ha_panel/distribution_validate", () => distribution.validation);
+  provider.hass.mockWS("ha_panel/device_references", (message) =>
+    Object.fromEntries(
+      (message as { device_ids: string[] }).device_ids.map((id) => [
+        id,
+        [{ identifier: ["example_integration", id] }],
+      ]),
+    ),
+  );
   mockSwitches(provider);
   provider.hass.mockWS("automation/config", (message) => ({
     config: ownEntry<unknown>(automations, (message as { entity_id: string }).entity_id) ?? null,

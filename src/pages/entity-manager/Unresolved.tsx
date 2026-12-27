@@ -8,14 +8,14 @@ export function Unresolved({
   editor,
   selection,
 }: {
-  rows: EntityRow[];
+  rows: readonly EntityRow[];
   editor: EntityPolicyEditor;
-  selection: EntityRow[];
+  selection: readonly EntityRow[];
 }) {
   const unresolved = unresolvedRules(editor.rules, rows);
   return (
     unresolved.length > 0 && (
-      <section>
+      <section className="grid gap-2 border-t border-divider p-4">
         <h2 className="text-base font-semibold">{text.unresolved}</h2>
         {unresolved.map((rule) => (
           <div key={referenceKey(rule.ref)} className="flex flex-wrap gap-2 items-center">

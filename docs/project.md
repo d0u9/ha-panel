@@ -82,7 +82,7 @@ distribution configuration.
   from the main panel for administrators assigned the settings subpage. Settings shows the version embedded by
   the build. Releases use the Git tag and development builds use the
   package version.
-- Entity Manager is registered at `/ha-panel-entity-manager` with
+- Devices & Entities, called Entity Manager in this document, is registered at `/ha-panel-entity-manager` with
   `require_admin: true` and is linked for administrators assigned `entity-manager`.
 - `panel.config` holds one section per subpage, read only by that subpage.
   It holds authored settings, never page data.
@@ -474,6 +474,9 @@ how a capability works, only the layer changes.
     to read an automation's configuration. The panel uses the `automation/config` message
     of HA's own pages, only for the description. Accepted on 2026-12-27: without it the
     page cannot say what an automation does.
+  - Entity dialog (`entityPath` in `src/ha/devices.ts`): Home Assistant documents no address for the settings of
+    one entity. The panel links to the one HA's own frontend writes while that dialog is open.
+    Without it the link would lead to the list of all entities.
 - Every operation is idempotent: repeating it reaches the same result, and an
   object already as wanted is not written. This holds for the panel API too.
 - Reasons and logs never contain a password or key.
@@ -767,6 +770,25 @@ Implementation checklist. Follow the mandatory runtime discovery, transport
 independence, reconciliation and persistence rules in [AGENTS.md](../AGENTS.md).
 
 ### Phase 1 — Entity Manager
+
+- [x] Show devices with their entities below them, child devices under their parent, and entities without
+      a device at the end; group entities by any field instead. A device without entities is listed too.
+- [x] Edit the name, area and labels of devices, alone and in bulk, as declarations in the `registry` section.
+- [x] Choose existing labels for a row, a selection or as a filter. New labels are declared in the configuration.
+- [x] Choose the columns.
+
+A row shows and is filtered by its own labels only; the details of an entity list those of its device
+separately. A label filter finds what has any of the chosen labels. Selecting a device selects the device
+alone: its labels are not those of its entities. What a filter hides is no longer selected.
+
+The details link to Home Assistant's own page of the device and dialog of the entity, in another tab while
+changes are unsaved. Changes wait for Save, except the chosen columns: these apply at once, are the same for all
+administrators, and live in the panel data store as the `views` section. That section is local to the
+installation: no contract may declare it, and neither the export nor the configuration status has it.
+
+A device is declared by a reference that finds it in another home too. The backend says which it has; a
+device without one, such as a service whose only identifier is that of its config entry, cannot be changed
+here. An empty list of labels or a null name takes away what was set in HA; once applied, neither is exported.
 
 - [x] Add an administrator-only standalone Entity Manager page.
 - [x] Discover all entities, including hidden, disabled and unavailable entries,

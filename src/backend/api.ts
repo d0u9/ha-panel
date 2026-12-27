@@ -30,6 +30,10 @@ export const askPublication = (channel: Channel) =>
 export const askValidation = (channel: Channel, block: unknown) =>
   channel.ask({ type: "ha_panel/distribution_validate", block });
 
+/** What a declaration can name each of these devices by. */
+export const askDeviceReferences = (channel: Channel, ids: readonly string[]) =>
+  channel.ask({ type: "ha_panel/device_references", device_ids: ids });
+
 /** Which of these entities the user can switch on and off now. */
 export const askSwitchable = (channel: Channel, ids: readonly string[]) =>
   channel.ask({ type: "ha_panel/switchable", entity_ids: ids });

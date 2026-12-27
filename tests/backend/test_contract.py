@@ -64,12 +64,12 @@ class ContractTest(unittest.TestCase):
         # A MAC names its secret in either case.
         self.credentials({"accounts": PASSWORDS, "esphome": {MAC.upper(): "key"}, "mqtt": {"password": "m-pass"}})
         self.assertEqual(self.problems(), [])
-        self.assertEqual({path.name for path in contract.desired_folder(self.contract).iterdir()}, set(features.DEFINITIONS))
+        self.assertEqual({path.name for path in contract.desired_folder(self.contract).iterdir()}, set(contract.DEFINITIONS))
 
     def test_the_example_is_valid_and_shows_every_section(self):
         example = ROOT / "contracts/example"
         self.assertEqual(contract.check(example), [])
-        self.assertEqual({path.name for path in contract.desired_folder(example).iterdir()}, set(features.DEFINITIONS))
+        self.assertEqual({path.name for path in contract.desired_folder(example).iterdir()}, set(contract.DEFINITIONS))
 
     def test_accounts_must_name_exactly_one_owner(self):
         for accounts, found in (({"bob": ACCOUNTS["bob"]}, 0), ({"alice": ACCOUNTS["alice"], "bob": {"name": "Bob", "group": "owner"}}, 2), ({}, 0)):
@@ -82,6 +82,11 @@ class ContractTest(unittest.TestCase):
         desired = contract.desired_folder(self.contract)
         (desired / "accounts").rename(desired / "acounts")
         self.assertEqual(self.problems(), ["accounts: This section is required.", "acounts: Unknown section."])
+
+    def test_a_local_section_cannot_be_declared(self):
+        self.assertEqual(set(features.DEFINITIONS) - set(contract.DEFINITIONS), {"views"})
+        self.section("views", "table-views.json", {"columns": {}})
+        self.assertEqual(self.problems(), ["views: Unknown section."])
 
     def test_every_invalid_section_is_named(self):
         self.section("http", "other.json", {})

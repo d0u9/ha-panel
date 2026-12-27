@@ -6,7 +6,7 @@ import json
 import re
 
 from .conflicts import KeptCopies, compared
-from .serving import Reply, Route, Stream
+from .serving import Message, Reply, Route, Stream
 from .store import Conflict, InvalidData
 
 BASE = "/api/ha_panel"
@@ -71,6 +71,7 @@ class PanelApi:
             Route("get", f"{BASE}/{{section}}/{{filename}}", self.read, admin=False),
             Route("put", f"{BASE}/{{section}}/{{filename}}", self.save_document),
             Route("put", f"{BASE}/{{section}}", self.save_section, multipart=True),
+            Message("ha_panel/device_references", self.device_references, {"device_ids": [str]}),
             Stream("ha_panel/subscribe", self.listen, admin=False),
             Stream("ha_panel/entity_policy_status", policy_status),
         )
@@ -79,6 +80,9 @@ class PanelApi:
         """Tell send which section changed after each save."""
         self.listeners.add(send)
         return lambda: self.listeners.discard(send)
+
+    async def device_references(self, _caller, device_ids):
+        return await self.home.device_references(device_ids)
 
     @answered
     async def read(self, request):

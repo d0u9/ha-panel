@@ -35,7 +35,7 @@ class Named:
         self.check(name)
         self.writes += 1
         key = re.sub("_+", "_", name.lower().replace(" ", "_"))
-        entry = self.entries[key] = SimpleNamespace(**{self.id_field: key}, name=name, icon=None)
+        entry = self.entries[key] = SimpleNamespace(**{self.id_field: key}, name=name, icon=None, color=None)
         return entry
 
     def async_update(self, key, **fields):
@@ -360,6 +360,22 @@ class RegistryTest(ContractCase):
         await self.start()
         self.assertEqual((self.labels.entries, [json.loads(document)["labels"] for document in self.preserved()]), ({}, [{"label_a": {"name": "Label A", "icon": "mdi:tag"}}]))
 
+    async def test_the_color_of_a_label_is_applied_exported_and_kept_when_the_label_goes(self):
+        labels = {"label_a": {"name": "Label A", "color": "orange"}}
+        self.declare(changed(labels=labels, devices=[]))
+        await self.start()
+        self.assertEqual((self.labels.get("label_a").color, self.runner.pending), ("orange", []))
+        self.labels.get("label_a").color = "#112233"
+        self.assertEqual(json.loads((await self.runner.actual())["registry"])["labels"], {"label_a": {"name": "Label A", "color": "#112233"}})
+        self.declare(changed(labels={}, devices=[]))
+        await self.start()
+        self.assertEqual((self.labels.entries, [json.loads(document)["labels"] for document in self.preserved()]), ({}, [{"label_a": {"name": "Label A", "color": "#112233"}}]))
+
+    async def test_a_color_chosen_in_the_home_is_exported_though_undeclared(self):
+        await self.installed()
+        self.labels.get("label_a").color = "deep-purple"
+        self.assertEqual(json.loads((await self.runner.actual())["registry"])["labels"], {"label_a": {"name": "Label A", "color": "deep-purple"}})
+
     async def test_removals_delete_areas_and_labels_and_reset_devices(self):
         await self.installed()
         self.areas.async_create("area_b")
@@ -455,6 +471,24 @@ class RegistryTest(ContractCase):
         self.declare(changed(labels=labels))
         await self.start()
         self.assertEqual(self.plug().labels, set())
+
+    async def test_the_panel_takes_the_last_label_and_the_name_of_an_undeclared_device_away(self):
+        await self.installed()
+        phone = ("example", "phone")
+        entry = self.devices.entries[phone] = SimpleNamespace(id="phone-1", name_by_user="Example Phone", area_id=None, labels={"label_a"}, identifiers={phone}, connections=set())
+        cleared = {"ref": {"identifier": list(phone)}, "labels": [], "name": None}
+        self.store.save("registry", "registry.json", json.dumps(changed(devices=[PLUG, cleared])).encode(), self.store.read("registry", "registry.json")[1])
+        await self.runner.saved("registry")
+        self.assertEqual((entry.labels, entry.name_by_user, self.runner.pending), (set(), None, []))
+        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [PLUG])
+
+    async def test_a_device_is_named_by_the_references_another_home_finds_it_by(self):
+        phone = ("example", "phone")
+        self.devices.entries[phone] = SimpleNamespace(id="phone-1", identifiers={phone}, connections=set())
+        self.devices.entries["example", "entry-1"] = SimpleNamespace(id="service-1", identifiers={("example", "entry-1")}, connections=set())
+        self.devices.async_get = lambda key: next((entry for entry in self.devices.entries.values() if entry.id == key), None)
+        home = self.panel.Home(self.hass)
+        self.assertEqual(await home.device_references(["phone-1", "service-1", "gone"]), {"phone-1": [{"identifier": list(phone)}], "service-1": []})
 
     async def test_a_label_that_is_missing_sets_nothing_of_the_device(self):
         self.plug()

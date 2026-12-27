@@ -1,6 +1,6 @@
 {
   "areas": { "living_room": { "name": "Living room", "icon": "mdi:sofa" } },
-  "labels": { "battery": { "name": "Battery" } },
+  "labels": { "battery": { "name": "Battery", "icon": "mdi:battery", "color": "orange" } },
   "devices": [
     {
       "ref": { "connection": ["mac", "02:00:00:00:00:0a"] },

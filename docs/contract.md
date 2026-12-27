@@ -29,6 +29,9 @@ is a complete, invented contract; a test keeps it valid.
   `admin`, `read-only` and `user`. On an existing installation it is the account HA already has as
   its owner; another one is refused.
 - Every other section is optional. Without its folder a section is not managed.
+- A label may have an `icon` and a `color`: the name of a color of HA's theme, such as `orange` or
+  `deep-purple`, or `#rrggbb`. An area may have an `icon`.
+- `views` is the panel's own, local to an installation; a contract that has it is refused.
 - An unknown section folder is refused, so a misspelt name cannot be ignored silently. Files directly
   in `desired/` are ignored: an export has some.
 - Every automation and scene has an `id` of its own. Only the declared entries are changed in HA's files;

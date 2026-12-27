@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
+from . import features
 from .credentials import read_credentials
-from .features import DEFINITIONS
-from .store import PanelStore, error_text
+from .store import PanelStore, declarable, error_text
+
+DEFINITIONS = declarable(features.DEFINITIONS)
 
 
 def desired_folder(contract):

@@ -51,7 +51,7 @@ async def ensure_named(entries, hass, wanted):
         fields = None
         create_named(entries, hass, wanted)
     current = get(wanted.id)
-    changed = {field: getattr(wanted, field) for field in ("name", "icon")
+    changed = {field: getattr(wanted, field) for field in set(wanted._fields) - {"id", "fields"}
                if (fields is None or field in fields) and getattr(current, field) != getattr(wanted, field)}
     if changed:
         registry.async_update(wanted.id, **changed)
@@ -60,7 +60,7 @@ async def ensure_named(entries, hass, wanted):
 async def look_named(entries, hass, wanted):
     _, get, _, _ = entries(hass)
     current = get(wanted.id)
-    return current and type(wanted)(wanted.id, current.name, current.icon)
+    return current and type(wanted)(wanted.id, **{field: getattr(current, field) for field in set(wanted._fields) - {"id", "fields"}})
 
 
 async def drop_named(entries, hass, wanted):
@@ -116,6 +116,12 @@ async def devices_with_label(hass, label):
     registry = device_registry.async_get(hass)
     found = [(entry, references(hass, registry, entry)) for entry in device_registry.async_entries_for_label(registry, label.id)]
     return [Device(refs[0], {"labels": settings_of(entry)["labels"]}, tuple(refs[1:])) for entry, refs in found if refs]
+
+
+async def device_references(hass, device_ids):
+    """Return {device ID: the references a declaration can name it by}, the preferred one first, of the devices the home has."""
+    registry = device_registry.async_get(hass)
+    return {device_id: references(hass, registry, entry) for device_id in device_ids if (entry := registry.async_get(device_id))}
 
 
 def references(hass, registry, entry):

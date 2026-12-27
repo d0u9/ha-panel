@@ -9,11 +9,20 @@ import {
 import type { RegistryModel } from "../../data/registry-model";
 import text from "./en.json";
 
-export function entityRows(entities: Entities, registry: RegistryModel, format?: EntityFormatter) {
+export function entityRows(
+  entities: Entities,
+  registry: RegistryModel,
+  format?: EntityFormatter,
+  settings: (id: string) => EntitySettings | undefined = () => undefined,
+) {
   return Array.from(new Set([...registry.entityIds(), ...Object.keys(entities)]), (id) => {
     const entry = registry.entity(id);
     const live = entities[id];
-    const tags = registry.tags(id).map((label) => label.name);
+    const ref = referenceFor(id, registry);
+    const authored = settings(id);
+    const labelIds = authored?.labels ?? entry?.labels ?? [];
+    const ownLabels = registry.labels(labelIds);
+    const tags = ownLabels.map((label) => label.name);
     const availability = !live
       ? text.missing
       : live.unavailable
@@ -22,11 +31,19 @@ export function entityRows(entities: Entities, registry: RegistryModel, format?:
     return {
       id,
       entry,
-      ref: referenceFor(id, registry),
+      ref,
+      key: referenceKey(ref),
+      /** Whether settings, labels included, can be declared of it. */
+      settable: !!entry && ref.entityId === undefined,
+      deviceId: entry?.deviceId,
+      labelIds,
+      ownLabels,
       name: entry?.name ?? live?.name ?? entry?.originalName ?? id,
       integration: entry?.platform ?? text.unregistered,
       device: registry.device(id)?.name ?? text.none,
-      area: registry.area(id)?.name ?? text.none,
+      area:
+        (authored?.area_id ? registry.areaName(authored.area_id) : registry.area(id)?.name) ??
+        text.none,
       floor: registry.floor(id)?.name ?? text.none,
       category: entry?.entityCategory ?? text.none,
       type: entityDomain(id),
@@ -73,6 +90,16 @@ export function unresolvedRules(rules: readonly EntityRule[], rows: readonly Ent
   return rules.filter((rule) => !current.has(referenceKey(rule.ref)));
 }
 
+const inOrder = (value: unknown) =>
+  JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
+
+/** The names of the declared settings that the home has otherwise. */
+export function differing<T extends object>(declared: T, current: T) {
+  return (Object.keys(declared) as (keyof T & string)[]).filter(
+    (key) => inOrder(declared[key]) !== inOrder(current[key]),
+  );
+}
+
 export function pendingSettings(row: EntityRow, settings?: EntitySettings) {
   const entry = row.entry;
   if (!entry || !settings) return [];
@@ -80,18 +107,12 @@ export function pendingSettings(row: EntityRow, settings?: EntitySettings) {
     name: entry.name ?? null,
     icon: entry.icon ?? null,
     area_id: entry.areaId ?? null,
-    labels: [...entry.labels].sort(),
+    labels: [...entry.labels],
     hidden_by: (entry.hiddenBy as "user") ?? null,
     disabled_by: (entry.disabledBy as "user") ?? null,
     new_entity_id: row.id,
   };
-  return (Object.keys(settings) as (keyof EntitySettings)[]).filter((key) => {
-    const value = settings[key];
-    return (
-      JSON.stringify(Array.isArray(value) ? [...value].sort() : value) !==
-      JSON.stringify(current[key])
-    );
-  });
+  return differing(settings, current);
 }
 
 /** The rows whose ID, fields or state contain the search, limited to one encoded facet if given. */

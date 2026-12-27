@@ -36,6 +36,13 @@ function identifiers(value: unknown) {
   };
 }
 
+/** A label's color is written out or names one of Home Assistant's theme, whose variables reach the panel. */
+function labelColor(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  if (/^#[0-9a-f]{3,8}$/i.test(value)) return value;
+  return /^[a-z]+(?:-[a-z]+)*$/.test(value) ? `var(--${value}-color)` : undefined;
+}
+
 export const registryDefinitions: {
   [K in RegistryKind]: {
     command: string;
@@ -107,6 +114,7 @@ export const registryDefinitions: {
       records(data, (row) => ({
         id: requiredString(row.label_id),
         name: requiredString(row.name),
+        color: labelColor(row.color),
       })),
   },
 };

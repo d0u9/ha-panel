@@ -320,7 +320,7 @@ In the backend only `integration/ha_panel/store.py` writes, moves or deletes fil
   store of its own, and nothing is kept in browser storage, in per-user HA
   data or in a second file or key. HA-owned native YAML documents are the declared exception;
   panel data has only the record of what was declared and applied in them. What the user looks at (open
-  view, sorting, search, scroll position, open dialog) is no panel data: `src/core/view-state.ts` alone puts
+  view, sorting, search, scroll position, open dialog) is no panel data, except the columns of a table, which administrators share: `src/core/view-state.ts` alone puts
   it in the browser's own history entry (`history.state`), where going back finds it. It may be lost at any time.
 - **One module writes the store.** One backend module, `integration/ha_panel/store.py`, owns its location, validation, reads and atomic conditional writes. The frontend data layer owns API access. Subpages declare their
   section and never write it themselves. Only administrators save, and Home
@@ -375,7 +375,7 @@ registry).
   panel's terms and mechanisms and import nothing of the panel. `store.py` owns files and knows no
   feature. `ha/` imports only `wanted.py` and `serving.py`. A feature module (`environment.py`,
   `entity_policy.py`, `registry_policy.py`, `http_policy.py`, `accounts.py`, `devices.py`,
-  `integrations.py`, `native_yaml.py`) owns its section: its rules, its `Section` and its
+  `integrations.py`, `native_yaml.py`, `views.py`) owns its section: its rules, its `Section` and its
   reconciler; a change-driven one (`accounts.py`, `registry_policy.py`, `entity_policy.py`,
   `devices.py`, `integrations.py`, `http_policy.py`, `native_yaml.py`) has `Items` in place of a
   reconciler.

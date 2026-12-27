@@ -35,12 +35,17 @@ export interface AreaRegistryEntry extends NamedReference {
   labels: readonly string[];
 }
 
+export interface LabelRegistryEntry extends NamedReference {
+  /** As CSS writes it. */
+  color?: string;
+}
+
 export interface RegistryEntries {
   entities: readonly EntityRegistryEntry[];
   devices: readonly DeviceRegistryEntry[];
   areas: readonly AreaRegistryEntry[];
   floors: readonly NamedReference[];
-  labels: readonly NamedReference[];
+  labels: readonly LabelRegistryEntry[];
 }
 
 export type RegistryKind = keyof RegistryEntries;

@@ -136,11 +136,13 @@
   "labels": [
     {
       "label_id": "comfort",
-      "name": "Comfort"
+      "name": "Comfort",
+      "color": "#3f8f5f"
     },
     {
       "label_id": "monitoring",
-      "name": "Monitoring"
+      "name": "Monitoring",
+      "color": "deep-purple"
     }
   ],
   "floors": [

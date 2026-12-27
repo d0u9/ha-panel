@@ -9,6 +9,9 @@ from .wanted import Area, Device, Label
 SECTION = "registry"
 FILE = "registry.json"
 EMPTY = b'{"areas": {}, "labels": {}, "devices": []}'
+# What an area and a label have besides a name.
+AREA_LOOKS = ("icon",)
+LABEL_LOOKS = ("icon", "color")
 DEVICE_REFS = {"identifier", "connection"}
 
 
@@ -17,9 +20,9 @@ def decode_registry(content):
         document = json.loads(content)
         if set(document) != {"areas", "labels", "devices"}:
             raise ValueError()
-        for entries in (document["areas"], document["labels"]):
+        for entries, looks in ((document["areas"], AREA_LOOKS), (document["labels"], LABEL_LOOKS)):
             for key, entry in entries.items():
-                if not valid_string(key, r"[a-z0-9_]+") or not valid_named(entry):
+                if not valid_string(key, r"[a-z0-9_]+") or not valid_named(entry, looks):
                     raise ValueError()
         seen = set()
         for device in document["devices"]:
@@ -29,11 +32,12 @@ def decode_registry(content):
         raise InvalidData("Invalid registry configuration.") from error
 
 
-def valid_named(entry):
+def valid_named(entry, looks):
     return (
-        set(entry) <= {"name", "icon"}
+        set(entry) <= {"name", *looks}
         and isinstance(entry["name"], str) and entry["name"].strip() != ""
         and isinstance(entry.get("icon", ""), str)
+        and ("color" not in entry or valid_string(entry["color"], r"#[0-9a-fA-F]{6}|[a-z]+(-[a-z]+)*"))
     )
 
 
@@ -45,12 +49,13 @@ def validate_device(device, seen):
     if (kind, *pair) in seen or set(device) - {"ref", "name", "area_id", "labels"} or set(device) == {"ref"}:
         raise ValueError()
     seen.add((kind, *pair))
-    if "name" in device and not (isinstance(device["name"], str) and device["name"].strip()):
+    # None gives the device its own name back, also when the other one was set in the home.
+    if device.get("name") is not None and not (isinstance(device["name"], str) and device["name"].strip()):
         raise ValueError()
     if "area_id" in device and device["area_id"] is not None and not valid_string(device["area_id"], r"[a-z0-9_]+"):
         raise ValueError()
-    # Without a label a device has no such field.
-    if "labels" in device and not (isinstance(device["labels"], list) and device["labels"] and all(valid_string(label, r"[a-z0-9_]+") for label in device["labels"])):
+    # An empty list takes the labels away that were set in the home; an export has no such field.
+    if "labels" in device and not (isinstance(device["labels"], list) and all(valid_string(label, r"[a-z0-9_]+") for label in device["labels"])):
         raise ValueError()
 
 
@@ -70,7 +75,7 @@ def decode(content):
 
 def device_item(device):
     """The order of the labels, and one named twice, mean nothing."""
-    return {name: sorted(set(value)) if name == "labels" else value for name, value in device.items() if name != "ref"}
+    return {name: sorted(set(value)) or None if name == "labels" else value for name, value in device.items() if name != "ref"}
 
 
 def device_key(ref):
@@ -121,8 +126,9 @@ def belonging(device):
 
 
 def changes(before, after):
-    """Removing an area or label removes its icon too, though only its name was declared."""
-    return [change._replace(before={"icon": None} | change.before) if change.after is None and not change.key.startswith("device/") else change
+    """Removing an area or label removes its looks too, though only its name was declared."""
+    looks = {"area": AREA_LOOKS, "label": LABEL_LOOKS, "device": ()}
+    return [change._replace(before=dict.fromkeys(looks[change.key.partition("/")[0]]) | change.before) if change.after is None else change
             for change in item_changes(before, after)]
 
 
@@ -132,13 +138,16 @@ def wanted(change, _secrets):
     if kind == "device":
         whole = change.before is None or change.after is None
         return Device(device_ref(name), item if whole else {field: item.get(field) for field in change.fields})
-    return {"area": Area, "label": Label}[kind](name, item.get("name"), item.get("icon"), change.fields)
+    if kind == "area":
+        return Area(name, item.get("name"), item.get("icon"), change.fields)
+    return Label(name, item.get("name"), item.get("icon"), change.fields, item.get("color"))
 
 
 def fields(found):
     if isinstance(found, Device):
         return found.settings
-    return {"name": found.name, "icon": found.icon}
+    looks = AREA_LOOKS if isinstance(found, Area) else LABEL_LOOKS
+    return {field: getattr(found, field) for field in ("name", *looks)}
 
 
 ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, belonging=belonging, unique=lambda key: None if key.startswith("device/") else "name",

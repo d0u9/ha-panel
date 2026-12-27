@@ -1,6 +1,11 @@
 import { groupBy } from "../core/group";
 import { compareNamed, type NamedReference } from "../core/reference";
-import type { DeviceRegistryEntry, EntityRegistryEntry, RegistryEntries } from "../core/registry";
+import type {
+  DeviceRegistryEntry,
+  EntityRegistryEntry,
+  LabelRegistryEntry,
+  RegistryEntries,
+} from "../core/registry";
 
 function index<T extends { id: string }>(records: readonly T[]) {
   return new Map(records.map((record) => [record.id, record]));
@@ -31,13 +36,26 @@ function areaResolver(
   };
 }
 
+/** The devices an integration registered, by name, each with the IDs of its enabled entities. */
+function integrationDevices({ devices, entities }: RegistryEntries, integration: string) {
+  const byDevice = groupBy(entities, ({ deviceId }) => deviceId);
+  return devices
+    .filter((device) => device.integrationDomains.includes(integration))
+    .map((device) => ({
+      device,
+      entityIds: (byDevice.get(device.id) ?? [])
+        .filter(({ disabledBy }) => !disabledBy)
+        .map(({ id }) => id),
+    }))
+    .sort((left, right) => compareNamed(left.device, right.device));
+}
+
 export function createRegistryModel(entries: RegistryEntries) {
   const entities = index(entries.entities);
   const devices = index(entries.devices);
   const areas = index(entries.areas);
   const floors = index(entries.floors);
   const labels = index(entries.labels);
-  const byDevice = groupBy(entries.entities, ({ deviceId }) => deviceId);
   const areaId = areaResolver(entities, devices);
 
   return {
@@ -50,19 +68,14 @@ export function createRegistryModel(entries: RegistryEntries) {
       return device && `${device}/${entity.uniqueOnDevice}`;
     },
     entityIds: () => Array.from(entities.keys()),
+    devices: () => entries.devices,
+    areaName: (id: string) => named(id, areas).name,
+    /** These labels by name; one the home no longer has is called by its ID. */
+    labels: (ids: readonly string[]): LabelRegistryEntry[] =>
+      ids.map((id) => labels.get(id) ?? { id, name: id }).sort(compareNamed),
     areaOptions: () => Array.from(areas.values()),
     labelOptions: () => Array.from(labels.values()),
-    devicesForIntegration(integration: string) {
-      return Array.from(devices.values())
-        .filter((device) => device.integrationDomains.includes(integration))
-        .map((device) => ({
-          device,
-          entityIds: (byDevice.get(device.id) ?? [])
-            .filter(({ disabledBy }) => !disabledBy)
-            .map(({ id }) => id),
-        }))
-        .sort((left, right) => compareNamed(left.device, right.device));
-    },
+    devicesForIntegration: (integration: string) => integrationDevices(entries, integration),
     area(entityId: string) {
       const id = areaId(entityId);
       return id ? named(id, areas) : undefined;

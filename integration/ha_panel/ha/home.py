@@ -83,6 +83,10 @@ class Home:
         """Return those of the entity IDs that this user can switch on and off now."""
         return await switches.switchable(self.hass, user_id, entity_ids)
 
+    async def device_references(self, device_ids):
+        """Return {device ID: its references}; a device that no other home could find again has none."""
+        return await registries.device_references(self.hass, device_ids)
+
     async def read(self, kind):
         """Return every object of this kind the home has."""
         return await KINDS[kind].read(self.hass)

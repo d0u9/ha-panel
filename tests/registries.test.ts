@@ -210,3 +210,18 @@ it("discovers mobile app registrations by integration identifiers, including dev
     registryDefinitions.devices.decode([{ id: "example", identifiers: [["mobile_app"]] }]),
   ).toThrow();
 });
+
+it("reads a label's color as CSS writes it, and leaves out what is none", () => {
+  const colors = ["#3f8f5f", "deep-purple", null, "red;x", "url(x)"].map((color, index) => ({
+    label_id: `label-${index}`,
+    name: "Example",
+    color,
+  }));
+  expect(registryDefinitions.labels.decode(colors).map(({ color }) => color)).toEqual([
+    "#3f8f5f",
+    "var(--deep-purple-color)",
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});

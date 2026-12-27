@@ -50,8 +50,15 @@ class Section(NamedTuple):
     external_path: Path | None = None
     # Whether a contract without it is incomplete.
     required: bool = False
+    # Whether it only eases work in this installation: no contract declares it, and neither an export nor the status has it.
+    local: bool = False
     # How its items are compared and applied, for a section applied change by change.
     items: object | None = None
+
+
+def declarable(sections):
+    """Return those of the sections that a contract may declare."""
+    return {name: section for name, section in sections.items() if not section.local}
 
 
 APPLIED_FILE = ".applied-desired.json"
@@ -106,6 +113,10 @@ class PanelStore:
         self.sections = sections
         self.lock = RLock()
         self.record = None
+
+    def portable(self):
+        """The sections a contract may declare and an export has."""
+        return declarable(self.sections)
 
     def path(self, section, filename):
         definition = self.sections.get(section)
@@ -244,7 +255,7 @@ class PanelStore:
                 applied, unreadable = self.applied(), {}
             except (OSError, ValueError):
                 applied, unreadable = {}, {"error": "The applied configuration record could not be read."}
-            return {section: unreadable | self.status(section, applied) for section in self.sections}
+            return {section: unreadable | self.status(section, applied) for section in self.portable()}
 
     def status(self, section, applied):
         conflicts = self.conflict_versions(section)
@@ -331,7 +342,7 @@ class PanelStore:
             except (OSError, ValueError) as error:
                 applied = {}
                 report[APPLIED_FILE] = SectionResult.failure(error)
-            for section in (name for name, definition in self.sections.items() if not definition.items):
+            for section in (name for name, definition in self.sections.items() if not definition.items and not definition.local):
                 try:
                     result = self.apply_package_section(section, Path(desired) / section, applied)
                     if result:
@@ -480,11 +491,11 @@ class PanelStore:
 
     def export_package(self, section=None, actual=None, left_out=None):
         """Pack one section or all; actual gives the documents of sections whose values the home has, left_out what an export cannot have."""
-        if section is not None and section not in self.sections:
+        if section is not None and section not in self.portable():
             raise FileNotFoundError(section)
         with self.lock:
             sections, errors = {}, {}
-            for name in self.sections if section is None else (section,):
+            for name in self.portable() if section is None else (section,):
                 try:
                     files = self.section_files(name)
                     # What others refer to may be all of a section that has no file yet.

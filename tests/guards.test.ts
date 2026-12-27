@@ -136,13 +136,18 @@ it("keeps HA state interpretation and raw entity metadata in the compatibility l
 
 it("resolves entity targets at runtime and keeps service calls out of the browser", () => {
   const literalEntity = /(["'`])([a-z0-9_]+\.[a-z0-9_]+)\1/g;
+  // Names of documents that read like an entity.
+  const files: Record<string, string> = {
+    "pages/environment/adapters/homedash.ts": "layout.json",
+    "data/device-rules.ts": "registry.json",
+  };
   const rawService = /["']call_service["']/;
   expect(
     sources
       .filter(
         ({ file, code }) =>
           Array.from(code.matchAll(literalEntity), (match) => match[2]).some(
-            (value) => file !== "pages/environment/adapters/homedash.ts" || value !== "layout.json",
+            (value) => value !== files[file],
           ) ||
           rawService.test(code) ||
           /\.\s*callService\s*\(/.test(code),

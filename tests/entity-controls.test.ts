@@ -6,7 +6,7 @@ import { decodeSwitchable } from "../src/backend/use-switches";
 import { entityOn } from "../src/binding/state";
 import type { BackendMessage, Channel } from "../src/core/channel";
 import { createRegistryModel } from "../src/data/registry-model";
-import { devicePath } from "../src/ha/devices";
+import { devicePath, entityPath } from "../src/ha/devices";
 import { toEntity } from "../src/ha/entity";
 import { DeviceSettings } from "../src/pages/environment/detail/DeviceSettings";
 import { isOpenDialog } from "../src/pages/environment/detail/EntityInteractions";
@@ -104,5 +104,8 @@ it("names each device of a marker once, in order, and links to its page", () => 
     { id: "device-a", name: "Example A" },
     { id: "device-b", name: "Example B" },
   ]);
+  expect(entityPath("sensor.example_a")).toBe(
+    "/config/entities?more-info-entity-id=sensor.example_a&more-info-view=settings",
+  );
   expect(devicePath("device/a")).toBe("/config/devices/device/device%2Fa");
 });

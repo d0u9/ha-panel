@@ -454,6 +454,169 @@
     background: var(--panel-accent-soft);
     color: var(--panel-accent);
   }
+
+  /* A floating panel beside the control that opened it. */
+  .panel-popover {
+    @apply fixed inset-auto m-0 w-80 max-w-[calc(100vw-1rem)] border border-divider bg-surface p-0 text-left font-normal whitespace-normal text-content;
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-popover-shadow);
+  }
+
+  .panel-option {
+    @apply flex min-h-8 cursor-pointer items-center gap-2.5 px-2 text-control;
+    border-radius: var(--panel-radius-sm);
+  }
+
+  .panel-option:is(:hover, :focus-within) {
+    background: var(--panel-accent-soft);
+  }
+
+  .label-chip {
+    @apply inline-block max-w-40 shrink-0 truncate border border-divider bg-surface px-1.5 text-xs leading-5 font-normal;
+    border-radius: var(--panel-radius-sm);
+  }
+
+  /* The color helps to find a label again; its name says which one it is. */
+  .label-chip[data-color] {
+    border-color: var(--label-color, var(--panel-divider));
+    background: color-mix(in srgb, var(--label-color, transparent) 18%, var(--panel-surface));
+  }
+
+  .label-chip[data-color]::before {
+    @apply mr-1.5 inline-block size-2.5 rounded-full border border-content align-baseline;
+    background: var(--label-color, transparent);
+    content: "";
+  }
+
+  .selection-bar {
+    @apply flex flex-wrap items-center gap-2 border border-accent px-3 py-1.5;
+    border-radius: var(--panel-radius);
+    background: var(--panel-accent-soft);
+  }
+
+  /* The header and the names stay in sight while the table scrolls either way. */
+  .entity-table__frame {
+    @apply flex min-w-0 flex-1 overflow-hidden border border-divider bg-surface;
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-shadow);
+  }
+
+  .entity-table {
+    @apply w-full border-separate border-spacing-0 text-left text-control;
+  }
+
+  .entity-table :is(th, td) {
+    @apply border-b border-divider bg-surface px-2.5 py-1 whitespace-nowrap;
+  }
+
+  .entity-table tbody tr {
+    @apply h-12;
+  }
+
+  .entity-table thead th {
+    @apply sticky top-0 z-20 h-7 font-semibold text-muted;
+  }
+
+  .entity-table thead tr + tr th {
+    @apply top-7 text-xs;
+  }
+
+  .entity-table .entity-table__name {
+    @apply sticky left-0 z-10 w-96 max-w-96 min-w-96 border-r font-medium;
+  }
+
+  .entity-table thead .entity-table__name {
+    @apply z-30;
+  }
+
+  .entity-table__name > [data-depth="1"] {
+    @apply pl-5;
+  }
+
+  .entity-table__name > [data-depth="2"] {
+    @apply pl-10;
+  }
+
+  .entity-table .entity-table__switches {
+    @apply w-16 px-0 text-center;
+  }
+
+  .entity-table__switches:is([colspan], :nth-last-child(3)) {
+    @apply border-l;
+  }
+
+  .entity-table__switches > label {
+    @apply grid h-9 cursor-pointer place-items-center;
+  }
+
+  .entity-table__switches[data-idle] > label {
+    @apply opacity-40;
+  }
+
+  .entity-table :is(.entity-table__device, .entity-table__group) > :is(th, td) {
+    @apply bg-panel;
+  }
+
+  .entity-table :is(.entity-table__device, .entity-table__group) > th {
+    @apply font-semibold;
+  }
+
+  .entity-table tbody tr:hover > :is(th, td) {
+    background: color-mix(in srgb, var(--panel-accent-soft) 45%, var(--panel-surface));
+  }
+
+  .entity-table tbody tr[data-selected] > :is(th, td) {
+    background: var(--panel-accent-soft);
+  }
+
+  .entity-table__fold {
+    @apply grid size-6 shrink-0 place-items-center text-muted;
+  }
+
+  button.entity-table__fold {
+    @apply cursor-pointer;
+  }
+
+  .entity-table__fold[aria-expanded="true"] svg {
+    @apply rotate-90;
+  }
+
+  .entity-table__open {
+    @apply min-w-0 cursor-pointer truncate text-left;
+  }
+
+  .entity-table__open:hover {
+    @apply text-accent underline;
+  }
+
+  .entity-table__labels {
+    @apply flex min-h-8 w-full min-w-32 cursor-pointer items-center gap-1 border border-transparent px-1.5 disabled:cursor-not-allowed;
+    border-radius: var(--panel-radius-sm);
+  }
+
+  .entity-table__labels:enabled:hover {
+    @apply border-accent;
+  }
+
+  .entity-detail {
+    @apply grid shrink-0 content-start gap-4 overflow-auto border border-divider bg-surface p-5;
+    width: min(34rem, 45%);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-shadow);
+  }
+
+  @media (max-width: 800px) {
+    .entity-table .entity-table__name {
+      @apply w-56 max-w-56 min-w-56;
+    }
+
+    /* Over the lower part of the table. */
+    .entity-detail {
+      @apply absolute inset-x-0 bottom-0 z-40 h-5/6 w-auto;
+      box-shadow: var(--panel-popover-shadow);
+    }
+  }
+
   .reading-list {
     @apply grid w-full gap-3;
     container: reading-list / inline-size;
