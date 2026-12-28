@@ -232,22 +232,19 @@ class PanelStore:
     def conflict_versions(self, section):
         return sorted(path.stem for path in self.conflict_folder(section).glob("*.zip"))
 
-    def section_status(self, section, applied, files, desired=None, include_conflicts=True):
-        """Compute configuration status from the last applied and actual revisions."""
+    def content_revision(self, section, files):
+        """Identify what the files say: the panel and the configuration repository lay a document out differently."""
+        document = self.sections[section].document
+        try:
+            said = {document: json.dumps(json.loads(files[document]), sort_keys=True).encode()}
+        except (KeyError, ValueError):
+            said = {}
+        return package_revision(files | said)
+
+    def is_edited(self, section, applied, files):
+        """Whether the files say something else than what was last applied."""
         record = self.applied_record(applied, section)
-        actual = package_revision(files)
-        baseline = record and record["actual"]
-        if include_conflicts and self.conflict_versions(section):
-            return "conflict"
-        if desired is not None and actual == desired:
-            return "consistent"
-        if baseline is None:
-            return "modified" if files else "consistent"
-        if baseline == actual:
-            return "consistent"
-        if desired is not None and desired != record["desired"]:
-            return "conflict"
-        return "modified"
+        return bool(files) if record is None else record["actual"] != self.content_revision(section, files)
 
     def statuses(self):
         with self.lock:
@@ -263,7 +260,7 @@ class PanelStore:
             files = self.section_files(section)
             if self.sections[section].items:
                 return {"status": self.items_status(section, files, conflicts), "conflicts": conflicts}
-            return {"status": self.section_status(section, applied, files), "conflicts": conflicts}
+            return {"status": "conflict" if conflicts else "modified" if self.is_edited(section, applied, files) else "consistent", "conflicts": conflicts}
         except (OSError, ValueError) as error:
             return {"status": "conflict" if conflicts else "modified", "conflicts": conflicts,
                     "error": error_text(error)}
@@ -456,13 +453,13 @@ class PanelStore:
         referenced = self.check_package(section, files)
         actual = self.section_files(section)
         target = {name: value for name, value in files.items() if name in (document, referenced)}
-        status = self.section_status(section, applied, actual, package_revision(target), include_conflicts=False)
-        if actual != target and status in ("modified", "conflict"):
+        content = self.content_revision(section, target)
+        if self.is_edited(section, applied, actual) and self.content_revision(section, actual) != content:
             self.preserve_conflict(section, actual, REPLACED)
         previous_content = actual.get(document, definition.default)
         expected = revision(previous_content) if previous_content is not None else None
         self.save_section(section, files, expected)
-        applied[section] = {"desired": digest, "actual": package_revision(target)}
+        applied[section] = {"desired": digest, "actual": content}
         self.write_applied(applied)
         return SectionResult("applied")
 

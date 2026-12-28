@@ -268,6 +268,37 @@ class DesiredPackageTest(unittest.TestCase):
         self.assertEqual(self.store.apply_desired(self.desired.parent)["environment"].state, "applied")
         self.assertEqual(json.loads(self.store.read("environment", "layout.json")[0])["items"][0]["x"], 0.25)
 
+    def save_layout(self, document):
+        self.store.save("environment", "layout.json", json.dumps(document, indent=2).encode(),
+                        self.store.current_revision("environment", "layout.json"))
+
+    def test_an_edit_that_comes_back_in_another_layout_is_no_conflict(self):
+        self.store.apply_desired(self.desired.parent)
+        edited = json.loads(self.layout)
+        edited["items"][0]["x"] = 0.5
+        self.save_layout(edited)
+        (self.desired / "layout.json").write_bytes(json.dumps(edited).encode())
+        self.assertEqual(self.store.apply_desired(self.desired.parent)["environment"].state, "applied")
+        self.assertEqual(self.store.statuses()["environment"], {"status": "consistent", "conflicts": []})
+
+    def test_an_edit_taken_back_is_no_edit(self):
+        self.store.apply_desired(self.desired.parent)
+        edited = json.loads(self.layout)
+        edited["items"][0]["x"] = 0.5
+        self.save_layout(edited)
+        self.assertEqual(self.store.statuses()["environment"]["status"], "modified")
+        self.save_layout(json.loads(self.layout))
+        self.assertEqual(self.store.statuses()["environment"]["status"], "consistent")
+
+    def test_an_edit_is_kept_when_only_the_image_of_the_package_changes(self):
+        self.store.apply_desired(self.desired.parent)
+        edited = json.loads(self.layout)
+        edited["items"][0]["x"] = 0.5
+        self.save_layout(edited)
+        (self.desired / "floorplan.svg").write_text("<svg></svg>")
+        self.store.apply_desired(self.desired.parent)
+        self.assertEqual(self.store.statuses()["environment"]["status"], "conflict")
+
     def test_conflict_survives_export_and_restart_until_resolved(self):
         self.store.apply_desired(self.desired.parent)
         edited = json.loads(self.layout)

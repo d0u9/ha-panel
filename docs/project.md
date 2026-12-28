@@ -221,7 +221,8 @@ panel save ---------------------------^
 - **Each change is applied once.** After that HA may be edited freely. A device that is not
   discovered yet stays pending until it appears, is set once and is then left alone.
 - **The contract wins a conflict.** There is one when the contract changes or removes something that
-  was also edited in HA or the panel. The displaced version goes to `data/.conflicts/` first. A home
+  was also edited in HA or the panel. The displaced version goes to `data/.conflicts/` first; an edit
+  that the contract has too displaces nothing, however the file is laid out. A home
   that had no owner at this start was not edited: its own default areas are replaced without a copy.
   After an item failed, what differs from what the failed attempt left is an edit, and is preserved.
 - **A failed or interrupted item stays pending.** The record changes per item, after it succeeded
