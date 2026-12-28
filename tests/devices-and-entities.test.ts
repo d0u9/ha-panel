@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import { sharedAnswer } from "../src/backend/shared-answer";
 import { decodeReferences } from "../src/backend/use-device-references";
 import type { Channel } from "../src/core/channel";
-import { toggled } from "../src/core/toggled";
 import {
   changeDevice,
   type DeviceReference,
@@ -13,11 +12,13 @@ import {
   validDeviceReference,
 } from "../src/data/device-rules";
 import { createRegistryModel } from "../src/data/registry-model";
-import { viewsSource } from "../src/data/use-columns";
+import { storeColumns, viewsSource } from "../src/data/use-columns";
+import { draftAfterSave } from "../src/data/use-draft";
 import { shownColumns } from "../src/pages/entity-manager/columns";
 import { deviceRows, deviceValue, pendingDevice } from "../src/pages/entity-manager/devices";
 import { deviceLines, entityLines, noFilter } from "../src/pages/entity-manager/lines";
 import { entityRows } from "../src/pages/entity-manager/model";
+import { toggled } from "../src/pages/entity-manager/toggled";
 import type { SortState } from "../src/theme/sort";
 
 const device = (id: string, more: object = {}) => ({
@@ -213,4 +214,40 @@ it("adds a chosen value once and takes it out", () => {
   expect(toggled(["a"], "b", true)).toEqual(["a", "b"]);
   expect(toggled(["a"], "a", true)).toEqual(["a"]);
   expect(toggled(["a", "b"], "a", false)).toEqual(["b"]);
+});
+
+it("keeps what was saved, under its new version, until the saved document can be read", () => {
+  const folder = new URL("https://example.test/");
+  const ready = { status: "ready", value: "saved", folder } as const;
+  expect(draftAfterSave(ready, "draft", "2")).toBeUndefined();
+  const failed = { status: "error", message: "away" } as const;
+  expect(draftAfterSave(failed, "draft", "2")).toEqual({ value: "draft", version: "2" });
+});
+
+it("replaces a choice of columns only once the saved ones can be read", async () => {
+  const folder = new URL("https://example.test/");
+  const file = "table-views.json";
+  const value = { columns: { other: ["area"] } };
+  const ready = { status: "ready", value, folder, versions: { [file]: "1" } } as const;
+  const failed = { status: "error", message: "away" } as const;
+  const saved: string[] = [];
+  const store = (...replies: Awaited<ReturnType<Parameters<typeof storeColumns>[0]["reload"]>>[]) =>
+    storeColumns(
+      {
+        reload: async () => replies.shift() ?? failed,
+        save: async (_folder, _file, content) => {
+          saved.push(content);
+          return "2";
+        },
+      },
+      "example",
+      ["state"],
+      "not saved",
+    );
+  expect(await store(ready, ready)).toBe(true);
+  expect(JSON.parse(saved[0])).toEqual({ columns: { other: ["area"], example: ["state"] } });
+  expect(await store(ready, failed)).toBe(false);
+  expect(await store({ ...ready, versions: undefined })).toBe(false);
+  expect(saved).toHaveLength(2);
+  await expect(store(failed)).rejects.toThrow("not saved");
 });

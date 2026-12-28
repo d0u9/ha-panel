@@ -105,7 +105,7 @@ surface borders and dividers fine and consistent.
 | Device settings       | `DeviceLinks` (`src/theme/DeviceLinks.tsx`)                                          | The button to Home Assistant's page of a device                             |
 | Alert                 | `role="alert"`, `.alert-chip`, `.alert-count`, `.panel-card[data-alert]`             | Signs for what needs the user, as described above                           |
 | Floating choices      | `.panel-popover`, `.panel-option`                                                    | A panel beside its button; a click elsewhere or Escape closes it            |
-| Label                 | `LabelChip` (`src/theme/LabelChip.tsx`), `.label-chip`                               | A label or a short state; two in a row's cell, then a count                 |
+| Label                 | `LabelChip` (`src/pages/entity-manager/LabelChip.tsx`), `.label-chip`                | A label or a short state; two in a row's cell, then a count                 |
 | Selection bar         | `.selection-bar`                                                                     | Actions for the selected rows, there only while there are any               |
 | Wide editable table   | `.entity-table`, `.entity-detail`                                                    | Header and names stay in sight; one record's details stand beside the table |
 | Label and value pairs | `Facts` (`src/theme/Facts.tsx`)                                                      | Read-only details in two aligned columns                                    |

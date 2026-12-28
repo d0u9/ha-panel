@@ -1,6 +1,6 @@
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
-import { Checkbox } from "../../theme/Checkbox";
 import { ariaSort, SortButton } from "../../theme/SortButton";
+import { Checkbox } from "./Checkbox";
 import type { SortColumn } from "./columns";
 import text from "./en.json";
 import { type RowProps, TableLineRow } from "./TableRow";

@@ -30,7 +30,7 @@ something without a row adds the row and its owner in the same change.
 | Keep the columns administrators chose for a table                           | `integration/ha_panel/views.py`, `useColumns` in `src/data/use-columns.ts`                                                                                 | browser storage or another section                                  |
 | Lay out devices, entities and groups as lines of the table                  | `src/pages/entity-manager/lines.ts`                                                                                                                        | filters or nesting in components                                    |
 | Choose labels for a row, a selection or a filter                            | `LabelPicker` in `src/pages/entity-manager/LabelPicker.tsx`                                                                                                | another label list                                                  |
-| Show a checkbox that can stand for several things                           | `Checkbox` in `src/theme/Checkbox.tsx`                                                                                                                     | `indeterminate` set in a component                                  |
+| Show a checkbox that can stand for several things                           | `Checkbox` in `src/pages/entity-manager/Checkbox.tsx`                                                                                                      | `indeterminate` set in a component                                  |
 | Say what "enabled", "HA visible" and "Panel visible" declare of an entity   | `setEnabled`, `setVisibleInHome` and `setVisibleInPanel` of `useManager` in `src/pages/entity-manager/use-manager.ts`                                      | the setting and its value in a component                            |
 | Edit and save the entity visibility policy draft                            | `useEntityPolicyEditor` in `src/data/use-entity-policy.ts`                                                                                                 | per-page drafts or saves of `entity-policy.json`                    |
 | Choose a reading's text and icon                                            | `displayText` in `src/binding/state.ts`, `readingIcon` in `markers/registry.tsx`                                                                           | per-view state formatting or icon tables                            |
@@ -114,7 +114,7 @@ something without a row adds the row and its owner in the same change.
 | Look up an entry by a key from outside                                      | `ownEntry` in `src/core/record.ts`                                                                                                                         | indexing a record with typed or received text                       |
 | Read what applying a deployed section did                                   | `SectionResult` in `integration/ha_panel/store.py`                                                                                                         | parsing a status text                                               |
 | Group items by a key                                                        | `groupBy` in `src/core/group.ts`                                                                                                                           | a map filled in a loop                                              |
-| Add a value to a chosen list or take it out                                 | `toggled` in `src/core/toggled.ts`                                                                                                                         | a set or a filter per list                                          |
+| Add a value to a chosen list or take it out                                 | `toggled` in `src/pages/entity-manager/toggled.ts`                                                                                                         | a set or a filter per list                                          |
 | Open a stream and show a failure as the collection's state                  | `openOrFail` in `src/ha/list.ts`                                                                                                                           | `try` around each subscription                                      |
 | Say that no visible entity has a room                                       | `src/pages/environment/list/NoRooms.tsx`                                                                                                                   | the text in another view                                            |
 | Show a dialog about an entity or a marker                                   | `src/pages/environment/detail/EntityDialog.tsx`, opened through `useEntityTrigger`                                                                         | a dialog per view                                                   |
@@ -171,6 +171,7 @@ Guarded now:
   raw colors do not appear outside `src/theme/`.
 - `tests/guards.test.ts` lets only `src/theme/SaveActions.tsx` use the save and
   discard icons, so editing pages share one Save and Discard pair.
+- `tests/guards.test.ts` lets a component into `src/theme/` only when a second page or layer uses it.
 - `tests/guards.test.ts` lets only `src/theme/FileButton.tsx` hold a file input.
 - `tests/guards.test.ts` enforces the design-system palette and typography,
   radius and elevation utilities. `tests/theme.test.ts` checks text contrast
@@ -206,7 +207,8 @@ Guarded now:
 - `tests/guards.test.ts` checks that every standalone page is mounted by the
   integration and the preview.
 - `tests/devices-and-entities.test.ts` covers the tree of devices and entities, search and label filters, groups by
-  label, device declarations and the saved columns.
+  label, device declarations, the area an entity has with a draft over it, the saved columns, what a save leaves
+  of a draft or a choice, and an answer of the backend that could not be read.
 - `tests/backend/test_views.py` checks that chosen columns are kept and neither exported nor compared nor replaced.
 - `tests/automations.test.ts` covers automation discovery, status, last run, descriptions, links
   to HA's pages, visibility and administrator-only access.

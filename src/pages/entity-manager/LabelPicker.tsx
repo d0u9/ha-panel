@@ -1,9 +1,9 @@
 import { type ReactNode, useState } from "react";
 import { compareNamed } from "../../core/reference";
 import type { LabelRegistryEntry } from "../../core/registry";
-import { Checkbox, type Checked } from "../../theme/Checkbox";
-import { LabelChip } from "../../theme/LabelChip";
+import { Checkbox, type Checked } from "./Checkbox";
 import text from "./en.json";
+import { LabelChip } from "./LabelChip";
 
 export interface LabelOption extends LabelRegistryEntry {
   /** How many devices and entities have it. */

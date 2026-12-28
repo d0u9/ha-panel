@@ -11,18 +11,23 @@ import {
 import type { RegistryModel } from "./registry-model";
 import { useDraft } from "./use-draft";
 
+/** Whether it is known what a declaration can name devices by. */
+function naming(found: ReturnType<typeof useDeviceReferences>) {
+  if (!found) return "loading";
+  return found.failed ? "failed" : "known";
+}
+
 /** The saved names, areas and labels of devices with an administrator's unsaved draft over them. */
 export function useDeviceEditor(registry: RegistryModel, saveFailed: string) {
   const { data, reload } = usePanelData(registrySource);
   const { value, change, ...draft } = useDraft(registrySource, data, reload, saveFailed);
   const ids = useMemo(() => registry.devices().map(({ id }) => id), [registry]);
-  const { value: found, failed: unnamed } = useDeviceReferences(ids);
-  const references = (id: string) => (found[id] ?? []).filter(validDeviceReference);
+  const found = useDeviceReferences(ids);
+  const references = (id: string) => (found?.value[id] ?? []).filter(validDeviceReference);
   return {
     ...draft,
     failed: data.status === "error",
-    /** Whether it is not known what a declaration can name devices by. */
-    unnamed,
+    naming: naming(found),
     /** Whether a declaration can name the device. */
     known: (id: string) => references(id).length > 0,
     rule: (id: string) => value && deviceRule(value.devices, references(id)),

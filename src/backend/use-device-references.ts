@@ -9,7 +9,6 @@ import { type Answer, sharedAnswer } from "./shared-answer";
 type References = Readonly<Record<string, readonly unknown[]>>;
 
 const empty: References = {};
-const waiting: Answer<References> = { value: empty, failed: false };
 
 export function decodeReferences(value: unknown): References {
   if (!isRecord(value) || !Object.values(value).every(Array.isArray))
@@ -17,7 +16,7 @@ export function decodeReferences(value: unknown): References {
   return value as References;
 }
 
-/** What a declaration can name each of these devices by; one no other home finds again has nothing. */
+/** What a declaration can name each of these devices by, once known; one no other home finds again has nothing. */
 export function useDeviceReferences(ids: readonly string[]) {
   const channel = useChannel();
   const logger = useLogger();
@@ -37,5 +36,5 @@ export function useDeviceReferences(ids: readonly string[]) {
       ),
     [channel, ids, logger],
   );
-  return useShared(shared, waiting);
+  return useShared<Answer<References> | undefined>(shared, undefined);
 }

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { isFlag, isRecord, isText, isTexts, oneOf } from "../../core/record";
-import { toggled } from "../../core/toggled";
 import { useViewState } from "../../core/view-state";
 import { useSort } from "../../theme/sort";
 import { type SortColumn, sortColumns } from "./columns";
 import { deviceLines, entityLines, type LabelFilter, noFilter } from "./lines";
 import { type Field, fields } from "./model";
+import { toggled } from "./toggled";
 import type { Manager, Targets } from "./use-manager";
 
 const isGroup = oneOf<Field | "">(["", ...fields]);

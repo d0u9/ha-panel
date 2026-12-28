@@ -1,5 +1,4 @@
 import { ChevronsDownUp, ChevronsUpDown, Tag, X } from "lucide-react";
-import { toggled } from "../../core/toggled";
 import { SaveActions } from "../../theme/SaveActions";
 import { ColumnsControl } from "./ColumnsControl";
 import type { Column } from "./columns";
@@ -8,6 +7,7 @@ import { LabelPicker } from "./LabelPicker";
 import { noFilter } from "./lines";
 import { type EntityRow, type Field, facetValues, fields } from "./model";
 import { Popover } from "./Popover";
+import { toggled } from "./toggled";
 import type { Manager } from "./use-manager";
 import type { TableView } from "./use-table-view";
 

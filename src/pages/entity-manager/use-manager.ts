@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import type { RegistryKind } from "../../core/registry";
-import { toggled } from "../../core/toggled";
 import type { DeviceSettings } from "../../data/device-rules";
 import {
   createEntityPolicy,
@@ -16,8 +15,16 @@ import { type DeviceRow, deviceRows } from "./devices";
 import text from "./en.json";
 import type { LabelOption } from "./LabelPicker";
 import { type EntityRow, entityRows } from "./model";
+import { toggled } from "./toggled";
 
 const registries: readonly RegistryKind[] = ["entities", "devices", "areas", "floors", "labels"];
+
+/** Why a device cannot be changed, by what is known of the ways to name devices. */
+const refusals: Record<DeviceEditor["naming"], string> = {
+  loading: text.loading,
+  failed: text.devicesFailed,
+  known: text.cannotLabel,
+};
 
 /** Rows a change is for. */
 export interface Targets {
@@ -108,10 +115,10 @@ export function useManager() {
     errors: [
       editor.error,
       deviceEditor.error,
-      deviceEditor.unnamed ? text.devicesFailed : "",
+      deviceEditor.naming === "failed" ? refusals.failed : "",
     ].filter(Boolean),
     /** Why a device that is not settable is not. */
-    deviceRefusal: deviceEditor.unnamed ? text.devicesFailed : text.cannotLabel,
+    deviceRefusal: refusals[deviceEditor.naming],
     saving: editor.saving || deviceEditor.saving,
     dirty: editor.dirty || deviceEditor.dirty,
     canSave: editor.canSave && deviceEditor.canSave,

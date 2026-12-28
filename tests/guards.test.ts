@@ -83,6 +83,19 @@ it("keeps page internals private to their own subpage", () => {
   expect(violations.map(({ file }) => file)).toEqual([]);
 });
 
+it("shares a component through the theme only when a second page or layer uses it", () => {
+  const user = (file: string) => /^pages\/[^/]+|^[^/]+/.exec(file)?.[0];
+  const single = sources
+    .map(({ file }) => file)
+    .filter((file) => /^theme\/.*\.tsx$/.test(file))
+    .filter((component) => {
+      const path = component.replace(/\.tsx$/, "");
+      const users = sources.filter(({ file, code }) => imports(file, code).includes(path));
+      return new Set(users.map(({ file }) => user(file))).size < 2;
+    });
+  expect(single).toEqual([]);
+});
+
 it("keeps widget and binding imports independent of data and pages", () => {
   expect(violations(/^(widgets|binding)\//, /^(data|pages|ha|backend)(\/|$)/)).toEqual([]);
 });
