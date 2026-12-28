@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { usePanelData, usePanelFileAccess } from "../backend/panel-data";
 import { messageOf } from "../core/error";
-import { isRecord } from "../core/record";
+import { isRecord, isTexts } from "../core/record";
 import type { DataSource } from "../core/subpage";
 
 const file = "table-views.json";
@@ -16,9 +16,7 @@ export const viewsSource: DataSource<Views> = {
     if (
       !isRecord(views) ||
       !isRecord(views.columns) ||
-      !Object.values(views.columns).every(
-        (columns) => Array.isArray(columns) && columns.every((name) => typeof name === "string"),
-      )
+      !Object.values(views.columns).every(isTexts)
     )
       throw new Error("Invalid table columns.");
     return views as Views;

@@ -1,6 +1,5 @@
 import { Tag } from "lucide-react";
 import { fill } from "../../core/text";
-import type { EntitySettings } from "../../data/entity-policy";
 import text from "./en.json";
 import { ItemLabels } from "./ItemLabels";
 import type { Manager } from "./use-manager";
@@ -39,7 +38,6 @@ function OnOff({
 export function BulkEdit({ manager, view }: { manager: Manager; view: TableView }) {
   const { selection } = view;
   const { devices, entities } = selection;
-  const patch = (settings: EntitySettings) => manager.setEntities(entities, () => settings);
   return (
     <div className="selection-bar">
       <span className="text-control font-semibold tabular-nums" role="status">
@@ -72,21 +70,19 @@ export function BulkEdit({ manager, view }: { manager: Manager; view: TableView 
             name={text.enabled}
             on={text.enable}
             off={text.disable}
-            onChange={(on) => patch({ disabled_by: on ? null : "user" })}
+            onChange={(on) => manager.setEnabled(entities, on)}
           />
           <OnOff
             name={text.ha}
             on={text.show}
             off={text.hide}
-            onChange={(on) => patch({ hidden_by: on ? null : "user" })}
+            onChange={(on) => manager.setVisibleInHome(entities, on)}
           />
           <OnOff
             name={text.panel}
             on={text.show}
             off={text.hide}
-            onChange={(on) =>
-              manager.changeRules(entities, (rule) => ({ ...rule, hidden: on ? undefined : true }))
-            }
+            onChange={(on) => manager.setVisibleInPanel(entities, on)}
           />
         </>
       )}

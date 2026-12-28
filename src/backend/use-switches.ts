@@ -1,27 +1,17 @@
 import { useEffect, useMemo, useRef } from "react";
-import { type Channel, useShared } from "../core/channel";
-import { messageOf } from "../core/error";
-import { type Logger, useLogger } from "../core/log";
+import { useShared } from "../core/channel";
+import { useLogger } from "../core/log";
+import { isTexts } from "../core/record";
 import { notConnected, useChannel } from "../ha/channel";
 import { askSwitch, askSwitchable } from "./api";
+import { type Answer, sharedAnswer } from "./shared-answer";
 
-const none: readonly string[] = [];
+const empty: readonly string[] = [];
+const waiting: Answer<readonly string[]> = { value: empty, failed: false };
 
 export function decodeSwitchable(value: unknown): readonly string[] {
-  if (!Array.isArray(value) || !value.every((id) => typeof id === "string"))
-    throw new Error("Invalid list of switches.");
+  if (!isTexts(value)) throw new Error("Invalid list of switches.");
   return value;
-}
-
-function sharedSwitchable(channel: Channel, ids: readonly string[], logger: Logger) {
-  const load = () =>
-    askSwitchable(channel, ids)
-      .then(decodeSwitchable)
-      .catch((error: unknown) => {
-        logger.warning("Controls are not shown", { error: messageOf(error) });
-        return none;
-      });
-  return channel.shared(`switchable/${ids.join()}`, load, async () => () => {});
 }
 
 /**
@@ -33,7 +23,19 @@ export function useSwitches(ids: readonly string[], present: string) {
   const channel = useChannel();
   const logger = useLogger();
   const shared = useMemo(
-    () => (channel ? sharedSwitchable(channel, ids, logger) : undefined),
+    () =>
+      channel &&
+      sharedAnswer(
+        channel,
+        {
+          key: `switchable/${ids.join()}`,
+          ask: () => askSwitchable(channel, ids),
+          decode: decodeSwitchable,
+          empty,
+          failure: "Controls are not shown",
+        },
+        logger,
+      ),
     [channel, ids, logger],
   );
   const asked = useRef(present);
@@ -42,7 +44,7 @@ export function useSwitches(ids: readonly string[], present: string) {
     asked.current = present;
     void shared?.refresh();
   }, [shared, present]);
-  const switchable = useShared(shared, none);
+  const { value: switchable } = useShared(shared, waiting);
   return {
     switchable,
     async onSwitch(id: string, on: boolean) {

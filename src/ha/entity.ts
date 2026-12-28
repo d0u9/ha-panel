@@ -8,6 +8,7 @@ import {
   type StateValue,
 } from "../core/entity";
 import type { HistorySample } from "../core/history";
+import { isTexts } from "../core/record";
 
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 // Scientific notation is numeric input but is outside the decimal grammar.
@@ -43,9 +44,7 @@ export function entityMetadata(state?: HassEntityState): EntityMetadata {
     stateClass === "total" ||
     stateClass === "total_increasing";
   const options = attributes?.options;
-  const categorical =
-    deviceClass === "enum" ||
-    (Array.isArray(options) && options.every((option) => typeof option === "string"));
+  const categorical = deviceClass === "enum" || isTexts(options);
   const mode =
     domain === "binary_sensor"
       ? "binary"

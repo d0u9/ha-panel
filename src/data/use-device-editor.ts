@@ -16,7 +16,7 @@ export function useDeviceEditor(registry: RegistryModel, saveFailed: string) {
   const { data, reload } = usePanelData(registrySource);
   const { value, change, ...draft } = useDraft(registrySource, data, reload, saveFailed);
   const ids = useMemo(() => registry.devices().map(({ id }) => id), [registry]);
-  const found = useDeviceReferences(ids);
+  const { value: found } = useDeviceReferences(ids);
   const references = (id: string) => (found[id] ?? []).filter(validDeviceReference);
   return {
     ...draft,

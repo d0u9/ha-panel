@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
+import { sharedAnswer } from "../src/backend/shared-answer";
 import { decodeReferences } from "../src/backend/use-device-references";
+import type { Channel } from "../src/core/channel";
+import { toggled } from "../src/core/toggled";
 import {
   changeDevice,
   type DeviceReference,
@@ -154,4 +157,42 @@ it("shows known saved columns, and no device column in the tree", () => {
   expect(() =>
     viewsSource.validate({ "table-views.json": { columns: { example: "area" } } }),
   ).toThrow();
+});
+
+it("tells an answer that could not be read from an empty one", async () => {
+  const warnings: unknown[] = [];
+  const logger = {
+    debug: () => {},
+    info: () => {},
+    warning: (message: string) => warnings.push(message),
+    error: () => {},
+  };
+  let load: (() => Promise<unknown>) | undefined;
+  const channel = {
+    shared: (_key: string, given: () => Promise<unknown>) => {
+      load = given;
+    },
+  } as unknown as Channel;
+  const answer = (ask: () => Promise<unknown>) => {
+    const failure = "Example is not shown";
+    sharedAnswer(
+      channel,
+      { key: "example", ask, decode: decodeReferences, empty: {}, failure },
+      logger,
+    );
+    return load?.();
+  };
+  expect(await answer(async () => ({}))).toEqual({ value: {}, failed: false });
+  expect(await answer(async () => "unreadable")).toEqual({ value: {}, failed: true });
+  expect(await answer(() => Promise.reject(new Error("away")))).toEqual({
+    value: {},
+    failed: true,
+  });
+  expect(warnings).toEqual(["Example is not shown", "Example is not shown"]);
+});
+
+it("adds a chosen value once and takes it out", () => {
+  expect(toggled(["a"], "b", true)).toEqual(["a", "b"]);
+  expect(toggled(["a"], "a", true)).toEqual(["a"]);
+  expect(toggled(["a", "b"], "a", false)).toEqual(["b"]);
 });

@@ -1,16 +1,14 @@
 import { Columns3 } from "lucide-react";
-import { type Column, optionalColumns } from "./columns";
+import { type Column, defaultColumns, optionalColumns } from "./columns";
 import text from "./en.json";
 import { Popover } from "./Popover";
 
 export function ColumnsControl({
   columns,
   choose,
-  defaults,
 }: {
   columns: readonly Column[];
   choose: (columns: readonly Column[]) => void;
-  defaults: readonly Column[];
 }) {
   return (
     <Popover
@@ -41,7 +39,11 @@ export function ColumnsControl({
         ))}
       </div>
       <div className="border-t border-divider p-2">
-        <button type="button" className="panel-control w-full" onClick={() => choose(defaults)}>
+        <button
+          type="button"
+          className="panel-control w-full"
+          onClick={() => choose(defaultColumns)}
+        >
           {text.restoreColumns}
         </button>
       </div>

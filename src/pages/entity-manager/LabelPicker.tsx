@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { compareNamed } from "../../core/reference";
 import type { LabelRegistryEntry } from "../../core/registry";
+import { Checkbox, type Checked } from "../../theme/Checkbox";
 import { LabelChip } from "../../theme/LabelChip";
 import text from "./en.json";
-
-export type Checked = boolean | "mixed";
 
 export interface LabelOption extends LabelRegistryEntry {
   /** How many devices and entities have it. */
@@ -12,32 +11,24 @@ export interface LabelOption extends LabelRegistryEntry {
 }
 
 function CheckOption({
-  name,
-  color,
-  checked,
+  title,
   uses,
-  onChange,
+  checked,
+  onCheck,
+  children = title,
 }: {
-  name: string;
-  color?: string;
-  checked: Checked;
+  title: string;
   uses?: number;
-  onChange: (on: boolean) => void;
+  checked: Checked;
+  onCheck: (on: boolean) => void;
+  children?: ReactNode;
 }) {
-  const box = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (box.current) box.current.indeterminate = checked === "mixed";
-  }, [checked]);
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox is the control
     <label className="panel-option">
-      <input
-        ref={box}
-        type="checkbox"
-        checked={checked === true}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span className="min-w-0 flex-1 truncate" title={name}>
-        {uses === undefined ? name : <LabelChip name={name} color={color} />}
+      <Checkbox checked={checked} onCheck={onCheck} />
+      <span className="min-w-0 flex-1 truncate" title={title}>
+        {children}
       </span>
       {uses !== undefined && (
         <span className="text-xs text-muted tabular-nums" title={text.uses}>
@@ -45,6 +36,32 @@ function CheckOption({
         </span>
       )}
     </label>
+  );
+}
+
+function Search({
+  query,
+  search,
+  accept,
+}: {
+  query: string;
+  search: (query: string) => void;
+  accept: () => void;
+}) {
+  return (
+    <input
+      // biome-ignore lint/a11y/noAutofocus: the user opened this list to search it
+      autoFocus
+      type="search"
+      className="panel-control w-full"
+      placeholder={text.searchLabels}
+      aria-label={text.searchLabels}
+      value={query}
+      onChange={(event) => search(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") accept();
+      }}
+    />
   );
 }
 
@@ -87,30 +104,25 @@ export function LabelPicker({
     <>
       <div className="grid gap-2 border-b border-divider p-3">
         <h2 className="wrap-anywhere text-control font-semibold">{title}</h2>
-        <input
-          // biome-ignore lint/a11y/noAutofocus: the user opened this list to search it
-          autoFocus
-          type="search"
-          className="panel-control w-full"
-          placeholder={text.searchLabels}
-          aria-label={text.searchLabels}
-          value={query}
-          onChange={(event) => search(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && shown[0])
-              onChange(shown[0].id, checked(shown[0].id) !== true);
-          }}
+        <Search
+          query={query}
+          search={search}
+          accept={() => shown[0] && onChange(shown[0].id, checked(shown[0].id) !== true)}
         />
       </div>
       <div className="max-h-80 overflow-auto p-1">
-        {none && !query && <CheckOption name={text.noLabel} {...none} />}
+        {none && !query && (
+          <CheckOption title={text.noLabel} checked={none.checked} onCheck={none.onChange} />
+        )}
         {shown.map(({ id, name, color, uses }) => (
           <CheckOption
             key={id}
-            {...{ name, color, uses }}
+            {...{ title: name, uses }}
             checked={checked(id)}
-            onChange={(on) => onChange(id, on)}
-          />
+            onCheck={(on) => onChange(id, on)}
+          >
+            <LabelChip name={name} color={color} />
+          </CheckOption>
         ))}
         {!shown.length && <p className="p-3 text-control text-muted">{text.noSuchLabel}</p>}
       </div>

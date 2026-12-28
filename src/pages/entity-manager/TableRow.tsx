@@ -260,20 +260,19 @@ function EntitySwitches({
       name: text.enabled,
       on: enabled,
       possible: row.settable,
-      set: (on: boolean) => manager.setEntities([row], () => ({ disabled_by: on ? null : "user" })),
+      set: manager.setEnabled,
     },
     {
       name: text.ha,
       on: visible,
       possible: row.settable,
-      set: (on: boolean) => manager.setEntities([row], () => ({ hidden_by: on ? null : "user" })),
+      set: manager.setVisibleInHome,
     },
     {
       name: text.panel,
       on: !rule?.hidden,
       possible: true,
-      set: (on: boolean) =>
-        manager.changeRules([row], (current) => ({ ...current, hidden: on ? undefined : true })),
+      set: manager.setVisibleInPanel,
     },
   ];
   return switches.map(({ name, on, possible, set }, index) => (
@@ -289,7 +288,7 @@ function EntitySwitches({
           aria-label={`${row.id} ${name}`}
           disabled={!possible}
           checked={on}
-          onChange={(event) => set(event.target.checked)}
+          onChange={(event) => set([row], event.target.checked)}
         />
       </label>
     </td>

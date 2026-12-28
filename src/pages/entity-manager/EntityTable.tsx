@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
 import { useEntityPolicyStatus } from "../../data/use-entity-policy-status";
+import { Checkbox } from "../../theme/Checkbox";
 import { ariaSort, SortButton } from "../../theme/SortButton";
 import type { SortColumn } from "./columns";
 import text from "./en.json";
@@ -7,21 +7,9 @@ import { type RowProps, TableLineRow } from "./TableRow";
 import type { TableView } from "./use-table-view";
 
 function SelectAll({ view }: { view: TableView }) {
-  const box = useRef<HTMLInputElement>(null);
   const count = view.selection.devices.length + view.selection.entities.length;
-  const all = count > 0 && count === view.present;
-  useEffect(() => {
-    if (box.current) box.current.indeterminate = count > 0 && !all;
-  }, [count, all]);
-  return (
-    <input
-      ref={box}
-      type="checkbox"
-      aria-label={text.selectAll}
-      checked={all}
-      onChange={(event) => view.selectAll(event.target.checked)}
-    />
-  );
+  const checked = count > 0 && (count === view.present || "mixed");
+  return <Checkbox aria-label={text.selectAll} checked={checked} onCheck={view.selectAll} />;
 }
 
 function Header({ view, columns }: Pick<RowProps, "view" | "columns">) {

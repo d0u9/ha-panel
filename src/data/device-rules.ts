@@ -1,4 +1,4 @@
-import { isRecord } from "../core/record";
+import { isRecord, isTexts } from "../core/record";
 import type { DataSource } from "../core/subpage";
 
 /** An identifier or a connection of a device, which another installation finds it by too. */
@@ -26,11 +26,7 @@ const key = (ref: DeviceReference) => JSON.stringify(ref);
 
 export function validDeviceReference(value: unknown): value is DeviceReference {
   return (
-    isRecord(value) &&
-    Object.values(value).length === 1 &&
-    Object.values(value).every(
-      (pair) => Array.isArray(pair) && pair.every((part) => typeof part === "string"),
-    )
+    isRecord(value) && Object.values(value).length === 1 && Object.values(value).every(isTexts)
   );
 }
 

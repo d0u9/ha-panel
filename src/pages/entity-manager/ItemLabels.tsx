@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { LabelRegistryEntry } from "../../core/registry";
 import { fill } from "../../core/text";
+import type { Checked } from "../../theme/Checkbox";
 import { LabelChip } from "../../theme/LabelChip";
 import text from "./en.json";
-import { type Checked, LabelPicker } from "./LabelPicker";
+import { LabelPicker } from "./LabelPicker";
 import { Popover } from "./Popover";
 import type { Manager, Targets } from "./use-manager";
 

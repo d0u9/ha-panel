@@ -1,4 +1,4 @@
-import { isRecord } from "../core/record";
+import { isRecord, isTexts } from "../core/record";
 
 export type Schema = Record<string, unknown>;
 export type NativeDistribution = Record<string, unknown> & {
@@ -52,14 +52,10 @@ export function distributionBlock(value: unknown): NativeDistribution {
   return value as NativeDistribution;
 }
 
-function strings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
 function field(value: unknown): SelectorField {
   if (
     !isRecord(value) ||
-    !strings(value.operators) ||
+    !isTexts(value.operators) ||
     !isRecord(value.value) ||
     (value.item !== undefined && !isRecord(value.item))
   )
@@ -70,7 +66,7 @@ function field(value: unknown): SelectorField {
 function output(value: unknown): OutputDefinition {
   if (!isRecord(value) || !isRecord(value.declaration) || !isRecord(value.contracts))
     throw new Error("Invalid output schema.");
-  if (value.dials !== undefined && !strings(value.dials)) throw new Error("Invalid dial list.");
+  if (value.dials !== undefined && !isTexts(value.dials)) throw new Error("Invalid dial list.");
   const contracts = Object.fromEntries(
     Object.entries(value.contracts).map(([id, contract]) => {
       if (

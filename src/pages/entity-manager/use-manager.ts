@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { RegistryKind } from "../../core/registry";
+import { toggled } from "../../core/toggled";
 import type { DeviceSettings } from "../../data/device-rules";
 import {
   createEntityPolicy,
@@ -23,9 +24,6 @@ export interface Targets {
   devices: readonly DeviceRow[];
   entities: readonly EntityRow[];
 }
-
-const labelled = (current: readonly string[], label: string, on: boolean) =>
-  on ? Array.from(new Set([...current, label])) : current.filter((id) => id !== label);
 
 /** The ways to change rows, each in the draft of the part that owns it. */
 function changes(editor: EntityPolicyEditor, deviceEditor: DeviceEditor) {
@@ -51,17 +49,26 @@ function changes(editor: EntityPolicyEditor, deviceEditor: DeviceEditor) {
       return row ? settings(row) : {};
     });
   }
+  function changeRules(targets: readonly EntityRow[], update: (rule: EntityRule) => EntityRule) {
+    editor.change(
+      targets.map(({ ref }) => ref),
+      update,
+    );
+  }
   return {
     setEntities,
     setDevices,
-    changeRules: (targets: readonly EntityRow[], update: (rule: EntityRule) => EntityRule) =>
-      editor.change(
-        targets.map(({ ref }) => ref),
-        update,
-      ),
+    changeRules,
+    /** The three ways an entity is seen; what is on is Home Assistant's default and needs no value. */
+    setEnabled: (targets: readonly EntityRow[], on: boolean) =>
+      setEntities(targets, () => ({ disabled_by: on ? null : "user" })),
+    setVisibleInHome: (targets: readonly EntityRow[], on: boolean) =>
+      setEntities(targets, () => ({ hidden_by: on ? null : "user" })),
+    setVisibleInPanel: (targets: readonly EntityRow[], on: boolean) =>
+      changeRules(targets, (rule) => ({ ...rule, hidden: on ? undefined : true })),
     setLabel({ devices, entities }: Targets, label: string, on: boolean) {
       const labels = (row: EntityRow | DeviceRow) => ({
-        labels: labelled(row.labelIds, label, on),
+        labels: toggled(row.labelIds, label, on),
       });
       setEntities(entities, labels);
       setDevices(devices, labels);

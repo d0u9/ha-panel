@@ -1,8 +1,8 @@
 import { ChevronsDownUp, ChevronsUpDown, Tag, X } from "lucide-react";
+import { toggled } from "../../core/toggled";
 import { SaveActions } from "../../theme/SaveActions";
 import { ColumnsControl } from "./ColumnsControl";
 import type { Column } from "./columns";
-import { defaultColumns } from "./columns";
 import text from "./en.json";
 import { LabelPicker } from "./LabelPicker";
 import { noFilter } from "./lines";
@@ -59,9 +59,7 @@ function LabelFilterControl({ manager, view }: { manager: Manager; view: TableVi
           title={text.filterLabels}
           options={manager.options}
           checked={(id) => ids.includes(id)}
-          onChange={(id, on) =>
-            view.setLabels({ none, ids: on ? [...ids, id] : ids.filter((other) => other !== id) })
-          }
+          onChange={(id, on) => view.setLabels({ none, ids: toggled(ids, id, on) })}
           none={{ checked: none, onChange: (on) => view.setLabels({ ids, none: on }) }}
         />
       </Popover>
@@ -134,7 +132,7 @@ export function Toolbar({
           <Fold size={15} aria-hidden="true" /> {view.allFolded ? text.expand : text.collapse}
         </button>
       )}
-      <ColumnsControl columns={columns} choose={chooseColumns} defaults={defaultColumns} />
+      <ColumnsControl columns={columns} choose={chooseColumns} />
     </div>
   );
 }

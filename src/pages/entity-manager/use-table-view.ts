@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { isFlag, isRecord, isText, oneOf } from "../../core/record";
+import { isFlag, isRecord, isText, isTexts, oneOf } from "../../core/record";
+import { toggled } from "../../core/toggled";
 import { useViewState } from "../../core/view-state";
 import { useSort } from "../../theme/sort";
 import { type SortColumn, sortColumns } from "./columns";
@@ -8,14 +9,9 @@ import { type Field, fields } from "./model";
 import type { Manager, Targets } from "./use-manager";
 
 const isGroup = oneOf<Field | "">(["", ...fields]);
-const isKeys = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every(isText);
 const isFilter = (value: unknown): value is LabelFilter =>
-  isRecord(value) && isKeys(value.ids) && isFlag(value.none);
+  isRecord(value) && isTexts(value.ids) && isFlag(value.none);
 const nothing: readonly string[] = [];
-
-const toggled = (keys: readonly string[], key: string, on: boolean) =>
-  on ? Array.from(new Set([...keys, key])) : keys.filter((other) => other !== key);
 
 /** What of the devices and entities is shown, folded and selected. */
 export function useTableView({ rows, devices }: Manager) {
@@ -24,7 +20,7 @@ export function useTableView({ rows, devices }: Manager) {
   const [group, setGroup] = useViewState<Field | "">("entity-manager/group", "device", isGroup);
   const [facet, setFacet] = useViewState("entity-manager/filter", "", isText);
   const [labels, setLabels] = useViewState("entity-manager/labels", noFilter, isFilter);
-  const [folded, setFolded] = useViewState("entity-manager/folded", nothing, isKeys);
+  const [folded, setFolded] = useViewState("entity-manager/folded", nothing, isTexts);
   const [selected, setSelected] = useState(nothing);
   const shown = { search, facet, labels, sort };
   const tree = group === "device";

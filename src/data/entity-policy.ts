@@ -1,5 +1,5 @@
 import { entityDomain, isEntityId } from "../core/entity";
-import { isRecord } from "../core/record";
+import { isRecord, isTexts } from "../core/record";
 import type { DataSource } from "../core/subpage";
 import type { RegistryModel } from "./registry-model";
 
@@ -66,10 +66,7 @@ function validSettings(value: unknown, ref: EntityReference): boolean {
       case "new_entity_id":
         return isEntityId(field) && entityDomain(field) === ref.domain;
       case "labels":
-        return (
-          Array.isArray(field) &&
-          field.every((label) => typeof label === "string" && label.length > 0)
-        );
+        return isTexts(field) && field.every((label) => label.length > 0);
       default:
         return false;
     }
