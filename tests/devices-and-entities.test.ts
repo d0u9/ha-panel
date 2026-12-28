@@ -159,6 +159,24 @@ it("shows known saved columns, and no device column in the tree", () => {
   ).toThrow();
 });
 
+it("shows the area an entity gets from its device when the draft gives it none", () => {
+  const model = createRegistryModel({
+    entities: [{ ...entity("own", "one"), areaId: "area_b" }],
+    devices: [device("one", { areaId: "area_a" })],
+    areas: [
+      { id: "area_a", name: "Area A", labels: [] },
+      { id: "area_b", name: "Area B", labels: [] },
+    ],
+    floors: [],
+    labels: [],
+  });
+  const area = (settings?: { area_id?: string | null }) =>
+    entityRows({}, model, undefined, () => settings)[0].area;
+  expect(area()).toBe("Area B");
+  expect(area({ area_id: "area_a" })).toBe("Area A");
+  expect(area({ area_id: null })).toBe("Area A");
+});
+
 it("tells an answer that could not be read from an empty one", async () => {
   const warnings: unknown[] = [];
   const logger = {

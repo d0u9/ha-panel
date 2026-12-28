@@ -42,6 +42,7 @@ export function ItemLabels({
     items.length === 1
       ? fill(text.labelsOf, { name: items[0].name })
       : fill(text.labelsOfMany, { count: items.length });
+  const refusal = targets.devices.length ? manager.deviceRefusal : text.cannotLabel;
   function checked(id: string): Checked {
     const having = items.filter(({ labelIds }) => labelIds.includes(id)).length;
     return having === 0 ? false : having === items.length || "mixed";
@@ -49,7 +50,7 @@ export function ItemLabels({
   return (
     <Popover
       {...{ className, label }}
-      title={items.length ? title : text.cannotLabel}
+      title={items.length ? title : refusal}
       disabled={!items.length}
       trigger={children}
     >

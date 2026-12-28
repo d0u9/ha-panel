@@ -16,11 +16,13 @@ export function useDeviceEditor(registry: RegistryModel, saveFailed: string) {
   const { data, reload } = usePanelData(registrySource);
   const { value, change, ...draft } = useDraft(registrySource, data, reload, saveFailed);
   const ids = useMemo(() => registry.devices().map(({ id }) => id), [registry]);
-  const { value: found } = useDeviceReferences(ids);
+  const { value: found, failed: unnamed } = useDeviceReferences(ids);
   const references = (id: string) => (found[id] ?? []).filter(validDeviceReference);
   return {
     ...draft,
     failed: data.status === "error",
+    /** Whether it is not known what a declaration can name devices by. */
+    unnamed,
     /** Whether a declaration can name the device. */
     known: (id: string) => references(id).length > 0,
     rule: (id: string) => value && deviceRule(value.devices, references(id)),

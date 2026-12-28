@@ -30,9 +30,12 @@ function areaResolver(
     }
     return undefined;
   }
-  return (entityId: string) => {
-    const entity = entities.get(entityId);
-    return entity?.areaId ?? deviceArea(entity?.deviceId);
+  return {
+    deviceArea,
+    areaId(entityId: string) {
+      const entity = entities.get(entityId);
+      return entity?.areaId ?? deviceArea(entity?.deviceId);
+    },
   };
 }
 
@@ -56,7 +59,7 @@ export function createRegistryModel(entries: RegistryEntries) {
   const areas = index(entries.areas);
   const floors = index(entries.floors);
   const labels = index(entries.labels);
-  const areaId = areaResolver(entities, devices);
+  const { areaId, deviceArea } = areaResolver(entities, devices);
 
   return {
     entity: (id: string) => entities.get(id),
@@ -78,6 +81,11 @@ export function createRegistryModel(entries: RegistryEntries) {
     devicesForIntegration: (integration: string) => integrationDevices(entries, integration),
     area(entityId: string) {
       const id = areaId(entityId);
+      return id ? named(id, areas) : undefined;
+    },
+    /** The area an entity has without one of its own. */
+    inheritedArea(entityId: string) {
+      const id = deviceArea(entities.get(entityId)?.deviceId);
       return id ? named(id, areas) : undefined;
     },
     floor(entityId: string) {

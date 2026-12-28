@@ -122,7 +122,7 @@ function DeviceDetail({ row, manager }: { row: DeviceRow; manager: Manager }) {
           />
         </>
       ) : (
-        <p className="text-control text-muted">{text.cannotLabel}</p>
+        <p className="text-control text-muted">{manager.deviceRefusal}</p>
       )}
       <OwnLabels targets={{ devices: [row], entities: [] }} manager={manager} />
       <Differences settings={pendingDevice(device, rule)} />

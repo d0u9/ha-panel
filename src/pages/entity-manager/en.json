@@ -54,6 +54,7 @@
   "savedLater": "Applied with Save",
   "addLabels": "+ Label",
   "cannotLabel": "Home Assistant gave this no lasting ID, so nothing can be declared of it.",
+  "devicesFailed": "Devices cannot be edited: what identifies them could not be read.",
   "notPossible": "Not possible",
   "ownLabels": "Own labels",
   "deviceLabels": "Labels of its device",

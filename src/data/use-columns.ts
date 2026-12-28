@@ -36,6 +36,8 @@ export function useColumns(table: string, defaults: readonly string[], saveFaile
   const saved = data.status === "ready" ? data.value.columns[table] : undefined;
 
   async function save(columns: readonly string[]) {
+    // From here the saved columns count, also those another administrator saves; a later choice stays.
+    const settle = () => setChosen((current) => (current === columns ? undefined : current));
     try {
       const latest = await reload();
       if (latest.status !== "ready") throw new Error(saveFailed);
@@ -44,8 +46,10 @@ export function useColumns(table: string, defaults: readonly string[], saveFaile
       if (!version) return;
       const views = { columns: { ...latest.value.columns, [table]: columns } };
       await access.save(latest.folder, file, JSON.stringify(views), version);
+      await reload();
+      settle();
     } catch (reason) {
-      setChosen(undefined);
+      settle();
       setError(messageOf(reason, saveFailed));
     }
   }

@@ -105,7 +105,13 @@ export function useManager() {
     ...{ registry, rows, devices, options, policy, editor },
     loading: loading || editor.source.loading,
     failed: error || editor.source.error || deviceEditor.failed,
-    errors: [editor.error, deviceEditor.error].filter(Boolean),
+    errors: [
+      editor.error,
+      deviceEditor.error,
+      deviceEditor.unnamed ? text.devicesFailed : "",
+    ].filter(Boolean),
+    /** Why a device that is not settable is not. */
+    deviceRefusal: deviceEditor.unnamed ? text.devicesFailed : text.cannotLabel,
     saving: editor.saving || deviceEditor.saving,
     dirty: editor.dirty || deviceEditor.dirty,
     canSave: editor.canSave && deviceEditor.canSave,

@@ -9,6 +9,12 @@ import {
 import type { RegistryModel } from "../../data/registry-model";
 import text from "./en.json";
 
+/** The area with the draft over it, where null leaves the entity the area of its device. */
+function areaName(id: string, authored: string | null | undefined, registry: RegistryModel) {
+  if (authored) return registry.areaName(authored);
+  return (authored === null ? registry.inheritedArea(id) : registry.area(id))?.name;
+}
+
 export function entityRows(
   entities: Entities,
   registry: RegistryModel,
@@ -41,9 +47,7 @@ export function entityRows(
       name: entry?.name ?? live?.name ?? entry?.originalName ?? id,
       integration: entry?.platform ?? text.unregistered,
       device: registry.device(id)?.name ?? text.none,
-      area:
-        (authored?.area_id ? registry.areaName(authored.area_id) : registry.area(id)?.name) ??
-        text.none,
+      area: areaName(id, authored?.area_id, registry) ?? text.none,
       floor: registry.floor(id)?.name ?? text.none,
       category: entry?.entityCategory ?? text.none,
       type: entityDomain(id),
