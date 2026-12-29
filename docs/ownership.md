@@ -54,6 +54,7 @@ something without a row adds the row and its owner in the same change.
 | Compare declared items with applied ones                                    | `item_changes` and `outstanding` in `integration/ha_panel/items.py`                                                                                        | per-section comparisons                                             |
 | Say which area or label an item of another section refers to                | `area_reference` and `label_reference` in `integration/ha_panel/registry_policy.py`, declared by `Items.references`                                        | keys of the registry section built elsewhere                        |
 | Name an entity so that another home finds it too                            | `reference` in `integration/ha_panel/ha/entities.py`; `starts_with_secret` in `integration/ha_panel/wanted.py`                                             | unique IDs copied into a document                                   |
+| Export what nobody declared                                                 | `Items.whole` and `Items.belonging` of the section, `belongings` of the kind in `integration/ha_panel/ha/`; `Runner.add_belongings` joins them             | registry scans or label rules in a section or the exporter          |
 | Find declared entities the home does not have, and remind of them           | `Runner.absent` in `integration/ha_panel/run.py`; `integration/ha_panel/missing.py`                                                                        | lookups or issues of a section's own                                |
 | Merge a changed contract into the stored sections                           | `reconcile` in `integration/ha_panel/reconcile.py`                                                                                                         | replacing a stored section                                          |
 | Apply, retry and report what is pending                                     | `run` in `integration/ha_panel/run.py`                                                                                                                     | a reconciler, retry or HA subscription in a section                 |
@@ -245,6 +246,8 @@ Guarded now:
   `tests/backend/test_integrations.py`, `tests/backend/test_native_yaml.py` and `tests/backend/test_http_policy.py` drive a contract through merge, record and executor to an
   invented home: edits survive, only changed fields and removals apply, conflicts are preserved,
   failures stay pending. The first also interrupts the creation of an account at each step.
+- `tests/backend/test_registry_policy.py` checks that an export has every label and each device with one, but no label
+  that waits to be removed; `tests/backend/test_entity_policy.py` checks the labels of an entity nobody declared.
 - `tests/backend/test_guards.py` fixes the handoff functions, keeps startup modules out of runtime
   ones, and keeps watching and retrying out of change-driven sections.
 - `tests/backend/test_pause.py` checks which starts are paused, that a pause tries and watches nothing

@@ -325,18 +325,20 @@ HA may differ from what the panel stored, so an export reads the actual values b
 areas, labels, devices, entity settings, integrations and the proxy. An item that is still pending
 exports its stored value. An object the contract or panel never declared is not exported, except in
 automations, scripts and scenes: HA's editor is where they are written, so the whole file is exported,
-with the changes that are still pending. An area or label that an exported device or entity refers to is
-exported too, though it was made only in HA: a home made from the export could not apply the reference
-without it. A device that has an exported label is exported as well, with its labels only, though nobody
-declared it: labelling a device in HA is how an administrator gives it a part, and a home made from the
-export then gives the same device its label. Nothing else made only in HA is: not another device or a
-setting nobody declared, nor an area or label that only an automation names.
+with the changes that are still pending. An area that an exported device or entity refers to is exported
+too, though it was made only in HA: a home made from the export could not apply the reference without it.
+Every label is exported, also one made only in HA that nothing has. So is each device and entity that has a
+label, with its labels only, though nobody declared it: labelling in HA is how an administrator gives a
+device or entity its part, and a home made from the export then gives it the same labels. That includes the
+entity of an automation, script or scene. Nothing else made only in HA is: not another device or a setting
+nobody declared, nor an area that only an automation names.
 
 The entity ID of every entity of an exported device or entity setting is exported as well. HA derives an ID
 from the names of the device and its area at the moment the entity registers, so a rebuilt home could get
 another one, and automations and the floor plan would refer to nothing. Left out are an entity whose unique
-ID another home would not have, and one whose ID a pending item wants. An entity the home had and lost is
-left out when nothing but its entity ID is declared; with any other setting it stays, as somebody wrote that.
+ID another home would not have, labels included, and an ID that a pending item wants. An entity the home had
+and lost is left out when nothing but its entity ID is declared; with any other setting it stays, as somebody
+wrote that.
 
 ### Entities HA does not have
 
@@ -447,7 +449,7 @@ how a capability works, only the layer changes.
 | Backend | `ensure`                    | one wanted object; answers applied, waiting or failed with a reason                                           |
 | Backend | `drop`                      | the counterpart of `ensure`; an account is deactivated, and one already gone is no error                      |
 | Backend | `look`                      | one wanted object as the home has it, or nothing                                                              |
-| Backend | `belongings`                | the entity ID of each entity of one wanted object, or each device that has a wanted label                     |
+| Backend | `belongings`                | the entity ID of each entity of one wanted object, or each device and entity that has a wanted label          |
 | Backend | `switchable`                | the entities among those asked for that a user can switch on and off now                                      |
 | Backend | `unfinished`                | whether an interruption left one object half made, so that it is made again                                   |
 | Backend | `onboarded`                 | whether HA's first-run setup is complete                                                                      |

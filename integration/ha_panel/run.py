@@ -81,7 +81,7 @@ class Runner:
 
     async def adopt(self, section):
         """Record what the home has now as applied: the save was written over that, so only what it changed differs."""
-        items, waiting = self.sections[section].items, {item.key for item in self.pending if item.section == section}
+        items, waiting = self.sections[section].items, self.pending_keys(section)
         try:
             for key, applied in (await asyncio.to_thread(self.store.recorded_items, section))[0].items():
                 current = applied if key in waiting else await self.current(items, key, applied)
@@ -414,8 +414,12 @@ class Runner:
                 result[name] = lines
         return result
 
+    def pending_keys(self, name):
+        """Return the keys of the section's items that are not applied yet."""
+        return {item.key for item in self.pending if item.section == name}
+
     async def actual_items(self, name, stored, export):
-        items, waiting = self.sections[name].items, {item.key for item in self.pending if item.section == name}
+        items, waiting = self.sections[name].items, self.pending_keys(name)
         if export:
             stored = await self.without_lost(name, stored)
         return {key: item for key, declared in stored.items()
@@ -442,7 +446,7 @@ class Runner:
 
     async def absent(self, name, stored):
         """Return {subject: whether the home once had it} of what a section's stored items are about and the home does not have."""
-        items, waiting = self.sections[name].items, {item.key for item in self.pending if item.section == name}
+        items, waiting = self.sections[name].items, self.pending_keys(name)
         found = {}
         if not items.absent or "" in waiting:
             # An item without a key says that the record cannot be read; then nothing tells what the home had.
@@ -455,26 +459,33 @@ class Runner:
         return found
 
     async def add_belongings(self, items):
-        """Add the devices that have an exported label, and the entity ID of all that is exported.
+        """Add every object of the kinds a section exports whole, then what belongs to all that is exported.
 
-        A new home would derive other entity IDs from the names at that moment.
+        An entity ID belongs to it too: a new home would derive another one from the names at that moment.
         """
         # A pending item may want an ID another entity has now; that one gets none.
         taken = {(name, alike(value)) for name, exported in items.items() for key, item in exported.items() if (value := self.unique_value(name, key, item))}
+        for name, section in self.sections.items():
+            for kind in section.items.whole if section.items else ():
+                for found in await self.home.read(kind):
+                    self.add_belonging(items, taken, name, found)
         added = [(name, key, item) for name, exported in items.items() for key, item in exported.items()]
         while added:
             found = [belonging for name, key, item in added
                      if (wanted := self.sections[name].items.wanted(Change(key, None, item), {})) for belonging in await self.home.belongings(wanted)]
-            added = [entry for belonging in found if (entry := self.add_belonging(items, taken, belonging))]
+            added = [entry for belonging in found if (entry := self.add_belonging(items, taken, self.section_of(belonging), belonging))]
 
-    def add_belonging(self, items, taken, found):
-        """Add an object to the section of its kind and return its (section, key, item), or None when it is there or its value is taken."""
-        name = next((name for name, section in self.sections.items() if section.items and section.items.belonging and type(found) in section.items.kinds), None)
+    def section_of(self, found):
+        return next((name for name, section in self.sections.items() if section.items and section.items.belonging and type(found) in section.items.kinds), None)
+
+    def add_belonging(self, items, taken, name, found):
+        """Add an object to the section and return its (section, key, item), or None when it is there, waits to be removed or its value is taken."""
         if name is None:
             return None
         keys, item = self.sections[name].items.belonging(found)
         value = self.unique_value(name, keys[0], item)
-        if any(key in items.get(name, {}) for key in keys) or value and (name, alike(value)) in taken:
+        known = {*items.get(name, {}), *self.pending_keys(name)}
+        if not known.isdisjoint(keys) or value and (name, alike(value)) in taken:
             return None
         items.setdefault(name, {})[keys[0]] = item
         if value:

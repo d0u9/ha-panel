@@ -73,6 +73,7 @@ class Devices:
 
 def load(issues, areas, labels, devices):
     areas.async_get_area, labels.async_get_label = areas.get, labels.get
+    labels.async_list_labels = lambda: list(labels.entries.values())
     areas.async_get_area_by_name, labels.async_get_label_by_name = areas.by_name, labels.by_name
     helpers = module(
         "homeassistant.helpers",
@@ -85,7 +86,7 @@ def load(issues, areas, labels, devices):
     )
     # The layer also knows other kinds and serves pages; nothing here uses that.
     others = {f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "entities", "accounts", "connections", "documents", "proxy", "release", "matter", "mqtt", "serve")}
-    others["test_ha_panel.ha.entities"].of_device = Mock(return_value=[])
+    others["test_ha_panel.ha.entities"].of_device = others["test_ha_panel.ha.entities"].with_label = Mock(return_value=[])
     panel = load_panel("registry_policy", others | {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
@@ -496,24 +497,41 @@ class RegistryTest(ContractCase):
         await self.start()
         self.assertEqual(([problem["error"] for problem in self.problems()], self.devices.updates), (["Label is missing."], []))
 
-    async def test_an_export_has_each_device_with_a_declared_label(self):
-        """Labelling a phone in Home Assistant is enough: nobody has to declare it first."""
+    async def test_an_export_has_every_label_and_each_device_with_one(self):
+        """Labelling a phone in Home Assistant is enough: nobody has to declare it or the label first."""
         await self.installed()
         self.labels.async_create("label_b").name = "Label B"
+        self.labels.async_create("unused").color = "orange"
         phone = ("example", "example-phone")
         self.devices.entries[phone] = SimpleNamespace(id="phone-1", name_by_user="Example Phone", area_id="area_a", labels={"label_a", "label_b"},
                                                       identifiers={phone, ("example", "entry-1-phone")}, connections=set())
-        self.devices.entries["example", "other"] = SimpleNamespace(id="other-1", labels={"label_b"}, identifiers={("example", "other")}, connections=set())
+        self.devices.entries["example", "other"] = SimpleNamespace(id="other-1", name_by_user=None, area_id=None, labels={"label_b"}, identifiers={("example", "other")}, connections=set())
         # The plug is declared by its address, though it has an identifier too.
         self.devices.entries["example", "plug"] = plug = self.plug()
         plug.labels, plug.identifiers, plug.connections = {"label_a"}, {("example", "plug")}, {MAC}
         with patch.object(self.panel.registries, "of_device", Mock(return_value=[])) as entities:
             exported = json.loads((await self.runner.actual())["registry"])
-            self.assertEqual({call.args[1] for call in entities.call_args_list}, {"device-1", "phone-1"})
-        self.assertEqual(exported["devices"], [PLUG | {"labels": ["label_a"]}, {"ref": {"identifier": list(phone)}, "labels": ["label_a", "label_b"]}])
-        self.assertEqual(exported["labels"], {"label_a": {"name": "Label A"}, "label_b": {"name": "Label B"}})
+            self.assertEqual({call.args[1] for call in entities.call_args_list}, {"device-1", "phone-1", "other-1"})
+        self.assertEqual(exported["devices"], [PLUG | {"labels": ["label_a"]}, {"ref": {"identifier": list(phone)}, "labels": ["label_a", "label_b"]},
+                                               {"ref": {"identifier": ["example", "other"]}, "labels": ["label_b"]}])
+        self.assertEqual(exported["labels"], {"label_a": {"name": "Label A"}, "label_b": {"name": "Label B"}, "unused": {"name": "unused", "color": "orange"}})
+        self.panel.section.validate_registry(json.dumps(exported).encode())
         # What the panel shows and saves has only what is declared.
         self.assertEqual(len(json.loads((await self.runner.actual("registry"))["registry"])["devices"]), 1)
+
+    async def test_an_export_leaves_out_a_label_that_waits_to_be_removed(self):
+        await self.installed()
+        self.declare(changed(labels={}))
+        with patch.object(self.labels, "async_delete", side_effect=ValueError("busy")):
+            await self.start()
+        self.assertIsNotNone(self.labels.get("label_a"))
+        self.assertEqual(json.loads((await self.runner.actual())["registry"])["labels"], {})
+
+    async def test_the_entities_with_a_label_belong_to_it(self):
+        setting = self.panel.wanted.EntitySetting({"domain": "sensor", "platform": "example", "uniqueId": "one"}, "labels", ["label_a"])
+        with patch.object(self.panel.registries, "with_label", Mock(return_value=[setting])) as found:
+            self.assertEqual(await self.panel.Home(self.hass).belongings(self.panel.wanted.Label("label_a", "Label A")), [setting])
+            found.assert_called_once_with(self.hass, "label_a")
 
     async def test_an_edit_survives_while_the_area_is_missing_and_is_preserved_when_replaced(self):
         for owner in ("existing", "missing"):

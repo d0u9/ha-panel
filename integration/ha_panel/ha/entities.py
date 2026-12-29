@@ -73,6 +73,13 @@ def of_connection(hass, entry_id):
     return entity_ids(hass, entity_registry.async_entries_for_config_entry(entity_registry.async_get(hass), entry_id))
 
 
+def with_label(hass, label_id):
+    """Return the labels of each entity that has this one, disabled entities included."""
+    registry = entity_registry.async_get(hass)
+    return [EntitySetting(ref, "labels", sorted(entry.labels)) for entry in entity_registry.async_entries_for_label(registry, label_id)
+            if (ref := reference(hass, registry, entry))]
+
+
 async def own_entity_id(hass, setting):
     """As the setting's own reference has it."""
     _, entry, _ = find(hass, setting)

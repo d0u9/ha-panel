@@ -5,7 +5,7 @@ from functools import partial
 from homeassistant.helpers import area_registry, device_registry, label_registry
 
 from ..wanted import APPLIED, FAILED, WAITING, Area, Device, Label, Outcome
-from .entities import of_device
+from .entities import of_device, with_label
 from .kind import Kind, on_events
 
 DEVICE_FIELDS = {"name": "name_by_user", "area_id": "area_id", "labels": "labels"}
@@ -57,10 +57,15 @@ async def ensure_named(entries, hass, wanted):
         registry.async_update(wanted.id, **changed)
 
 
+def as_wanted(kind, key, entry):
+    """Return an entry of the home as an object of this kind."""
+    return kind(key, **{field: getattr(entry, field) for field in set(kind._fields) - {"id", "fields"}})
+
+
 async def look_named(entries, hass, wanted):
     _, get, _, _ = entries(hass)
     current = get(wanted.id)
-    return current and type(wanted)(wanted.id, **{field: getattr(current, field) for field in set(wanted._fields) - {"id", "fields"}})
+    return current and as_wanted(type(wanted), wanted.id, current)
 
 
 async def drop_named(entries, hass, wanted):
@@ -71,9 +76,14 @@ async def drop_named(entries, hass, wanted):
     return Outcome(APPLIED, change="deleted")
 
 
-def named(event, entries, belongings=None):
+async def read_labels(hass):
+    registry, _, _, id_field = labels(hass)
+    return [as_wanted(Label, getattr(entry, id_field), entry) for entry in registry.async_list_labels()]
+
+
+def named(event, entries, read=None, belongings=None):
     return Kind(on_events(event), partial(ensure_named, entries), look=partial(look_named, entries), drop=partial(drop_named, entries),
-                belongings=belongings, after_onboarding=True)
+                read=read, belongings=belongings, after_onboarding=True)
 
 
 async def ensure_device(hass, device):
@@ -111,11 +121,12 @@ def settings_of(entry):
     return settings | {"labels": sorted(settings["labels"]) or None}
 
 
-async def devices_with_label(hass, label):
-    """Return the devices that have the label, each with its labels only: nobody declared its name or area."""
+async def labelled(hass, label):
+    """Return the devices and entities that have the label, each with its labels only: nobody declared its name or area."""
     registry = device_registry.async_get(hass)
     found = [(entry, references(hass, registry, entry)) for entry in device_registry.async_entries_for_label(registry, label.id)]
-    return [Device(refs[0], {"labels": settings_of(entry)["labels"]}, tuple(refs[1:])) for entry, refs in found if refs]
+    devices = [Device(refs[0], {"labels": settings_of(entry)["labels"]}, tuple(refs[1:])) for entry, refs in found if refs]
+    return devices + with_label(hass, label.id)
 
 
 async def device_references(hass, device_ids):
@@ -160,7 +171,7 @@ def find_devices(hass, registry, ref):
 
 KINDS = {
     Area: named(area_registry.EVENT_AREA_REGISTRY_UPDATED, areas),
-    Label: named(label_registry.EVENT_LABEL_REGISTRY_UPDATED, labels, devices_with_label),
+    Label: named(label_registry.EVENT_LABEL_REGISTRY_UPDATED, labels, read_labels, labelled),
     Device: Kind(on_events(device_registry.EVENT_DEVICE_REGISTRY_UPDATED), ensure_device, look=look_device, drop=drop_device,
                  belongings=entities_of_device, after_onboarding=True),
 }

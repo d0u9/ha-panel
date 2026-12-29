@@ -88,6 +88,8 @@ class Items(NamedTuple):
     # belonging(object) returns the (keys, item) of this section that an object is, which belongs to what another item
     # declares; the object may be declared by any of the keys, and the first is for one that is not.
     belonging: Callable | None = None
+    # The kinds an export has every object of, though nobody declared it; belonging tells the item of each.
+    whole: tuple = ()
     # Whether applying one restarts the home; such items come after all others.
     restarts: bool = False
     # For a section kept only in a file of the home's own, whose other entries are not the panel's:

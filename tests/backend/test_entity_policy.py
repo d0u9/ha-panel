@@ -19,6 +19,7 @@ def load(issues, registry, available_areas):
         EVENT_ENTITY_REGISTRY_UPDATED="entity_registry_updated",
         async_get=lambda hass: registry,
         async_entries_for_device=lambda registry, device, include_disabled_entities: registry.on_device,
+        async_entries_for_label=lambda registry, label: [entry for entry in registry.labelled if label in entry.labels],
         RegistryEntryDisabler=str,
         RegistryEntryHider=str,
     )
@@ -243,6 +244,20 @@ class EntityTest(ContractCase):
         with patch.object(self.runner.home, "belongings", AsyncMock(return_value=[entities(other, "new_entity_id", "sensor.wanted")])):
             exported = json.loads((await self.runner.actual())["entity-manager"])
         self.assertEqual(exported, [rule(name="One", new_entity_id="sensor.wanted")])
+
+    async def test_an_export_has_the_labels_of_an_entity_nobody_declared(self):
+        entry = self.discover(domain="sensor", platform="example", unique_id="example/unique", config_entry_id="entry-1", device_id=None, labels={"b", "a"})
+        # Another home cannot find this one.
+        unusable = SimpleNamespace(**vars(entry) | {"unique_id": "entry-1-level"})
+        self.registry.labelled = [entry, unusable]
+        found = self.panel.entities.with_label(self.hass, "a")
+        self.assertEqual(found, [self.panel.wanted.EntitySetting(REF, "labels", ["a", "b"])])
+        self.assertEqual(self.panel.entities.with_label(self.hass, "c"), [])
+        self.declare([rule(name="One")])
+        await self.start()
+        with patch.object(self.runner.home, "belongings", AsyncMock(return_value=found)):
+            exported = json.loads((await self.runner.actual())["entity-manager"])
+        self.assertEqual(exported, [rule(name="One", labels=["a", "b"])])
 
     async def test_which_entities_another_home_finds_by_a_reference(self):
         entry = self.discover(domain="sensor", platform="example", unique_id="example/unique", config_entry_id="entry-1", device_id="device-1")

@@ -17,7 +17,7 @@ class Kind(NamedTuple):
     # Async; the counterpart of ensure. An object already gone is dropped.
     drop: Callable | None = None
     # Async; returns what an export of one wanted object must have too: the entity ID, as an EntitySetting, of each of
-    # its entities, or each Device that has a label.
+    # its entities, or each Device and the labels of each entity that has a label.
     belongings: Callable | None = None
     # Async; whether an interruption left this object half made in a way that must not stay.
     unfinished: Callable | None = None

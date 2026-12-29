@@ -120,9 +120,11 @@ def references(_key, item):
     return areas + [label_reference(label) for label in item.get("labels") or []]
 
 
-def belonging(device):
-    """A device belongs to a label it has; it may be declared by any of its references."""
-    return [device_key(ref) for ref in (device.ref, *device.others)], device.settings
+def belonging(found):
+    """A device belongs to a label it has and may be declared by any of its references; a label stands for itself."""
+    if isinstance(found, Label):
+        return [f"label/{found.id}"], fields(found)
+    return [device_key(ref) for ref in (found.ref, *found.others)], found.settings
 
 
 def changes(before, after):
@@ -151,5 +153,5 @@ def fields(found):
 
 
 ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, belonging=belonging, unique=lambda key: None if key.startswith("device/") else "name",
-              title=title)
+              whole=(Label,), title=title)
 DEFINITION = Section(FILE, validate_registry, default=EMPTY, items=ITEMS)
