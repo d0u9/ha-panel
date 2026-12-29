@@ -91,6 +91,8 @@ distribution configuration.
 
 The configuration repository places files; `ha_panel` does the rest inside Home Assistant. Nothing
 outside HA calls HA to set it up. This section is the design, and [its steps](#steps) are implemented.
+What comes after it, one shape and one merge for deployment and import, is designed in
+[Configuration model](configuration-model.md) and not implemented.
 
 ### Terms
 
