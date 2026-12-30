@@ -1,6 +1,6 @@
 # Configuration model: one shape, one merge
 
-**Status: implemented in both repositories; the [cut-over](#cut-over) of a running home is left.** This file says why
+**Status: implemented in both repositories and in use; a running home was [cut over](#cut-over).** This file says why
 it is so and what was rejected. How it behaves is described by [Startup and deployment](project.md#startup-and-deployment)
 and [contract.md](contract.md), which win where they differ from it.
 
@@ -113,3 +113,6 @@ repository, in the new shape, before the new panel starts. Never put an entry wi
 the old contract. Back up first. The old
 `ha_panel/data/` has to make way for a new record, which is a destructive action of its own: list what it holds, its
 `.conflicts/` too, and what the first start will replace, and wait for approval.
+
+Labels that the repository renamed stay in the home under their old names, as without a base nothing says that they
+were declared. Every export has them until somebody deletes them there: do that before the first import.
