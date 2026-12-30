@@ -1,6 +1,8 @@
 {
   "mqtt": {
-    "steps": { "broker": { "broker": "mqtt.example.com", "port": 1883, "username": "example" } },
+    "broker/broker": "mqtt.example.com",
+    "broker/port": 1883,
+    "broker/username": "example",
     "secrets": ["password"]
   }
 }

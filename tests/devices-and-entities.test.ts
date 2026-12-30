@@ -5,10 +5,10 @@ import type { Channel } from "../src/core/channel";
 import {
   changeDevice,
   type DeviceReference,
+  type DeviceRules,
   deviceRule,
-  type RegistryDocument,
-  registryFile,
-  registrySource,
+  devicesFile,
+  devicesSource,
   validDeviceReference,
 } from "../src/data/device-rules";
 import { createRegistryModel } from "../src/data/registry-model";
@@ -117,18 +117,18 @@ it("declares a device under the reference it has, else the preferred one", () =>
     { identifier: ["example", "one"] },
     { connection: ["mac", "00:00:00:00:00:01"] },
   ];
-  const empty: RegistryDocument = { areas: { area_a: {} }, labels: {}, devices: [] };
-  const added = changeDevice(empty, refs, { labels: [] });
-  expect(added).toEqual({ ...empty, devices: [{ ref: refs[0], labels: [] }] });
-  const known = { ...empty, devices: [{ ref: refs[1], name: "Example" }] };
-  expect(changeDevice(known, refs, { labels: ["label_a"] }).devices).toEqual([
-    { ref: refs[1], name: "Example", labels: ["label_a"] },
-  ]);
-  expect(changeDevice(empty, [], { labels: [] })).toBe(empty);
-  expect(deviceRule(known.devices, refs)).toBe(known.devices[0]);
-  expect(registrySource.validate({ [registryFile]: added })).toEqual(added);
-  for (const invalid of [undefined, [], { devices: {} }, { devices: [{ ref: {} }] }])
-    expect(() => registrySource.validate({ [registryFile]: invalid })).toThrow();
+  expect(changeDevice({}, refs, { labels: [] })).toEqual({
+    "identifier/example/one": { ref: refs[0], labels: [] },
+  });
+  const board = { ref: refs[1], name: "Example", integration: "example", host: "host-a" };
+  const known: DeviceRules = { "example-board": board };
+  const changed = { "example-board": { ...board, labels: ["label_a"] } };
+  expect(changeDevice(known, refs, { labels: ["label_a"] })).toEqual(changed);
+  expect(changeDevice(known, [], { labels: [] })).toBe(known);
+  expect(deviceRule(known, refs)).toBe(board);
+  expect(devicesSource.validate({ [devicesFile]: changed })).toEqual(changed);
+  for (const invalid of [undefined, [], { one: {} }, { one: { ref: {} } }])
+    expect(() => devicesSource.validate({ [devicesFile]: invalid })).toThrow();
   expect(validDeviceReference({ identifier: "example" })).toBe(false);
   expect(decodeReferences({ one: refs })).toEqual({ one: refs });
   expect(() => decodeReferences({ one: "example" })).toThrow();

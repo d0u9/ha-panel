@@ -1,10 +1,10 @@
 import { displayText, type EntityFormatter } from "../../binding/state";
 import { type Entities, entityDomain } from "../../core/entity";
 import {
-  type EntityRule,
+  type EntityRules,
   type EntitySettings,
-  referenceFor,
-  referenceKey,
+  entityName,
+  hasUniqueId,
 } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 import text from "./en.json";
@@ -24,7 +24,7 @@ export function entityRows(
   return Array.from(new Set([...registry.entityIds(), ...Object.keys(entities)]), (id) => {
     const entry = registry.entity(id);
     const live = entities[id];
-    const ref = referenceFor(id, registry);
+    const key = entityName(id, registry);
     const authored = settings(id);
     const labelIds = authored?.labels ?? entry?.labels ?? [];
     const ownLabels = registry.labels(labelIds);
@@ -37,10 +37,10 @@ export function entityRows(
     return {
       id,
       entry,
-      ref,
-      key: referenceKey(ref),
+      /** Its name in the entity policy. */
+      key,
       /** Whether settings, labels included, can be declared of it. */
-      settable: !!entry && ref.entityId === undefined,
+      settable: !!entry && hasUniqueId(key),
       deviceId: entry?.deviceId,
       labelIds,
       ownLabels,
@@ -89,9 +89,10 @@ export function facetValues(row: EntityRow, field: Field): readonly string[] {
   return [row[field]];
 }
 
-export function unresolvedRules(rules: readonly EntityRule[], rows: readonly EntityRow[]) {
-  const current = new Set(rows.map((row) => referenceKey(row.ref)));
-  return rules.filter((rule) => !current.has(referenceKey(rule.ref)));
+/** The names of the declared entities that the home does not have. */
+export function unresolvedRules(rules: EntityRules, rows: readonly EntityRow[]) {
+  const current = new Set(rows.map((row) => row.key));
+  return Object.keys(rules).filter((name) => !current.has(name));
 }
 
 const inOrder = (value: unknown) =>

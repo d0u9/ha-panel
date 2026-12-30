@@ -1,7 +1,7 @@
 import { ChevronRight, Diff } from "lucide-react";
 import type { ReactNode } from "react";
 import { fill } from "../../core/text";
-import type { EntityRule } from "../../data/entity-policy";
+import { type EntityRule, settingsOf } from "../../data/entity-policy";
 import type { Column } from "./columns";
 import { deviceValue, pendingDevice } from "./devices";
 import text from "./en.json";
@@ -231,7 +231,7 @@ function EntityTableRow({
         {row.availability === text.unavailable && (
           <span className="label-chip border-dashed text-muted">{text.unavailable}</span>
         )}
-        <DifferenceMark settings={pendingSettings(row, rule?.settings)} />
+        <DifferenceMark settings={pendingSettings(row, settingsOf(rule))} />
       </NameCell>
       <Cells
         columns={columns}
@@ -252,7 +252,7 @@ function EntitySwitches({
   rule?: EntityRule;
   manager: Manager;
 }) {
-  const { hidden_by, disabled_by } = rule?.settings ?? {};
+  const { hidden_by, disabled_by } = rule ?? {};
   const enabled = (disabled_by === undefined ? row.entry?.disabledBy : disabled_by) == null;
   const visible = (hidden_by === undefined ? row.entry?.hiddenBy : hidden_by) == null;
   const switches = [

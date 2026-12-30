@@ -1,6 +1,5 @@
 import { type Entities, entityDomain } from "../../core/entity";
 import { ownEntry } from "../../core/record";
-import { referenceFor } from "../../data/entity-policy";
 import type { RegistryModel } from "../../data/registry-model";
 
 export interface Choice {
@@ -8,12 +7,18 @@ export interface Choice {
   label: string;
 }
 
+/** What the hub's rules name an entity by; the format is the hub's. */
+function hubReference(id: string, registry: RegistryModel) {
+  const { platform, uniqueId } = registry.entity(id) ?? {};
+  // What the hub resolves with Home Assistant is the unique ID there; without one, the entity ID.
+  return platform && uniqueId ? { domain: entityDomain(id), platform, uniqueId } : { entityId: id };
+}
+
 export function createDistributionChoices(entities: Entities, registry: RegistryModel) {
   const ids = [...new Set([...registry.entityIds(), ...Object.keys(entities)])];
   const named = (id: string) => registry.entity(id)?.name ?? entities[id]?.name ?? id;
   const references = ids.map((id) => ({
-    // What the hub resolves with Home Assistant is the unique ID there; without one, the entity ID.
-    value: registry.entity(id)?.uniqueId ? referenceFor(id, registry) : { entityId: id },
+    value: hubReference(id, registry),
     label: `${named(id)} (${id})`,
   }));
   const names = ids.map((id) => ({ value: named(id), label: named(id) }));

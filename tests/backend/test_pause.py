@@ -72,7 +72,7 @@ class StartTest(unittest.IsolatedAsyncioTestCase):
 
 
 class PausedTest(NativeCase):
-    section, document = "automations", "automations.yaml"
+    section, document = "automations", "automations.json"
 
     async def test_nothing_is_tried_until_the_pause_ends(self):
         self.edit([])
@@ -94,9 +94,9 @@ class PausedTest(NativeCase):
 
     async def test_a_refused_contract_is_reported_during_the_pause(self):
         self.edit([])
-        self.declare([{"alias": "Without an ID"}])
+        self.declare([entry("")])
         await self.start(paused=True)
-        self.assertEqual(self.problems(), [{"error": "Every entry needs an id of its own."}])
+        self.assertEqual(self.problems(), [{"error": "Every entry needs an id and its YAML text."}])
 
 
 if __name__ == "__main__":

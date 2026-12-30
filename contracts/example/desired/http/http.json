@@ -1,1 +1,6 @@
-{ "use_x_forwarded_for": true, "trusted_proxies": ["192.0.2.0/24"] }
+{
+  "proxy": {
+    "use_x_forwarded_for": true,
+    "trusted_proxies": ["192.0.2.0/24"]
+  }
+}

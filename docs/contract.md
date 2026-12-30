@@ -12,18 +12,21 @@ is a complete, invented contract; a test keeps it valid.
   credentials.json          {group: {name: secret}}, mode 0600
 ```
 
-| Section          | Document             | Secrets in `credentials.json`                                          |
-| ---------------- | -------------------- | ---------------------------------------------------------------------- |
-| `accounts`       | `accounts.json`      | `accounts`: a password for every account                               |
-| `environment`    | `layout.json`        | None; the floor plan image it names lies beside it                     |
-| `entity-manager` | `entity-policy.json` | None                                                                   |
-| `registry`       | `registry.json`      | None                                                                   |
-| `http`           | `http.json`          | None                                                                   |
-| `devices`        | `devices.json`       | `esphome`, `xiaomi_miio`, `bthome`: a key or token by the device's MAC |
-| `integrations`   | `integrations.json`  | `mqtt`: every name its `secrets` list holds                            |
-| `automations`    | `automations.yaml`   | None                                                                   |
-| `scripts`        | `scripts.yaml`       | None                                                                   |
-| `scenes`         | `scenes.yaml`        | None                                                                   |
+Every document but the layout has one shape, `{name: {field: value}}`:
+
+| Section        | Document            | Named by                          | Secrets in `credentials.json`                                          |
+| -------------- | ------------------- | --------------------------------- | ---------------------------------------------------------------------- |
+| `accounts`     | `accounts.json`     | the login name                    | `accounts`: a password for every account                               |
+| `areas`        | `areas.json`        | HA's area ID                      | None                                                                   |
+| `labels`       | `labels.json`       | HA's label ID                     | None                                                                   |
+| `devices`      | `devices.json`      | an identifier of your choice      | `esphome`, `xiaomi_miio`, `bthome`: a key or token by the device's MAC |
+| `entities`     | `entities.json`     | `<domain>/<platform>/<unique ID>` | None                                                                   |
+| `http`         | `http.json`         | `proxy`                           | None                                                                   |
+| `integrations` | `integrations.json` | `mqtt`, `matter`                  | `mqtt`: every name its `secrets` list holds                            |
+| `automations`  | `automations.json`  | its ID                            | None                                                                   |
+| `scripts`      | `scripts.json`      | its ID                            | None                                                                   |
+| `scenes`       | `scenes.json`       | its ID                            | None                                                                   |
+| `environment`  | `layout.json`       | not a table: the floor plan       | None; the image it names lies beside it                                |
 
 - `accounts` is required and names exactly one account with `group: owner`. The other groups are
   `admin`, `read-only` and `user`. On an existing installation it is the account HA already has as
@@ -36,8 +39,16 @@ is a complete, invented contract; a test keeps it valid.
 - `views` is the panel's own, local to an installation; a contract that has it is refused.
 - An unknown section folder is refused, so a misspelt name cannot be ignored silently. Files directly
   in `desired/` are ignored: an export has some.
-- Every automation and scene has an `id` of its own. Only the declared entries are changed in HA's files;
-  the others, made in HA, stay. Tags such as `!secret` are refused, and a file of HA that has one is left alone.
+- An automation, script or scene has one field, `entry`: its body as YAML text, without the `id`, which is its name. It is
+  text because the order of a mapping has a meaning: HA renders `variables` one after another, and many programs
+  sort a mapping. Only the declared entries are changed in HA's files; the others, made in HA, stay. Tags such as
+  `!secret` are refused, and a file of HA that has one is left alone.
+- A device has a `ref`, the address HA finds it by: one `connection` or `identifier` pair, such as
+  `{"connection": ["mac", "02:00:00:00:00:0a"]}`. No two devices have the same; the case of a MAC means nothing. The name of the
+  device in the document may change: the address says which device it is.
+- `name`, `area_id` and `labels` of a device say how HA shows it. With an `integration` HA also connects to it, and the
+  other fields are the settings of that connection; the `ref` is then a MAC. Without one, as for a phone, HA only
+  gets the name, area and labels once it knows the device.
 - HA takes an MQTT certificate only by upload or as a file. For a new installation declare
   `certificate: auto` or the absolute paths `certificate_file`, `client_cert_file` and
   `client_key_file`; the names `certificate`, `client_cert` and `client_key` in `secrets` fit only
@@ -45,20 +56,23 @@ is a complete, invented contract; a test keeps it valid.
 - `check` asks for the key of an ESPHome or Bluetooth device only when the device has `encrypted: true`:
   nothing else in the contract says that it needs one. Mark every encrypted device, or a missing key
   passes `check` and only shows in Repairs once HA runs. An `xiaomi_miio` device always needs its token.
-- An `esphome` device may set `allow_actions`, `subscribe_logs` and, when it is a Bluetooth proxy,
+- A device of the integration `esphome` may set `allow_actions`, `subscribe_logs` and, when it is a Bluetooth proxy,
   `bluetooth_scanning_mode`: `auto`, `active` or `passive`. Undeclared ones stay as HA has them. HA takes the first scanning mode
   from the firmware, and behind a passive proxy some sensors never send a new value; declare `auto` for them.
   Repairs shows a passive proxy whose mode is not declared, and a connected device that has no such mode.
-- An encrypted BTHome sensor is `{"mac": "…", "encrypted": true}` under `bthome`; its key, 32
-  hexadecimal digits, stands under `bthome` in `credentials.json` by the same MAC.
-- An entity is named by `domain`, `platform` and `uniqueId`. HA's unique ID of a phone's sensor starts
+- An encrypted BTHome sensor has `"integration": "bthome", "encrypted": true`; its key, 32 hexadecimal digits, stands under
+  `bthome` in `credentials.json` by its MAC.
+- The settings of `mqtt` are named by the step of HA's form that asks for them: `broker/broker`, `broker/port`,
+  `options/discovery`.
+- An entity without a unique ID is named by its entity ID and can only be `hidden`, in the panel. HA's unique ID of a phone's sensor starts
   with the phone's webhook ID, a secret that is another one after each registration. Write the phone's
-  device ID in its place: `example-phone/battery_level`. The original form is refused.
-- Removing a device from `devices` removes its entry from HA. Another device that answers at a declared
+  device ID in its place: `sensor/mobile_app/example-phone/battery_level`. The original form is refused.
+- Removing a device from `devices`, or its `integration`, removes its entry from HA. Another device that answers at a declared
   address is reported and not tried again before the next start or change; HA then has an entry for it,
   which is yours to delete. HA takes a new ESPHome or BTHome key when it asks for one, once the old one
   no longer works.
-- There is no format version. A contract in an older format is refused.
+- There is no format version. A contract in an older format is refused. So is a record in HA that an older release
+  wrote: `ha_panel` then reports every section and changes nothing in HA.
 
 ## Settings
 

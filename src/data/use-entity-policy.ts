@@ -3,8 +3,8 @@ import { usePanelData } from "../backend/panel-data";
 import type { RegistryKind } from "../core/registry";
 import {
   createEntityPolicy,
-  type EntityReference,
   type EntityRule,
+  type EntityRules,
   entityPolicySource,
   updateRules,
 } from "./entity-policy";
@@ -12,7 +12,7 @@ import { useDraft } from "./use-draft";
 import { useRegistries } from "./use-registries";
 
 const required: readonly RegistryKind[] = ["entities", "devices"];
-const empty: EntityRule[] = [];
+const empty: EntityRules = {};
 
 export function useEntityPolicy() {
   const registry = useRegistries(required);
@@ -53,8 +53,8 @@ export function useEntityPolicyEditor(saveFailed: string) {
     source,
     rules,
     visible,
-    change: (refs: readonly EntityReference[], update: (rule: EntityRule) => EntityRule) =>
-      change((current) => updateRules(current, refs, update)),
+    change: (names: readonly string[], update: (rule: EntityRule, name: string) => EntityRule) =>
+      change((current) => updateRules(current, names, update)),
   };
 }
 

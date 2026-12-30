@@ -1,0 +1,7 @@
+{
+  "battery": {
+    "name": "Battery",
+    "icon": "mdi:battery",
+    "color": "orange"
+  }
+}

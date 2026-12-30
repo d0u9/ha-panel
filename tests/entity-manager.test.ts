@@ -3,11 +3,11 @@ import { panelNavigation } from "../src/app/navigation";
 import { subpages } from "../src/app/registry";
 import {
   createEntityPolicy,
-  type EntityRule,
+  type EntityRules,
+  entityName,
   entityPolicyFile,
   entityPolicySource,
-  referenceFor,
-  referenceKey,
+  settingsOf,
   updateRules,
 } from "../src/data/entity-policy";
 import { createRegistryModel } from "../src/data/registry-model";
@@ -50,46 +50,50 @@ it("discovers disabled, hidden, runtime-only and unavailable entities together",
   expect(facetValues(rows[0], "status")).toEqual(["No live state", "Disabled", "Hidden in HA"]);
   expect(facetValues(rows[0], "labels")).toEqual(["Example label"]);
   expect(rows[1].availability).toEqual("Unavailable");
-  expect(rows[1].ref).toEqual({ entityId: runtimeId });
+  expect([rows[1].key, rows[1].settable]).toEqual([runtimeId, false]);
 });
 
+const name = "sensor/example/example-unique";
+
 it("keeps visibility by stable identity through a rename, with new entities visible", () => {
-  const original = registry();
-  const ref = referenceFor("sensor.example_temperature", original);
-  const rules = updateRules([], [ref], (rule) => ({ ...rule, hidden: true }));
+  expect(entityName("sensor.example_temperature", registry())).toBe(name);
+  const rules = updateRules({}, [name], (rule) => ({ ...rule, hidden: true }));
   const changed = registry("sensor.example_renamed");
   expect(createEntityPolicy(rules, changed).visible("sensor.example_renamed")).toBe(false);
   expect(createEntityPolicy(rules, changed).visible("sensor.example_temperature")).toBe(true);
   expect(createEntityPolicy(rules, changed).visible(runtimeId)).toBe(true);
   expect(unresolvedRules(rules, entityRows({}, changed))).toEqual([]);
-  expect(unresolvedRules(rules, [])).toEqual(rules);
-  expect(updateRules(rules, [ref], (rule) => ({ ...rule, hidden: undefined }))).toEqual([]);
+  expect(unresolvedRules(rules, [])).toEqual([name]);
+  expect(updateRules(rules, [name], (rule) => ({ ...rule, hidden: undefined }))).toEqual({});
 });
 
-it("preserves independent authored settings, validates malformed and duplicate rules", () => {
-  const ref = referenceFor("sensor.example_temperature", registry());
-  const rules: EntityRule[] = [
-    { ref, hidden: true, settings: { name: "Example name", hidden_by: null } },
-  ];
-  expect(updateRules(rules, [ref], (rule) => ({ ...rule, hidden: undefined }))).toEqual([
-    { ref, settings: rules[0].settings },
-  ]);
-  expect(entityPolicySource.validate({ [entityPolicyFile]: rules })).toEqual(rules);
-  expect(() => entityPolicySource.validate({ [entityPolicyFile]: [...rules, ...rules] })).toThrow();
-  expect(() =>
-    entityPolicySource.validate({
-      [entityPolicyFile]: [{ ref: { entityId: runtimeId }, settings: { name: "Example" } }],
-    }),
-  ).toThrow();
-  expect(pendingSettings(entityRows({}, registry())[0], rules[0].settings)).toEqual([
-    "name",
-    "hidden_by",
-  ]);
-  expect(
-    decodePolicyStatus({ failures: [{ ref, errors: { name: "Example failure" } }] }).failures[
-      referenceKey(ref)
-    ],
-  ).toEqual(["Example failure"]);
+it("preserves independent authored settings and refuses what is malformed", () => {
+  const rules: EntityRules = { [name]: { hidden: true, name: "Example name", hidden_by: null } };
+  const settings = { name: "Example name", hidden_by: null };
+  expect(settingsOf(rules[name])).toEqual(settings);
+  expect(settingsOf({ hidden: true })).toBeUndefined();
+  expect(updateRules(rules, [name], (rule) => ({ ...rule, hidden: undefined }))).toEqual({
+    [name]: settings,
+  });
+  const validate = (document: unknown) =>
+    entityPolicySource.validate({ [entityPolicyFile]: document });
+  const slashed = { "sensor/example/one/two": { new_entity_id: "sensor.one" } };
+  for (const valid of [rules, {}, slashed, { [runtimeId]: { hidden: true } }])
+    expect(validate(valid)).toEqual(valid);
+  for (const invalid of [
+    [],
+    { [runtimeId]: { name: "Example" } },
+    { "sensor/example": { hidden: true } },
+    { "not an entity": { hidden: true } },
+    { [name]: { new_entity_id: "light.one" } },
+    { [name]: { other: true } },
+    { [name]: { hidden: false } },
+  ])
+    expect(() => validate(invalid)).toThrow();
+  expect(pendingSettings(entityRows({}, registry())[0], settings)).toEqual(["name", "hidden_by"]);
+  const status = { failures: { [name]: { name: "Example failure" } } };
+  expect(decodePolicyStatus(status).failures[name]).toEqual(["Example failure"]);
+  expect(() => decodePolicyStatus({ failures: { [name]: { name: 1 } } })).toThrow();
 });
 
 it("mounts entity management only through the assigned admin standalone destination", () => {
@@ -115,14 +119,6 @@ it("mounts entity management only through the assigned admin standalone destinat
     panelNavigation(subpages, toMount({ ...admin, require_admin: false }), route, mounts, user)
       .selected,
   ).toBeUndefined();
-});
-
-it("requires migration of legacy MQTT rules", () => {
-  expect(() =>
-    entityPolicySource.validate({
-      [entityPolicyFile]: [{ ref: { entityId: runtimeId }, mqtt: { enabled: true } }],
-    }),
-  ).toThrow("Legacy MQTT rules must be migrated");
 });
 
 it("shows a state as the other pages do and keeps the exact one to sort by", () => {

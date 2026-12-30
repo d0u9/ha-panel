@@ -66,6 +66,8 @@ class Items(NamedTuple):
     check_export: Callable | None = None
     # concern(declared, object) returns what to say of an applied item an administrator should look at, as {placeholder: text}, or None.
     concern: Callable | None = None
+    # The kinds of object whose change can begin or end a concern.
+    concerned: tuple = ()
     # The kind of issue that says it.
     concern_kind: str = "concern"
     # title(key) names an item, or a subject, for a person; without it the key does.
@@ -97,6 +99,8 @@ class Items(NamedTuple):
     # For a section kept only in a file of the home's own, whose other entries are not the panel's:
     # entries(content) returns the items of that file.
     entries: Callable | None = None
+    # unnamed(content) names the entries of that file that are no items, which an export leaves out.
+    unnamed: Callable | None = None
     # edit(content, change) returns the file's content with one change made, and whether that loses comments.
     edit: Callable | None = None
 

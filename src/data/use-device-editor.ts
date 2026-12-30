@@ -5,7 +5,7 @@ import {
   changeDevice,
   type DeviceSettings,
   deviceRule,
-  registrySource,
+  devicesSource,
   validDeviceReference,
 } from "./device-rules";
 import type { RegistryModel } from "./registry-model";
@@ -19,8 +19,8 @@ function naming(found: ReturnType<typeof useDeviceReferences>) {
 
 /** The saved names, areas and labels of devices with an administrator's unsaved draft over them. */
 export function useDeviceEditor(registry: RegistryModel, saveFailed: string) {
-  const { data, reload } = usePanelData(registrySource);
-  const { value, change, ...draft } = useDraft(registrySource, data, reload, saveFailed);
+  const { data, reload } = usePanelData(devicesSource);
+  const { value, change, ...draft } = useDraft(devicesSource, data, reload, saveFailed);
   const ids = useMemo(() => registry.devices().map(({ id }) => id), [registry]);
   const found = useDeviceReferences(ids);
   const references = (id: string) => (found?.value[id] ?? []).filter(validDeviceReference);
@@ -30,7 +30,7 @@ export function useDeviceEditor(registry: RegistryModel, saveFailed: string) {
     naming: naming(found),
     /** Whether a declaration can name the device. */
     known: (id: string) => references(id).length > 0,
-    rule: (id: string) => value && deviceRule(value.devices, references(id)),
+    rule: (id: string) => value && deviceRule(value, references(id)),
     /** Change devices; `settings` gives what to declare of each. */
     change: (devices: readonly string[], settings: (id: string) => DeviceSettings) =>
       change((document) =>

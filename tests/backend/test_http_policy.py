@@ -51,7 +51,7 @@ class HttpTest(ContractCase):
 
     async def test_restarts_once_without_a_trial_to_confirm(self):
         self.home(HttpStore(dict(BASE)))
-        self.declare(WANTED)
+        self.declare({"proxy": WANTED})
 
         async def restart(*_arguments, **_options):
             # Promoted earlier, a refused restart would leave settings that look applied and are not in use.
@@ -72,7 +72,7 @@ class HttpTest(ContractCase):
 
     async def test_a_refused_restart_is_reported_and_tried_again(self):
         self.home(HttpStore(dict(BASE)))
-        self.declare(WANTED)
+        self.declare({"proxy": WANTED})
         self.hass.services.async_call.side_effect = [RuntimeError("Invalid configuration."), None]
         await self.start()
         self.assertEqual((self.http.stable, self.problems()), (BASE, [{"item": "proxy", "error": "Invalid configuration."}]))
@@ -81,7 +81,7 @@ class HttpTest(ContractCase):
 
     async def test_a_stop_before_the_promotion_is_made_up_for_after_the_restart(self):
         self.home(HttpStore(dict(BASE), {**BASE, **WANTED}, active="pending"))
-        self.declare(WANTED)
+        self.declare({"proxy": WANTED})
         await self.start()
         self.assertEqual((self.http.stable["trusted_proxies"], self.http.pending, self.runner.pending), (WANTED["trusted_proxies"], None, []))
         self.hass.services.async_call.assert_not_awaited()
@@ -89,14 +89,14 @@ class HttpTest(ContractCase):
     async def test_a_new_home_that_restarts_for_its_first_settings_keeps_no_copy_of_an_edit(self):
         # After the restart the home has an owner; its stored settings named no proxy before.
         self.home(HttpStore({"server_port": 8123}))
-        self.declare(WANTED)
+        self.declare({"proxy": WANTED})
         await self.start(owner="created")
         await self.start()
         self.assertEqual((self.http.stable["trusted_proxies"], self.preserved()), (WANTED["trusted_proxies"], []))
 
     async def test_failed_trial_is_reported_without_a_restart_loop(self):
         self.home(HttpStore(dict(BASE), {**BASE, **WANTED, "error": "bind", "error_message": "Cannot bind."}))
-        self.declare(WANTED)
+        self.declare({"proxy": WANTED})
         await self.start()
         self.hass.services.async_call.assert_not_awaited()
         self.assertEqual(self.problems(), [{"item": "proxy", "error": "Cannot bind."}])
@@ -113,7 +113,7 @@ class HttpTest(ContractCase):
     async def test_a_restart_gives_onboarding_time_but_does_not_wait_forever(self):
         self.home(HttpStore(dict(BASE)))
         self.panel.accounts.onboarded.return_value = False
-        self.declare(WANTED)
+        self.declare({"proxy": WANTED})
         await self.start(owner="missing")
         self.hass.services.async_call.assert_not_awaited()
         self.runner.patience = 0
@@ -133,7 +133,7 @@ class HttpTest(ContractCase):
 
     async def test_the_restart_comes_after_every_other_item(self):
         self.home(HttpStore(dict(BASE)))
-        self.declare(WANTED)
+        self.declare({"proxy": WANTED})
         await self.start()
         items, order = self.panel.items, []
 

@@ -1,7 +1,7 @@
 import { Eye } from "lucide-react";
 import { isFlag } from "../../core/record";
 import { useViewState } from "../../core/view-state";
-import { referenceFor } from "../../data/entity-policy";
+import { entityName } from "../../data/entity-policy";
 import type { EntityPolicyEditor } from "../../data/use-entity-policy";
 import { useAllEntities } from "../../ha/home";
 import type { Layout } from "./layout/model";
@@ -88,7 +88,7 @@ function entityVisibility(policy: EntityPolicyEditor): EntityVisibility {
   return {
     hidden: (id) => !policy.visible(id),
     toggle: (id) =>
-      policy.change([referenceFor(id, policy.source.registry)], ({ hidden, ...rule }) =>
+      policy.change([entityName(id, policy.source.registry)], ({ hidden, ...rule }) =>
         hidden ? rule : { ...rule, hidden: true },
       ),
   };

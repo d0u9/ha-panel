@@ -59,7 +59,7 @@ docker pull --quiet "$image" >/dev/null
 # The sections that need neither a device nor a broker, nor restart Home Assistant.
 mkdir -p "$work/contract/desired"
 cp "$root/contracts/example/credentials.json" "$work/contract/"
-for section in accounts registry automations scripts scenes; do
+for section in accounts areas labels automations scripts scenes; do
   cp -R "$root/contracts/example/desired/$section" "$work/contract/desired/"
 done
 
@@ -70,8 +70,9 @@ result "ha_panel set up a new installation on Home Assistant $version"
 remove
 rm -rf "$work/config"
 
-if [ -z "$previous" ] || ! git -C "$root" cat-file -e "$previous:docs/contract.md" 2>/dev/null; then
-  result "No upgrade tried: the previous release (${previous:-none}) takes no contract"
+# Formats change in place: a release that takes another one refuses this contract, and there is nothing to upgrade from.
+if [ -z "$previous" ] || ! git -C "$root" cat-file -e "$previous:contracts/example/desired/areas/areas.json" 2>/dev/null; then
+  result "No upgrade tried: the previous release (${previous:-none}) takes no contract of this format"
   exit 0
 fi
 # The built module is not in git; the backend only needs one to serve.

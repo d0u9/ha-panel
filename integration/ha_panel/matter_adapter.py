@@ -9,18 +9,15 @@ class Matter:
     domain = "matter"
     kind = MatterServer
 
-    def valid(self, declaration):
-        if not isinstance(declaration, dict) or declaration.keys() != {"url"} or not isinstance(declaration["url"], str):
+    def valid(self, item):
+        if not isinstance(item, dict) or item.keys() != {"url"} or not isinstance(item["url"], str):
             return False
-        url = urlsplit(declaration["url"])
+        url = urlsplit(item["url"])
         # An address with a password in it would be shown and exported.
         return url.scheme in ("ws", "wss") and bool(url.hostname) and url.port != 0 and "@" not in url.netloc
 
-    def fields(self, declaration):
-        return dict(declaration)
-
-    def declaration(self, item):
-        return dict(item)
+    def normal(self, item):
+        return item
 
     def secrets(self, _item):
         return {}

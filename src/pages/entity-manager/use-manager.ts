@@ -5,7 +5,7 @@ import {
   createEntityPolicy,
   type EntityRule,
   type EntitySettings,
-  referenceKey,
+  settingsOf,
 } from "../../data/entity-policy";
 import { type DeviceEditor, useDeviceEditor } from "../../data/use-device-editor";
 import { type EntityPolicyEditor, useEntityPolicyEditor } from "../../data/use-entity-policy";
@@ -40,13 +40,10 @@ function changes(editor: EntityPolicyEditor, deviceEditor: DeviceEditor) {
   ) {
     const byKey = new Map(targets.filter((row) => row.settable).map((row) => [row.key, row]));
     if (!byKey.size) return;
-    editor.change(
-      Array.from(byKey.values(), ({ ref }) => ref),
-      (rule) => {
-        const row = byKey.get(referenceKey(rule.ref));
-        return row ? { ...rule, settings: { ...rule.settings, ...settings(row) } } : rule;
-      },
-    );
+    editor.change(Array.from(byKey.keys()), (rule, name) => {
+      const row = byKey.get(name);
+      return row ? { ...rule, ...settings(row) } : rule;
+    });
   }
   function setDevices(targets: readonly DeviceRow[], settings: (row: DeviceRow) => DeviceSettings) {
     const byId = new Map(targets.filter((row) => row.settable).map((row) => [row.id, row]));
@@ -58,7 +55,7 @@ function changes(editor: EntityPolicyEditor, deviceEditor: DeviceEditor) {
   }
   function changeRules(targets: readonly EntityRow[], update: (rule: EntityRule) => EntityRule) {
     editor.change(
-      targets.map(({ ref }) => ref),
+      targets.map(({ key }) => key),
       update,
     );
   }
@@ -99,7 +96,7 @@ export function useManager() {
     [editor.rules, registry],
   );
   const rows = useMemo(
-    () => entityRows(entities, registry, format, (id) => policy.rule(id)?.settings),
+    () => entityRows(entities, registry, format, (id) => settingsOf(policy.rule(id))),
     [entities, registry, format, policy],
   );
   const devices = deviceRows(registry, deviceEditor.rule, deviceEditor.known);

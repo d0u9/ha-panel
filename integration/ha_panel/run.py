@@ -16,7 +16,7 @@ def run(pending, home, store, secrets, settings, logger):
     runner = Runner(home, store, secrets, settings, logger)
     runner.pending = list(pending)
     runner.listen()
-    if kinds := tuple(dict.fromkeys(kind for section in runner.sections.values() if section.items.concern for kind in section.items.kinds)):
+    if kinds := tuple(dict.fromkeys(kind for section in runner.sections.values() for kind in section.items.concerned)):
         # Always, not only while something is pending: a concern comes and goes with what is changed in the home.
         home.watch(kinds, runner.check_concerns)
     return runner
@@ -408,7 +408,7 @@ class Runner:
             if only not in (None, name):
                 continue
             if section.external_path:
-                result[name] = await asyncio.to_thread(self.actual_file, name, section, tuple(self.pending))
+                result[name] = await asyncio.to_thread(self.actual_entries, name, section, tuple(self.pending))
                 continue
             try:
                 stored = section.items.decode((await asyncio.to_thread(self.store.read, name, section.document))[0])
@@ -428,6 +428,14 @@ class Runner:
         """Return {section: [{"item", "options"}]} of what the home has for the stored items that an export does not have."""
         result = {}
         for name, section in self.sections.items():
+            if section.external_path:
+                try:
+                    if found := await asyncio.to_thread(self.store.unnamed, name):
+                        result[name] = [{"item": item, "options": ["id"]} for item in found]
+                except (OSError, ValueError):
+                    # The export reports the unreadable file itself.
+                    pass
+                continue
             if not section.items.left_out:
                 continue
             try:
@@ -532,16 +540,18 @@ class Runner:
             if name in self.sections and key not in items.get(name, {}) and (item := await self.current(self.sections[name].items, key, {}, True)):
                 items[name] = {key: item} | items.get(name, {})
 
-    def actual_file(self, name, section, pending):
-        """Return the home's own file, undeclared entries included, with the changes that are not in it yet; or the error."""
+    def actual_entries(self, name, section, pending):
+        """Return the entries of the home's own file, undeclared ones included, with the changes that are not in it yet; or the error."""
         try:
-            content = self.store.read(name, section.document)[0]
-            for item in pending:
-                if item.section == name and item.change:
-                    content = section.items.edit(content, item.change)[0]
+            found = self.store.entries(name)
         except (OSError, ValueError) as error:
             return InvalidData(error_text(error))
-        return content
+        for item in pending:
+            if item.section == name and item.change:
+                found.pop(item.key, None)
+                if item.change.after is not None:
+                    found[item.key] = item.change.after
+        return section.items.encode(found)
 
     async def found(self, items, key, declared):
         """Return the object an item is about as the home has it, or None."""

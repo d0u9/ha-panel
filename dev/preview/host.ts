@@ -34,7 +34,7 @@ const previewFetch: typeof fetch = async (input, init) => {
   const url = new URL(String(input), location.origin);
   const response = await fetch(
     url.pathname.replace(
-      /^\/api\/ha_panel\/(environment|entity-manager|registry|views)\//,
+      /^\/api\/ha_panel\/(environment|entities|devices|views)\//,
       "/examples/data/",
     ),
     init,

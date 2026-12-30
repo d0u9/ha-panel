@@ -62,7 +62,7 @@ def readable(definition, files):
         return None
     content = files.get(definition.document)
     try:
-        return {} if content is None else (definition.items.entries or definition.items.decode)(content) or {}
+        return {} if content is None else definition.items.decode(content) or {}
     except InvalidData:
         return None
 

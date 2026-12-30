@@ -152,7 +152,8 @@ it("resolves entity targets at runtime and keeps service calls out of the browse
   // Names of documents that read like an entity.
   const files: Record<string, string> = {
     "pages/environment/adapters/homedash.ts": "layout.json",
-    "data/device-rules.ts": "registry.json",
+    "data/device-rules.ts": "devices.json",
+    "data/entity-policy.ts": "entities.json",
   };
   const rawService = /["']call_service["']/;
   expect(

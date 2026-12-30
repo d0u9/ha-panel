@@ -152,6 +152,15 @@ class Hass:
         self.config_entries.async_entries = lambda name=None: [entry(name, unique_id=mac)]
 
 
+def board(mac=MAC, integration="esphome", **settings):
+    return {"ref": {"connection": ["mac", mac]}, "integration": integration, **settings}
+
+
+def exported(**settings):
+    """The document of one ESPHome device."""
+    return {"example-0": board(**settings)}
+
+
 class DevicesTest(ContractCase):
     section, document = "devices", "devices.json"
 
@@ -167,7 +176,8 @@ class DevicesTest(ContractCase):
         self.hass.config_entries.async_remove = remove
 
     def declare_devices(self, devices, keys=None, integration="esphome"):
-        self.declare({integration: devices})
+        """Each device by its MAC and what is declared of its connection."""
+        self.declare({f"example-{number}": board(integration=integration, **device) for number, device in enumerate(devices)})
         (self.contract / "credentials.json").write_text(json.dumps({integration: keys or {}}))
 
     def errors(self):
@@ -323,7 +333,7 @@ class DevicesTest(ContractCase):
         self.declare_devices([{"mac": MAC}])
         await self.start()
         self.assertEqual(self.options.saved["bluetooth_scanning_mode"], "auto")
-        self.assertEqual([json.loads(copy) for copy in self.preserved()], [{"esphome": [{"mac": MAC, "bluetooth_scanning_mode": "passive"}]}])
+        self.assertEqual([json.loads(copy) for copy in self.preserved()], [{f"connection/mac/{MAC}": board(bluetooth_scanning_mode="passive")}])
 
     async def test_a_kept_copy_is_compared_with_what_the_home_has(self):
         # subscribe_logs is not declared and still on: only the mode is another one now.
@@ -392,7 +402,7 @@ class DevicesTest(ContractCase):
         self.declare_devices([{"mac": MAC}])
         await self.start()
         self.assertEqual(await self.runner.left_out(), {"devices": [{"item": f"Example Board (esphome/{MAC})", "options": ["example_option"]}]})
-        self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"esphome": [{"mac": MAC, "subscribe_logs": True}]})
+        self.assertEqual(json.loads((await self.runner.actual())["devices"]), exported(subscribe_logs=True))
 
     async def test_an_export_has_the_scanning_mode_of_a_bluetooth_proxy(self):
         # Also the default: a new home would take the firmware's.
@@ -402,16 +412,16 @@ class DevicesTest(ContractCase):
                 self.declare_devices([{"mac": MAC}])
                 await self.start()
                 actual = await self.runner.actual()
-                self.assertEqual(json.loads(actual["devices"]), {"esphome": [{"mac": MAC, "bluetooth_scanning_mode": mode}]})
+                self.assertEqual(json.loads(actual["devices"]), exported(bluetooth_scanning_mode=mode))
 
     async def test_an_export_declares_passive_only_when_it_was_declared(self):
         # Otherwise a home made from the export would keep it for good, and nothing would say so.
-        for declared, exported, left_out in (({}, {}, ["bluetooth_scanning_mode"]), ({"bluetooth_scanning_mode": "passive"},) * 2 + ([],)):
+        for declared, expected, left_out in (({}, {}, ["bluetooth_scanning_mode"]), ({"bluetooth_scanning_mode": "passive"},) * 2 + ([],)):
             with self.subTest(declared=declared):
                 self.home(entry=entry(options={"allow_service_calls": False, "bluetooth_scanning_mode": "passive"}), options=Options(False, "passive"))
                 self.declare_devices([{"mac": MAC} | declared])
                 await self.start()
-                self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"esphome": [{"mac": MAC} | exported]})
+                self.assertEqual(json.loads((await self.runner.actual())["devices"]), exported(**expected))
                 self.assertEqual([name for one in (await self.runner.left_out()).get("devices", []) for name in one["options"]], left_out)
 
     async def test_a_key_changed_in_home_assistant_holds_nothing_else_back(self):
@@ -431,7 +441,7 @@ class DevicesTest(ContractCase):
         await self.start()
         self.assertEqual(self.panel.items.outstanding(self.store, self.section, lambda name: None), [])
         # What is off in Home Assistant and not declared is no setting.
-        self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"esphome": [{"mac": MAC}]})
+        self.assertEqual(json.loads((await self.runner.actual())["devices"]), exported())
         # Ignored since: that is the administrator's choice, not the connection that was declared.
         known.source = "ignore"
         self.declare({})
@@ -500,7 +510,7 @@ class DevicesTest(ContractCase):
         self.declare_devices([{"mac": MAC, "encrypted": True}], {MAC: "key"}, "bthome")
         await self.start()
         known.data.clear()
-        self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"bthome": [{"mac": MAC, "encrypted": False}]})
+        self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"example-0": board(integration="bthome", encrypted=False)})
 
     async def test_a_changed_key_of_a_generic_device_is_taken_when_home_assistant_asks(self):
         known = entry("bthome", data={"bindkey": "old"})
@@ -518,7 +528,7 @@ class DevicesTest(ContractCase):
         known.data["bindkey"] = "new"
         await self.runner.attempt()
         self.assertEqual((self.flows.answers, self.runner.pending), ([{"bindkey": "new"}], []))
-        self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"bthome": [device]})
+        self.assertEqual(json.loads((await self.runner.actual())["devices"]), {"example-0": board(integration="bthome", encrypted=True)})
 
     async def test_an_unknown_integration_and_an_ignored_device_are_reported(self):
         self.home()
@@ -545,33 +555,88 @@ class DevicesTest(ContractCase):
         self.declare_devices([{"mac": MAC}])
         await self.start()
         actual = await self.runner.actual()
-        self.assertEqual(json.loads(actual["devices"]), {"esphome": [{"mac": MAC, "allow_actions": True, "encrypted": True}]})
+        self.assertEqual(json.loads(actual["devices"]), exported(allow_actions=True, encrypted=True))
         self.assertEqual(self.panel.section.ITEMS.needed(actual["devices"]), [f"esphome/{MAC}"])
         self.hass.config_entries.async_entries = lambda name=None: []
         self.assertEqual(json.loads((await self.runner.actual())["devices"]), {})
 
-    def test_device_contract_accepts_each_integration_and_rejects_the_rest(self):
+    def test_the_contract_accepts_each_integration_and_rejects_the_rest(self):
         devices = panel(Mock()).section
-        esphome = {"mac": MAC, "host": "192.0.2.10", "port": 6053, "allow_actions": True, "bluetooth_scanning_mode": "auto"}
-        miio = {"mac": MAC, "host": "192.0.2.20"}
-        decoded = devices.decode_devices(json.dumps({"esphome": [esphome], "xiaomi_miio": [miio], "bthome": [{"mac": MAC.upper()}]}))
-        self.assertEqual(decoded["bthome"], [{"mac": MAC}])
+        esphome = board(host="192.0.2.10", port=6053, allow_actions=True, bluetooth_scanning_mode="auto")
+        miio = board("00:00:00:00:00:02", "xiaomi_miio", host="192.0.2.20")
+        thermometer = {"ref": {"connection": ["bluetooth", "00:00:00:00:0a:03"]}, "integration": "bthome", "name": "Example", "labels": ["b", "a"]}
+        phone = {"ref": {"identifier": ["mobile_app", "Example"]}, "area_id": None}
+        decoded = devices.decode_devices(json.dumps({"one": esphome, "two": miio, "three": thermometer, "four": phone}))
+        self.assertEqual([device["ref"] for device in decoded.values()], [esphome["ref"], miio["ref"], {"connection": ["bluetooth", "00:00:00:00:0A:03"]}, phone["ref"]])
         for document in (
-            {"esphome": [esphome, dict(esphome, mac=MAC.upper())]},
-            {"bthome": [{"mac": MAC, "name": "thermometer"}]},
-            {"Bad-Name": [{"mac": MAC}]},
-            {"esphome": [esphome, dict(esphome, host="192.0.2.11")]},
-            {"esphome": [dict(esphome, port=70000)]},
-            {"esphome": [dict(esphome, key="secret")]},
-            {"esphome": [dict(esphome, allow_actions="yes")]},
-            {"esphome": [dict(esphome, bluetooth_scanning_mode="fast")]},
-            {"esphome": [dict(esphome, subscribe_logs="yes")]},
-            {"xiaomi_miio": [{"mac": MAC}]},
-            {"xiaomi_miio": [dict(miio, token="secret")]},
-            {"esphome": {}},
+            {"one": esphome, "two": board(MAC.upper(), "bthome")},
+            {"one": board(integration="bthome", host="192.0.2.10")},
+            {"one": board(integration="Bad-Name")},
+            {"one": esphome | {"port": 70000}},
+            {"one": esphome | {"key": "secret"}},
+            {"one": esphome | {"mac": MAC}},
+            {"one": esphome | {"allow_actions": "yes"}},
+            {"one": esphome | {"bluetooth_scanning_mode": "fast"}},
+            {"one": esphome | {"subscribe_logs": "yes"}},
+            {"one": board(integration="xiaomi_miio")},
+            {"one": miio | {"token": "secret"}},
+            {"one": phone | {"integration": "bthome"}},
+            {"one": phone | {"host": "192.0.2.10"}},
+            {"one": {"ref": phone["ref"]}},
+            {"one": {"ref": {"serial": ["example", "one"]}, "name": "Example"}},
+            {"one": {"ref": {"identifier": ["example"]}, "name": "Example"}},
+            {"one": phone | {"name": " "}},
+            {"one": phone | {"area_id": "Not an ID"}},
+            {"one": phone | {"labels": "a"}},
+            {" ": phone},
+            {"esphome": [{"mac": MAC}]},
+            [phone],
         ):
             with self.subTest(document=document), self.assertRaises(ValueError):
                 devices.decode_devices(json.dumps(document))
+
+    def test_the_parts_of_a_device_make_the_document_again(self):
+        devices = panel(Mock()).section
+        document = {
+            "example-board": board(name="Desk", area_id="area_a", labels=["a", "b"], allow_actions=False),
+            "example-thermometer": {"ref": {"connection": ["bluetooth", "00:00:00:00:0A:03"]}, "integration": "bthome"},
+            "example-phone": {"ref": {"identifier": ["mobile_app", "Example"]}, "area_id": None},
+            "identifier/example/unnamed": {"ref": {"identifier": ["example", "unnamed"]}, "labels": ["a"]},
+        }
+        items = devices.decode(json.dumps(document))
+        self.assertEqual(json.loads(devices.encode(items)), document)
+        # A device removed in the home leaves its identifier behind, which alone is no device.
+        self.assertEqual(json.loads(devices.encode({key: item for key, item in items.items() if key.startswith("identifier/")})), {})
+
+    def test_two_devices_with_one_identifier_are_both_kept(self):
+        devices = panel(Mock()).section
+        refs = [{"identifier": ["example", name]} for name in ("one", "two")]
+        items = devices.decode(json.dumps({"same": {"ref": refs[0], "name": "One"}})) | devices.decode(json.dumps({"same": {"ref": refs[1], "name": "Two"}}))
+        self.assertEqual(json.loads(devices.encode(items)), {"same": {"ref": refs[0], "name": "One"}, "identifier/example/two": {"ref": refs[1], "name": "Two"}})
+
+    async def test_a_concern_is_looked_for_when_a_connection_changes_and_only_then(self):
+        self.home(entry=entry())
+        self.declare_devices([{"mac": MAC}])
+        with patch.object(self.panel.Home, "watch", autospec=True) as watch:
+            await self.start()
+        self.assertIn((self.panel.wanted.ConnectedDevice,), [call.args[1] for call in watch.call_args_list if call.args[2] == self.runner.check_concerns])
+
+    async def test_a_new_identifier_is_no_new_device(self):
+        self.home(entry=entry())
+        self.declare_devices([{"mac": MAC}])
+        await self.start()
+        self.declare({"another-name": board()})
+        await self.start()
+        self.assertEqual((self.removed, self.flows.answers, self.runner.pending, self.preserved()), ([], [], [], []))
+        self.assertEqual((self.stored(), json.loads((await self.runner.actual())["devices"])), ({"another-name": board()},) * 2)
+
+    async def test_a_device_that_stays_only_placed_loses_its_connection(self):
+        self.home(entry=entry())
+        self.declare({"example-0": board()})
+        await self.start()
+        self.declare({"example-0": {"ref": board()["ref"], "name": "Desk"}})
+        await self.start()
+        self.assertEqual(self.removed, ["entry-1"])
 
 
 if __name__ == "__main__":

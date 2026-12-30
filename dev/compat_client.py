@@ -61,7 +61,7 @@ def recorded():
 
 async def installed(session):
     """Wait until everything the contract declares is there and recorded."""
-    declared = json.loads((CONTRACT / "desired/registry/registry.json").read_text())["areas"]
+    declared = json.loads((CONTRACT / "desired/areas/areas.json").read_text())
     found = None
     for _ in range(SECONDS):
         try:

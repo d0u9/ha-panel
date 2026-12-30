@@ -3,10 +3,6 @@ import { isRecord, isTexts } from "../core/record";
 import type { DataSource } from "../core/subpage";
 import type { RegistryModel } from "./registry-model";
 
-export type EntityReference =
-  | { domain: string; platform: string; uniqueId: string; entityId?: never }
-  | { entityId: string; domain?: never; platform?: never; uniqueId?: never };
-
 export interface EntitySettings {
   name?: string | null;
   icon?: string | null;
@@ -17,44 +13,43 @@ export interface EntitySettings {
   new_entity_id?: string;
 }
 
-export interface EntityRule {
-  ref: EntityReference;
-  hidden?: true;
-  settings?: EntitySettings;
-}
+/** What is declared of an entity: its settings in the home, and whether the panel hides it. */
+export type EntityRule = EntitySettings & { hidden?: true };
 
-export const entityPolicyFile = "entity-policy.json";
-export const entityPolicySection = "entity-manager";
+/** The section's document: each entity by its name, see entityName. */
+export type EntityRules = Readonly<Record<string, EntityRule>>;
 
-export function referenceFor(id: string, registry: RegistryModel): EntityReference {
+export const entityPolicyFile = "entities.json";
+export const entityPolicySection = "entities";
+
+/** The name of an entity: domain, platform and unique ID, or its entity ID when it has no unique ID. */
+export function entityName(id: string, registry: RegistryModel) {
   const platform = registry.entity(id)?.platform;
   const uniqueId = registry.uniqueId(id);
-  return platform && uniqueId ? { domain: entityDomain(id), platform, uniqueId } : { entityId: id };
+  return platform && uniqueId ? [entityDomain(id), platform, uniqueId].join("/") : id;
 }
 
-export function referenceKey(ref: EntityReference) {
-  return ref.entityId !== undefined
-    ? JSON.stringify([ref.entityId])
-    : JSON.stringify([ref.domain, ref.platform, ref.uniqueId]);
+/** The parts of a name; a unique ID may hold a slash, an entity ID has none. */
+function parts(name: string) {
+  const [domain, platform, ...rest] = name.split("/");
+  return { domain, platform, uniqueId: rest.join("/") };
 }
 
-export function validReference(value: unknown): value is EntityReference {
-  if (!isRecord(value)) return false;
-  const keys = Object.keys(value);
-  return (
-    (keys.length === 1 && isEntityId(value.entityId)) ||
-    (keys.length === 3 &&
-      [value.domain, value.platform, value.uniqueId].every(
-        (part) => typeof part === "string" && part.length > 0,
-      ))
-  );
+/** Whether settings can be declared of an entity with this name: the home finds it by its unique ID only. */
+export const hasUniqueId = (name: string) => name.includes("/");
+
+/** The domain of the entity with this name. */
+export const domainOf = (name: string) => (hasUniqueId(name) ? parts(name).domain : undefined);
+
+function validName(name: string) {
+  return hasUniqueId(name) ? Object.values(parts(name)).every(Boolean) : isEntityId(name);
 }
 
-function validSettings(value: unknown, ref: EntityReference): boolean {
-  if (value === undefined) return true;
-  if (!isRecord(value) || (ref.entityId !== undefined && Object.keys(value).length > 0))
-    return false;
-  return Object.entries(value).every(([key, field]) => {
+function validRule(name: string, rule: unknown): rule is EntityRule {
+  if (!isRecord(rule)) return false;
+  return Object.entries(rule).every(([key, field]) => {
+    if (key === "hidden") return field === undefined || field === true;
+    if (!hasUniqueId(name)) return false;
     switch (key) {
       case "name":
       case "icon":
@@ -64,7 +59,7 @@ function validSettings(value: unknown, ref: EntityReference): boolean {
       case "disabled_by":
         return field === null || field === "user";
       case "new_entity_id":
-        return isEntityId(field) && entityDomain(field) === ref.domain;
+        return isEntityId(field) && entityDomain(field) === domainOf(name);
       case "labels":
         return isTexts(field) && field.every((label) => label.length > 0);
       default:
@@ -73,61 +68,47 @@ function validSettings(value: unknown, ref: EntityReference): boolean {
   });
 }
 
-function validRule(rule: unknown): rule is EntityRule {
-  return (
-    isRecord(rule) &&
-    Object.keys(rule).every((key) => ["ref", "hidden", "settings"].includes(key)) &&
-    validReference(rule.ref) &&
-    (rule.hidden === undefined || rule.hidden === true) &&
-    validSettings(rule.settings, rule.ref)
-  );
-}
-
-export const entityPolicySource: DataSource<EntityRule[]> = {
+export const entityPolicySource: DataSource<EntityRules> = {
   id: entityPolicySection,
   dataFiles: [entityPolicyFile],
   validate(files) {
     const rules = files[entityPolicyFile];
-    if (Array.isArray(rules) && rules.some((rule) => isRecord(rule) && Object.hasOwn(rule, "mqtt")))
-      throw new Error("Legacy MQTT rules must be migrated before loading.");
     if (
-      !Array.isArray(rules) ||
-      !rules.every(validRule) ||
-      new Set(rules.map((rule) => referenceKey(rule.ref))).size !== rules.length
-    ) {
+      !isRecord(rules) ||
+      !Object.entries(rules).every(([name, rule]) => validName(name) && validRule(name, rule))
+    )
       throw new Error("Invalid entity policy.");
-    }
-    return rules;
+    return rules as EntityRules;
   },
 };
 
-function indexRules(rules: readonly EntityRule[]) {
-  return new Map(rules.map((rule) => [referenceKey(rule.ref), rule]));
+/** The settings of a rule, without what only the panel uses. */
+export function settingsOf(rule: EntityRule | undefined): EntitySettings | undefined {
+  if (!rule) return undefined;
+  const { hidden: _, ...settings } = rule;
+  return Object.keys(settings).length ? settings : undefined;
 }
 
-export function createEntityPolicy(rules: readonly EntityRule[], registry: RegistryModel) {
-  const byReference = indexRules(rules);
-  return {
-    rule(id: string) {
-      return byReference.get(referenceKey(referenceFor(id, registry)));
-    },
-    visible(id: string) {
-      return !byReference.get(referenceKey(referenceFor(id, registry)))?.hidden;
-    },
+export function createEntityPolicy(rules: EntityRules, registry: RegistryModel) {
+  const rule = (id: string) => {
+    const name = entityName(id, registry);
+    return Object.hasOwn(rules, name) ? rules[name] : undefined;
   };
+  return { rule, visible: (id: string) => !rule(id)?.hidden };
 }
 
+/** Change the rules of these entities; one that declares nothing is removed. */
 export function updateRules(
-  rules: readonly EntityRule[],
-  refs: readonly EntityReference[],
-  change: (rule: EntityRule) => EntityRule,
-) {
-  const byReference = indexRules(rules);
-  for (const ref of refs) {
-    const key = referenceKey(ref);
-    const next = change(byReference.get(key) ?? { ref });
-    if (next.hidden || Object.keys(next.settings ?? {}).length) byReference.set(key, next);
-    else byReference.delete(key);
+  rules: EntityRules,
+  names: readonly string[],
+  change: (rule: EntityRule, name: string) => EntityRule,
+): EntityRules {
+  const next = new Map(Object.entries(rules));
+  for (const name of names) {
+    const { hidden, ...settings } = change(next.get(name) ?? {}, name);
+    const rule: EntityRule = hidden ? { hidden, ...settings } : settings;
+    if (Object.keys(rule).length) next.set(name, rule);
+    else next.delete(name);
   }
-  return Array.from(byReference.values());
+  return Object.fromEntries(next);
 }

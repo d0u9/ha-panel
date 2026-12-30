@@ -1,0 +1,9 @@
+{
+  "sensor/esphome/example-battery": {
+    "labels": ["battery"],
+    "area_id": "living_room"
+  },
+  "sensor.example_uptime": {
+    "hidden": true
+  }
+}

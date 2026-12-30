@@ -1,30 +1,41 @@
-"""The administrator-authored entity settings, and which entities the panel hides."""
+"""The administrator-authored entity settings, and which entities the panel hides.
+
+A document names an entity <domain>/<platform>/<unique ID>, or by its entity ID when it has no unique ID.
+"""
 
 import json
 
 from .items import Items, item_changes
-from .registry_policy import area_reference, label_reference
+from .registry_policy import references
 from .store import InvalidData, Section, valid_string
 from .wanted import WAITING, Area, EntitySetting, Label, starts_with_secret, valid_entity_id
 
-SECTION = "entity-manager"
-FILE = "entity-policy.json"
-EMPTY = b"[]"
+SECTION = "entities"
+FILE = "entities.json"
 HIDDEN = "hidden"
 BY_USER = {"hidden_by", "disabled_by"}
+TEXTS = {"name", "icon", "area_id"}
+SETTINGS = TEXTS | BY_USER | {"new_entity_id", "labels"}
+
+
+def reference(name):
+    """Return what the home finds the entity by; a unique ID may hold a slash, an entity ID has none."""
+    if "/" not in name:
+        return {"entityId": name}
+    domain, platform, unique_id = name.split("/", 2)
+    return {"domain": domain, "platform": platform, "uniqueId": unique_id}
+
+
+def name_of(ref):
+    return "/".join(ref.values())
 
 
 def decode_policy(content):
     try:
-        rules = json.loads(content)
-        if not isinstance(rules, list):
-            raise ValueError()
-        seen = set()
-        for rule in rules:
-            if isinstance(rule, dict) and "mqtt" in rule:
-                raise InvalidData("Legacy MQTT rules must be migrated before loading.")
-            validate_rule(rule, seen)
-        return rules
+        document = json.loads(content)
+        for name, entity in document.items():
+            check_entity(reference(name), entity)
+        return document
     except InvalidData:
         raise
     except (ValueError, TypeError, KeyError, AttributeError) as error:
@@ -35,88 +46,67 @@ def validate_policy(content):
     decode_policy(content)
 
 
-def validate_rule(rule, seen):
-    ref = rule["ref"]
-    keys = set(ref)
-    if keys not in ({"entityId"}, {"domain", "platform", "uniqueId"}):
-        raise ValueError()
-    if any(not isinstance(value, str) or not value for value in ref.values()):
-        raise ValueError()
-    if "entityId" in ref and not valid_entity_id(ref["entityId"]):
-        raise ValueError()
-    if "domain" in ref and not valid_string(ref["domain"], r"[a-z0-9_]+"):
-        raise ValueError()
+def check_entity(ref, entity):
+    if "entityId" in ref:
+        valid = valid_entity_id(ref["entityId"]) and set(entity) <= {HIDDEN}
+    else:
+        valid = all(ref.values()) and valid_string(ref["domain"], r"[a-z0-9_]+")
     if starts_with_secret(ref.get("uniqueId", "")):
         # A phone's webhook ID: this document is exported, and every user may read it.
         raise InvalidData("A unique ID that starts with a secret is written with its device instead, as in example-phone/battery_level.")
-    identity = tuple(sorted(ref.items()))
-    if identity in seen or set(rule) - {"ref", "hidden", "settings"}:
-        raise ValueError()
-    seen.add(identity)
-    if "hidden" in rule and rule["hidden"] is not True:
-        raise ValueError()
-    settings = rule.get("settings", {})
-    if "entityId" in ref and settings:
-        raise ValueError()
-    for key, value in settings.items():
-        if key in {"name", "icon", "area_id"} and (value is None or isinstance(value, str)):
-            continue
-        if key == "new_entity_id" and valid_entity_id(value) and value.split(".", 1)[0] == ref["domain"]:
-            continue
-        if key in BY_USER and value in (None, "user"):
-            continue
-        if key == "labels" and isinstance(value, list) and all(isinstance(label, str) and label for label in value):
-            continue
+    if not valid or not isinstance(entity, dict) or not all(valid_field(ref, field, value) for field, value in entity.items()):
         raise ValueError()
 
 
-def subject_of(ref):
-    return json.dumps(ref, sort_keys=True)
+def valid_field(ref, field, value):
+    if field == HIDDEN:
+        return value is True
+    if field in TEXTS:
+        return value is None or isinstance(value, str)
+    if field in BY_USER:
+        return value in (None, "user")
+    if field == "labels":
+        return isinstance(value, list) and all(isinstance(label, str) and label for label in value)
+    return field == "new_entity_id" and valid_entity_id(value) and value.split(".", 1)[0] == ref["domain"]
+
+
+def setting_key(field, name):
+    return f"{field}:{name}"
 
 
 def decode(content):
     """Return one item per setting, since each can wait or fail alone, and one for being hidden in the panel."""
-    items = {}
-    for rule in decode_policy(content):
-        ref = subject_of(rule["ref"])
-        for field, value in rule.get("settings", {}).items():
-            items[f"{ref}/{field}"] = {"value": sorted(value) if field == "labels" else value}
-        if rule.get("hidden"):
-            items[f"{ref}/{HIDDEN}"] = {"value": True}
-    return items
+    return {setting_key(field, name): {"value": sorted(value) if field == "labels" else value}
+            for name, entity in decode_policy(content).items() for field, value in entity.items()}
 
 
 def encode(items):
-    rules = {}
+    document = {}
     for key, item in items.items():
-        ref, _, field = key.rpartition("/")
-        rule = rules.setdefault(ref, {"ref": json.loads(ref)})
-        if field == HIDDEN:
-            rule["hidden"] = True
-        else:
-            rule.setdefault("settings", {})[field] = item["value"]
-    return json.dumps(list(rules.values())).encode()
+        field, _, name = key.partition(":")
+        document.setdefault(name, {})[field] = item["value"]
+    return json.dumps(document).encode()
+
+
+def field_of(key):
+    return key.partition(":")[0]
+
+
+def subject(key):
+    return key.partition(":")[2]
 
 
 def wanted(change, _secrets):
-    ref, _, field = change.key.rpartition("/")
     # Only the panel hides it; the home has no part in that.
-    return None if field == HIDDEN else EntitySetting(json.loads(ref), field, change.item["value"])
+    return None if field_of(change.key) == HIDDEN else EntitySetting(reference(subject(change.key)), field_of(change.key), change.item["value"])
 
 
 def title(key):
     """Name a setting, or with a subject the entity alone."""
-    subject, field = (key, "") if key.endswith("}") else key.rpartition("/")[::2]
-    ref = json.loads(subject)
+    field = field_of(key) if field_of(key) in SETTINGS | {HIDDEN} else ""
+    ref = reference(subject(key) if field else key)
     entity = ref.get("entityId") or f"{ref['platform']} {ref['domain']} {ref['uniqueId']}"
     return f"{entity}, {field}" if field else entity
-
-
-def references(key, item):
-    field, value = key.rpartition("/")[2], item["value"]
-    if field == "labels":
-        return [label_reference(label) for label in value]
-    return [area_reference(value)] if field == "area_id" and value else []
 
 
 def fields(setting):
@@ -126,7 +116,7 @@ def fields(setting):
 
 
 def belonging(setting):
-    return [f"{subject_of(setting.ref)}/{setting.field}"], {"value": setting.value}
+    return [setting_key(setting.field, name_of(setting.ref))], {"value": setting.value}
 
 
 def status(pending):
@@ -136,14 +126,12 @@ def status(pending):
         if item.section != SECTION or item.state == WAITING:
             continue
         if not item.key:
-            return {"failures": [], "error": item.reason}
-        ref, _, field = item.key.rpartition("/")
-        failures.setdefault(ref, {})[field] = item.reason
-    return {"failures": [{"ref": json.loads(ref), "errors": errors} for ref, errors in failures.items()]}
+            return {"failures": {}, "error": item.reason}
+        failures.setdefault(subject(item.key), {})[field_of(item.key)] = item.reason
+    return {"failures": failures}
 
 
-ITEMS = Items(decode, encode, item_changes, wanted, fields, (EntitySetting, Area, Label), references=references, generated=lambda key: key.endswith("/new_entity_id"),
-              unique=lambda key: "value" if key.endswith("/new_entity_id") else None, subject=lambda key: key.rpartition("/")[0],
-              absent=lambda setting: not setting.known, belonging=belonging,
-              sets=lambda key: ("value",) if key.endswith("/labels") else (), title=title)
-DEFINITION = Section(FILE, validate_policy, default=EMPTY, public=True, items=ITEMS)
+ITEMS = Items(decode, encode, item_changes, wanted, fields, (EntitySetting, Area, Label), references=lambda key, item: references({field_of(key): item["value"]}),
+              generated=lambda key: field_of(key) == "new_entity_id", unique=lambda key: "value" if field_of(key) == "new_entity_id" else None, subject=subject,
+              absent=lambda setting: not setting.known, belonging=belonging, sets=lambda key: ("value",) if field_of(key) == "labels" else (), title=title)
+DEFINITION = Section(FILE, validate_policy, default=b"{}", public=True, items=ITEMS)

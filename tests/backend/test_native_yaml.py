@@ -28,7 +28,21 @@ def entry(key, alias="Example"):
     return {"id": key, "alias": alias}
 
 
+def declared(entries):
+    """The contract's document of these entries, as the home's file has them: a list with an id each, or by name."""
+    pairs = entries.items() if isinstance(entries, dict) else [(one["id"], {name: value for name, value in one.items() if name != "id"}) for one in entries]
+    return {key: {"entry": json.dumps(one)} for key, one in pairs}
+
+
+def in_file(document, shape):
+    """The same the other way."""
+    entries = {key: json.loads(item["entry"]) for key, item in document.items()}
+    return entries if shape is dict else [{"id": key} | one for key, one in entries.items()]
+
+
 class NativeCase(ContractCase):
+    shape = list
+
     def setUp(self):
         super().setUp()
         self.issues = Mock()
@@ -37,7 +51,7 @@ class NativeCase(ContractCase):
                                     config=SimpleNamespace(path=lambda name: str(self.root / name)),
                                     services=SimpleNamespace(has_service=Mock(return_value=True), async_call=self.reload))
         self.panel = load(self.issues)
-        self.file = self.root / self.document
+        self.file = self.root / f"{self.section}.yaml"
 
     def definition(self):
         return self.panel.section.sections(self.panel.Home(self.hass))[self.section]
@@ -49,19 +63,22 @@ class NativeCase(ContractCase):
     def written(self):
         return json.loads(self.file.read_text())
 
+    def declare(self, entries, secrets=None):
+        super().declare(declared(entries), secrets)
+
     def kept(self):
-        return [json.loads(text) for text in self.preserved()]
+        return [in_file(json.loads(text), type(self).shape) for text in self.preserved()]
 
     async def exported(self):
         with zipfile.ZipFile(io.BytesIO(self.store.export_package(actual=await self.runner.actual()))) as archive:
             names = archive.namelist()
             errors = json.loads(archive.read("export-errors.json")) if "export-errors.json" in names else {}
             name = f"{self.section}/{self.document}"
-            return json.loads(archive.read(name)) if name in names else None, errors
+            return in_file(json.loads(archive.read(name)), type(self).shape) if name in names else None, errors
 
 
 class AutomationsTest(NativeCase):
-    section, document = "automations", "automations.yaml"
+    section, document = "automations", "automations.json"
 
     async def installed(self, *entries):
         self.edit([])
@@ -122,7 +139,7 @@ class AutomationsTest(NativeCase):
 
     async def test_a_section_without_its_folder_is_no_longer_managed(self):
         await self.installed(entry("1"))
-        (self.contract / "desired/automations/automations.yaml").unlink()
+        (self.contract / "desired/automations/automations.json").unlink()
         (self.contract / "desired/automations").rmdir()
         await self.start()
         self.assertEqual(self.written(), [entry("1")])
@@ -219,10 +236,34 @@ class AutomationsTest(NativeCase):
         self.declare([entry("1")])
         await self.start()
         self.assertEqual(self.written(), [entry("home", "#1"), entry("1")])
-        self.assertEqual([text.splitlines()[0] for text in self.preserved()], ["# By hand"])
+        # The copy is the home's own file, comments included.
+        version, = self.store.conflict_versions(self.section)
+        self.assertEqual(self.store.kept(self.section, version)[2]["automations.yaml"].splitlines()[0], b"# By hand")
         self.declare([entry("1", "Changed")])
         await self.start()
-        self.assertEqual(len(self.preserved()), 1)
+        self.assertEqual(len(self.store.conflict_versions(self.section)), 1)
+
+    async def test_an_export_names_the_entries_it_cannot_have(self):
+        await self.installed(entry("1"))
+        self.edit([entry("1"), {"alias": "Without an ID"}, "text", entry("2", "Twice"), entry("2", "Twice too")])
+        self.assertEqual(await self.exported(), ([entry("1")], {}))
+        self.assertEqual(await self.runner.left_out(), {"automations": [{"item": name, "options": ["id"]} for name in ("Without an ID", "3", "Twice", "Twice too")]})
+
+    async def test_the_order_of_a_mapping_is_kept_and_a_change_of_it_is_one(self):
+        ordered = {"id": "1", "variables": {"second": 1, "first": "{{ second }}"}}
+        await self.installed(ordered)
+        self.assertEqual(list(self.written()[0]["variables"]), ["second", "first"])
+        self.declare([{"id": "1", "variables": {"first": "{{ second }}", "second": 1}}])
+        await self.start()
+        self.assertEqual(list(self.written()[0]["variables"]), ["first", "second"])
+
+    def test_an_entry_is_yaml_text_without_its_id(self):
+        validate = self.definition().validate
+        validate(json.dumps(declared([entry("1")])).encode())
+        for document in ([], {"1": entry("1")}, {"1": {"entry": entry("1")}}, {"1": {"entry": json.dumps(entry("1"))}}, {"1": {"entry": "[]"}}, {"1": {"entry": "{"}},
+                         {"": {"entry": "{}"}}, {"1": {"entry": "{}", "id": "1"}}):
+            with self.subTest(document=document), self.assertRaises(ValueError):
+                validate(json.dumps(document).encode())
 
     async def test_an_export_has_the_whole_file_and_what_is_pending(self):
         await self.installed(entry("1"))
@@ -233,6 +274,13 @@ class AutomationsTest(NativeCase):
         await self.start()
         self.edit([entry("1", "Edited"), entry("home")])
         self.assertEqual(await self.exported(), ([entry("1", "Edited"), entry("home"), entry("2")], {}))
+
+    async def test_an_export_leaves_out_an_entry_that_waits_to_be_removed(self):
+        await self.installed(entry("1"), entry("2"))
+        self.declare([entry("2")])
+        with patch.object(self.panel.store.PanelStore, "edit_entry", side_effect=PermissionError(13, "Permission denied")):
+            await self.start()
+        self.assertEqual((self.written(), await self.exported()), ([entry("1"), entry("2")], ([entry("2")], {})))
 
     async def test_the_status_compares_the_file_with_the_contract(self):
         await self.installed(entry("1"))
@@ -251,14 +299,14 @@ class AutomationsTest(NativeCase):
 
     async def test_an_invalid_contract_changes_nothing(self):
         await self.installed(entry("1"))
-        self.declare([{"alias": "Without an ID"}])
+        ContractCase.declare(self, [{"alias": "Without an ID"}])
         await self.start()
         self.assertEqual(self.written(), [entry("1")])
-        self.assertEqual(self.problems(), [{"error": "Every entry needs an id of its own."}])
+        self.assertEqual(self.problems(), [{"error": "Every entry needs an id and its YAML text."}])
 
 
 class ScriptsTest(NativeCase):
-    section, document = "scripts", "scripts.yaml"
+    section, document, shape = "scripts", "scripts.json", dict
 
     async def test_entries_are_told_apart_by_name(self):
         self.edit({"home": {"sequence": []}, "example": {"alias": "Edited"}})

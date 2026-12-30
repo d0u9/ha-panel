@@ -87,7 +87,7 @@ def load(issues, areas, labels, devices):
     # The layer also knows other kinds and serves pages; nothing here uses that.
     others = {f"test_ha_panel.ha.{name}": Mock(KINDS={}) for name in ("onboarding", "entities", "accounts", "connections", "documents", "proxy", "release", "matter", "mqtt", "serve")}
     others["test_ha_panel.ha.entities"].of_device = others["test_ha_panel.ha.entities"].with_label = Mock(return_value=[])
-    panel = load_panel("registry_policy", others | {
+    panel = load_panel("devices", others | {
         "test_ha_panel": module("test_ha_panel", __path__=[str(ROOT)]),
         "homeassistant": module("homeassistant"),
         "homeassistant.const": module("c", EVENT_HOMEASSISTANT_STARTED="started"),
@@ -100,6 +100,7 @@ def load(issues, areas, labels, devices):
 
 MAC = ("mac", "00:00:00:00:00:01")
 PLUG = {"ref": {"connection": list(MAC)}, "name": "Example Plug", "area_id": "area_a"}
+# The documents of the three sections, by their names; devices as a list, since most tests have only the plug.
 DOCUMENT = {"areas": {"area_a": {"name": "Area A", "icon": "mdi:sofa"}}, "labels": {"label_a": {"name": "Label A"}}, "devices": [PLUG]}
 
 
@@ -107,8 +108,51 @@ def changed(**fields):
     return DOCUMENT | fields
 
 
+def named(devices):
+    """The document of these devices: the plug has an identifier of its own, the others the one made up for them."""
+    return {"example-plug" if device["ref"] == PLUG["ref"] else "/".join((kind, *pair)): device for device in devices for kind, pair in device["ref"].items()}
+
+
 class RegistryTest(ContractCase):
-    section, document = "registry", "registry.json"
+    section, document = "devices", "devices.json"
+
+    def definitions(self):
+        return self.panel.registry_policy.DEFINITIONS | {"devices": self.panel.section.DEFINITION}
+
+    def declare(self, document, secrets=None):
+        for section, content in (document | {"devices": named(document["devices"])}).items():
+            folder = self.contract / "desired" / section
+            folder.mkdir(exist_ok=True)
+            (folder / f"{section}.json").write_text(json.dumps(content))
+
+    async def save(self, section, content):
+        """Save one document in the panel."""
+        self.store.save(section, f"{section}.json", json.dumps(content).encode(), self.store.current_revision(section, f"{section}.json"))
+        await self.runner.saved(section)
+
+    def problems(self):
+        return [problem for section in self.runner.sections for problem in self.runner.reported.get(section, [])]
+
+    def preserved(self):
+        """Each kept copy as {section: document}."""
+        found = []
+        for section in self.runner.sections:
+            for version in self.store.conflict_versions(section):
+                _, _, files = self.store.kept(section, version)
+                found.append({section: json.loads(files[f"{section}.json"])})
+        return found
+
+    def check(self, documents):
+        """Whether a contract may have these documents."""
+        for section, definition in self.definitions().items():
+            content = documents[section]
+            definition.validate(json.dumps(named(content) if section == "devices" else content).encode())
+
+    async def exported(self, only=None):
+        """The three documents, devices as a list."""
+        actual = await self.runner.actual(only)
+        documents = {section: json.loads(content) for section, content in actual.items()}
+        return documents | ({"devices": list(documents["devices"].values())} if "devices" in documents else {})
 
     def setUp(self):
         super().setUp()
@@ -136,9 +180,7 @@ class RegistryTest(ContractCase):
     async def test_a_panel_save_while_paused_is_kept_and_waits(self):
         await self.installed()
         await self.start(paused=True)
-        self.store.save("registry", "registry.json", json.dumps(changed(labels={"label_a": {"name": "Saved"}})).encode(),
-                        self.store.current_revision("registry", "registry.json"))
-        await self.runner.saved("registry")
+        await self.save("labels", {"label_a": {"name": "Saved"}})
         self.assertEqual((self.writes(), self.labels.get("label_a").name, len(self.runner.pending)), ((0, 0, []), "Label A", 1))
         self.runner.resume()
         await self.runner.resuming
@@ -151,7 +193,7 @@ class RegistryTest(ContractCase):
         # Waiting is no failure: nothing is reported, and it is looked for again.
         self.assertEqual((self.problems(), len(self.runner.pending)), ([], 1))
         self.assertIsNotNone(self.runner.retry_timer.task)
-        self.logger.info.assert_called_once_with("Items wait for Home Assistant", extra={"section": "registry", "count": 1})
+        self.logger.info.assert_called_once_with("Items wait for Home Assistant", extra={"section": "devices", "count": 1})
         self.plug()
         found = dict(call.args for call in self.hass.bus.async_listen.call_args_list)["device"]
         # A device found while Home Assistant starts gets its turn once it started.
@@ -166,7 +208,7 @@ class RegistryTest(ContractCase):
     async def test_an_area_the_home_had_not_saved_when_it_was_killed_is_made_again(self):
         self.declare(changed(devices=[]))
         await self.start(saved=False)
-        self.assertEqual((self.store.recorded_items("registry")[0], self.runner.pending), ({}, []))
+        self.assertEqual((self.store.recorded_items("areas")[0], self.runner.pending), ({}, []))
         # Killed: the next start has a home without the area and no memory of the last one.
         self.runner = None
         del self.areas.entries["area_a"]
@@ -185,7 +227,7 @@ class RegistryTest(ContractCase):
         with patch.object(self.panel.store.PanelStore, "recorded", lambda store: threads.append(threading.get_ident()) or load(store)):
             self.store.record, self.runner.checked = None, False
             await self.runner.attempt()
-            await self.runner.saved("registry")
+            await self.runner.saved("areas")
         self.assertTrue(threads)
         self.assertNotIn(threading.get_ident(), threads)
         self.assertEqual(record.read_text(), "{}")
@@ -224,9 +266,7 @@ class RegistryTest(ContractCase):
     async def test_a_removal_saved_right_after_the_area_was_made_is_not_lost(self):
         self.declare(changed(devices=[]))
         await self.start(saved=False)
-        content = json.dumps(changed(areas={}, devices=[])).encode()
-        self.store.save(self.section, self.document, content, self.store.current_revision(self.section, self.document))
-        await self.runner.saved(self.section)
+        await self.save("areas", {})
         self.assertIsNone(self.areas.get("area_a"))
 
     async def test_what_was_applied_is_recorded_when_the_home_stops_or_after_a_while(self):
@@ -234,7 +274,7 @@ class RegistryTest(ContractCase):
         await self.start(saved=False)
         self.panel.Home(self.hass).when_saved(30, self.runner.record_saved)
         await dict(call.args for call in self.hass.bus.async_listen.call_args_list)["close"](None)
-        self.assertEqual(sorted(self.store.recorded_items("registry")[0]), ["area/area_a", "label/label_a"])
+        self.assertEqual([sorted(self.store.recorded_items(section)[0]) for section in ("areas", "labels")], [["area_a"], ["label_a"]])
 
     async def test_nothing_is_created_before_onboarding_makes_its_own_areas(self):
         self.panel.accounts.onboarded.return_value = False
@@ -266,7 +306,7 @@ class RegistryTest(ContractCase):
         self.declare(changed(areas={"area_a": {"name": "Area One", "icon": "mdi:sofa"}}))
         await self.start()
         self.assertEqual(self.areas.get("area_a").name, "Area One")
-        self.assertEqual([json.loads(document) for document in self.preserved()], [{"areas": {"area_a": {"name": "Den", "icon": "mdi:sofa"}}, "labels": {}, "devices": []}])
+        self.assertEqual(self.preserved(), [{"areas": {"area_a": {"name": "Den", "icon": "mdi:sofa"}}}])
 
     async def test_a_value_cleared_in_home_assistant_is_an_edit_and_an_ambiguous_device_is_none(self):
         await self.installed()
@@ -274,7 +314,7 @@ class RegistryTest(ContractCase):
         self.devices.entries[MAC] = [self.plug(), SimpleNamespace(id="device-2")]
         self.declare(changed(areas={"area_a": {"name": "Area A", "icon": "mdi:bed"}}, devices=[PLUG | {"name": "Lamp"}]))
         await self.start()
-        self.assertEqual([json.loads(document) for document in self.preserved()], [{"areas": {"area_a": {"name": "Area A"}}, "labels": {}, "devices": []}])
+        self.assertEqual(self.preserved(), [{"areas": {"area_a": {"name": "Area A"}}}])
 
     async def test_a_new_home_keeps_no_copy_of_its_own_default_areas(self):
         self.areas.async_create("area_a").name = "Default"
@@ -359,7 +399,7 @@ class RegistryTest(ContractCase):
         self.labels.get("label_a").icon = "mdi:tag"
         self.declare(changed(labels={}))
         await self.start()
-        self.assertEqual((self.labels.entries, [json.loads(document)["labels"] for document in self.preserved()]), ({}, [{"label_a": {"name": "Label A", "icon": "mdi:tag"}}]))
+        self.assertEqual((self.labels.entries, self.preserved()), ({}, [{"labels": {"label_a": {"name": "Label A", "icon": "mdi:tag"}}}]))
 
     async def test_the_color_of_a_label_is_applied_exported_and_kept_when_the_label_goes(self):
         labels = {"label_a": {"name": "Label A", "color": "orange"}}
@@ -367,15 +407,15 @@ class RegistryTest(ContractCase):
         await self.start()
         self.assertEqual((self.labels.get("label_a").color, self.runner.pending), ("orange", []))
         self.labels.get("label_a").color = "#112233"
-        self.assertEqual(json.loads((await self.runner.actual())["registry"])["labels"], {"label_a": {"name": "Label A", "color": "#112233"}})
+        self.assertEqual((await self.exported())["labels"], {"label_a": {"name": "Label A", "color": "#112233"}})
         self.declare(changed(labels={}, devices=[]))
         await self.start()
-        self.assertEqual((self.labels.entries, [json.loads(document)["labels"] for document in self.preserved()]), ({}, [{"label_a": {"name": "Label A", "color": "#112233"}}]))
+        self.assertEqual((self.labels.entries, self.preserved()), ({}, [{"labels": {"label_a": {"name": "Label A", "color": "#112233"}}}]))
 
     async def test_a_color_chosen_in_the_home_is_exported_though_undeclared(self):
         await self.installed()
         self.labels.get("label_a").color = "deep-purple"
-        self.assertEqual(json.loads((await self.runner.actual())["registry"])["labels"], {"label_a": {"name": "Label A", "color": "deep-purple"}})
+        self.assertEqual((await self.exported())["labels"], {"label_a": {"name": "Label A", "color": "deep-purple"}})
 
     async def test_removals_delete_areas_and_labels_and_reset_devices(self):
         await self.installed()
@@ -442,20 +482,20 @@ class RegistryTest(ContractCase):
         await self.installed()
         self.areas.get("area_a").name, self.plug().name_by_user = "Den", None
         del self.labels.entries["label_a"]
-        actual = json.loads((await self.runner.actual())["registry"])
+        actual = (await self.exported())
         self.assertEqual(actual, {"areas": {"area_a": {"name": "Den", "icon": "mdi:sofa"}}, "labels": {}, "devices": [{"ref": PLUG["ref"], "area_id": "area_a"}]})
-        self.panel.section.validate_registry(json.dumps(actual).encode())
+        self.check(actual)
 
     async def test_an_export_has_an_area_made_in_the_home_that_a_declared_device_is_in(self):
         await self.installed()
         for area_id in ("added", "unused"):
             self.areas.async_create(area_id).name = area_id.title()
         self.plug().area_id = "added"
-        exported = json.loads((await self.runner.actual())["registry"])
+        exported = (await self.exported())
         self.assertEqual(exported["areas"], {"added": {"name": "Added"}} | DOCUMENT["areas"])
         self.assertEqual(exported["devices"], [PLUG | {"area_id": "added"}])
         # What the panel shows and saves has only what is declared.
-        self.assertEqual(json.loads((await self.runner.actual("registry"))["registry"])["areas"], DOCUMENT["areas"])
+        self.assertEqual((await self.exported("areas"))["areas"], DOCUMENT["areas"])
 
     async def test_labels_of_a_device_are_applied_kept_and_given_back(self):
         labels = {f"label_{key}": {"name": f"Label {key}"} for key in "ab"}
@@ -463,11 +503,11 @@ class RegistryTest(ContractCase):
         self.declare(changed(labels=labels, devices=[PLUG | {"labels": ["label_b", "label_a"]}]))
         await self.start()
         self.assertEqual((self.plug().labels, self.runner.pending), ({"label_a", "label_b"}, []))
-        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [PLUG | {"labels": ["label_a", "label_b"]}])
+        self.assertEqual((await self.exported())["devices"], [PLUG | {"labels": ["label_a", "label_b"]}])
         # An edit in Home Assistant stays, and is exported.
         self.plug().labels = set()
         await self.start()
-        self.assertEqual((self.plug().labels, json.loads((await self.runner.actual())["registry"])["devices"]), (set(), [PLUG]))
+        self.assertEqual((self.plug().labels, (await self.exported())["devices"]), (set(), [PLUG]))
         self.plug().labels = {"label_a"}
         self.declare(changed(labels=labels))
         await self.start()
@@ -478,10 +518,9 @@ class RegistryTest(ContractCase):
         phone = ("example", "phone")
         entry = self.devices.entries[phone] = SimpleNamespace(id="phone-1", name_by_user="Example Phone", area_id=None, labels={"label_a"}, identifiers={phone}, connections=set())
         cleared = {"ref": {"identifier": list(phone)}, "labels": [], "name": None}
-        self.store.save("registry", "registry.json", json.dumps(changed(devices=[PLUG, cleared])).encode(), self.store.read("registry", "registry.json")[1])
-        await self.runner.saved("registry")
+        await self.save("devices", named([PLUG, cleared]))
         self.assertEqual((entry.labels, entry.name_by_user, self.runner.pending), (set(), None, []))
-        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [PLUG])
+        self.assertEqual((await self.exported())["devices"], [PLUG])
 
     async def test_a_device_is_named_by_the_references_another_home_finds_it_by(self):
         phone = ("example", "phone")
@@ -514,17 +553,15 @@ class RegistryTest(ContractCase):
         self.declare(changed(labels=labels, devices=[PLUG | {"labels": ["label_a"]}]))
         await self.start()
         self.plug().labels = {"label_a", "label_b"}
-        shown = json.loads((await self.runner.actual("registry"))["registry"])
-        self.assertEqual(shown["devices"][0]["labels"], ["label_a", "label_b"])
-        shown["devices"][0]["labels"] = ["label_a"]
-        self.store.save("registry", "registry.json", json.dumps(shown).encode(), self.store.current_revision("registry", "registry.json"))
-        await self.runner.saved("registry")
+        shown = json.loads((await self.runner.actual("devices"))["devices"])
+        self.assertEqual(shown["example-plug"]["labels"], ["label_a", "label_b"])
+        shown["example-plug"]["labels"] = ["label_a"]
+        await self.save("devices", shown)
         self.assertEqual((self.plug().labels, self.runner.pending), ({"label_a"}, []))
 
     async def test_a_contract_brings_back_what_the_panel_deleted_and_keeps_no_copy_of_nothing(self):
         await self.installed()
-        self.store.save("registry", "registry.json", json.dumps(changed(labels={})).encode(), self.store.current_revision("registry", "registry.json"))
-        await self.runner.saved("registry")
+        await self.save("labels", {})
         self.assertIsNone(self.labels.get("label_a"))
         self.declare(changed(labels={"label_a": {"name": "Label One"}}))
         await self.start()
@@ -532,11 +569,13 @@ class RegistryTest(ContractCase):
 
     async def test_a_contract_over_an_unreadable_stored_document_removes_nothing_it_still_declares(self):
         await self.installed()
-        self.store.path("registry", "registry.json").write_bytes(b"[]")
-        self.declare(changed(areas={"area_a": {"name": "Den", "icon": "mdi:sofa"}}))
+        self.declare(changed(areas={"area_a": {"name": "Den"}, "area_b": {"name": "Attic"}}))
         await self.start()
-        self.assertEqual((self.areas.get("area_a").name, self.labels.get("label_a").name, self.plug().name_by_user), ("Den", "Label A", "Example Plug"))
-        self.assertEqual((self.stored()["labels"], self.preserved()), (DOCUMENT["labels"], ["[]"]))
+        self.store.path("areas", "areas.json").write_bytes(b"[]")
+        self.declare(changed(areas={"area_a": {"name": "Lounge"}, "area_b": {"name": "Attic"}}))
+        await self.start()
+        self.assertEqual({key: area.name for key, area in self.areas.entries.items()}, {"area_a": "Lounge", "area_b": "Attic"})
+        self.assertEqual((json.loads(self.store.read("areas", "areas.json")[0])["area_b"], self.preserved()), ({"name": "Attic"}, [{"areas": []}]))
 
     async def test_a_label_that_is_missing_sets_nothing_of_the_device(self):
         self.plug()
@@ -557,14 +596,14 @@ class RegistryTest(ContractCase):
         self.devices.entries["example", "plug"] = plug = self.plug()
         plug.labels, plug.identifiers, plug.connections = {"label_a"}, {("example", "plug")}, {MAC}
         with patch.object(self.panel.registries, "of_device", Mock(return_value=[])) as entities:
-            exported = json.loads((await self.runner.actual())["registry"])
+            exported = (await self.exported())
             self.assertEqual({call.args[1] for call in entities.call_args_list}, {"device-1", "phone-1", "other-1"})
         self.assertEqual(exported["devices"], [PLUG | {"labels": ["label_a"]}, {"ref": {"identifier": list(phone)}, "labels": ["label_a", "label_b"]},
                                                {"ref": {"identifier": ["example", "other"]}, "labels": ["label_b"]}])
         self.assertEqual(exported["labels"], {"label_a": {"name": "Label A"}, "label_b": {"name": "Label B"}, "unused": {"name": "unused", "color": "orange"}})
-        self.panel.section.validate_registry(json.dumps(exported).encode())
+        self.check(exported)
         # What the panel shows and saves has only what is declared.
-        self.assertEqual(len(json.loads((await self.runner.actual("registry"))["registry"])["devices"]), 1)
+        self.assertEqual(len((await self.exported("devices"))["devices"]), 1)
 
     async def test_an_export_leaves_out_a_label_that_waits_to_be_removed(self):
         await self.installed()
@@ -572,7 +611,9 @@ class RegistryTest(ContractCase):
         with patch.object(self.labels, "async_delete", side_effect=ValueError("busy")):
             await self.start()
         self.assertIsNotNone(self.labels.get("label_a"))
-        self.assertEqual(json.loads((await self.runner.actual())["registry"])["labels"], {})
+        # Nothing is left of the section, so the export has the stored document.
+        self.assertEqual((await self.exported()).get("labels", {}), json.loads(self.store.read("labels", "labels.json")[0]))
+        self.assertEqual(json.loads(self.store.read("labels", "labels.json")[0]), {})
 
     async def test_the_entities_with_a_label_belong_to_it(self):
         setting = self.panel.wanted.EntitySetting({"domain": "sensor", "platform": "example", "uniqueId": "one"}, "labels", ["label_a"])
@@ -595,30 +636,31 @@ class RegistryTest(ContractCase):
                 self.areas.async_create("area_a")
                 await self.runner.attempt()
                 self.assertEqual((self.plug().name_by_user, self.plug().area_id, self.runner.pending), ("Example Plug", "area_a", []))
-                self.assertEqual([json.loads(document)["devices"] for document in self.preserved()], [[{"ref": PLUG["ref"], "name": "Edited", "area_id": None}]])
+                self.assertEqual(self.preserved(), [{"devices": {"connection/mac/00:00:00:00:00:01": {"ref": PLUG["ref"], "name": "Edited", "area_id": None}}}])
 
     async def test_an_export_reports_an_unreadable_document_and_puts_nothing_in_its_place(self):
         await self.installed()
         self.areas.async_create("added")
         policy = self.panel.section
-        reference = policy.area_reference("added")
+        reference = self.panel.registry_policy.area_reference("added")
         other = self.definition()._replace(document="other.json", items=policy.ITEMS._replace(
             decode=lambda _content: {"one": {}}, encode=lambda items: json.dumps(items).encode(), wanted=lambda *_: None, references=lambda *_: [reference]))
         self.runner.sections["other"] = self.store.sections["other"] = other
-        self.store.path("registry", "registry.json").write_bytes(b"{")
-        self.assertIsInstance((await self.runner.actual())["registry"], self.panel.store.InvalidData)
+        self.store.path("areas", "areas.json").write_bytes(b"{")
+        self.assertIsInstance((await self.runner.actual())["areas"], self.panel.store.InvalidData)
 
     async def test_an_export_leaves_out_what_was_neither_declared_nor_set(self):
         self.plug()
         self.declare(changed(devices=[{"ref": PLUG["ref"], "name": "Example Plug"}]))
         await self.start()
-        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [{"ref": PLUG["ref"], "name": "Example Plug"}])
+        self.assertEqual((await self.exported())["devices"], [{"ref": PLUG["ref"], "name": "Example Plug"}])
         self.plug().name_by_user = None
-        self.assertEqual(json.loads((await self.runner.actual())["registry"])["devices"], [])
+        self.assertEqual((await self.exported())["devices"], [])
 
     async def test_a_document_survives_decoding_and_encoding(self):
-        section = self.panel.section
-        self.assertEqual(json.loads(section.encode(section.decode(json.dumps(DOCUMENT).encode()))), DOCUMENT)
+        for section, definition in self.definitions().items():
+            document = named(DOCUMENT[section]) if section == "devices" else DOCUMENT[section]
+            self.assertEqual(json.loads(definition.items.encode(definition.items.decode(json.dumps(document).encode()))), document)
 
 
 if __name__ == "__main__":

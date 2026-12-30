@@ -1,7 +1,7 @@
 import { ExternalLink, Tag, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { LabelRegistryEntry } from "../../core/registry";
-import type { EntitySettings } from "../../data/entity-policy";
+import { type EntitySettings, settingsOf } from "../../data/entity-policy";
 import { devicePath, entityPath } from "../../ha/devices";
 import { type DeviceRow, pendingDevice } from "./devices";
 import text from "./en.json";
@@ -132,7 +132,7 @@ function DeviceDetail({ row, manager }: { row: DeviceRow; manager: Manager }) {
 
 function EntityDetail({ row, manager }: { row: EntityRow; manager: Manager }) {
   const { id, entry } = row;
-  const settings = manager.policy.rule(id)?.settings;
+  const settings = settingsOf(manager.policy.rule(id));
   const set = (change: EntitySettings) => manager.setEntities([row], () => change);
   const device = manager.devices.find((one) => one.id === row.deviceId);
   return (
@@ -171,7 +171,7 @@ function EntityDetail({ row, manager }: { row: EntityRow; manager: Manager }) {
         <button
           type="button"
           className="panel-control"
-          onClick={() => manager.changeRules([row], (rule) => ({ ...rule, settings: undefined }))}
+          onClick={() => manager.changeRules([row], ({ hidden }) => ({ hidden }))}
         >
           {text.clearSettings}
         </button>

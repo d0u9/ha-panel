@@ -18,7 +18,7 @@ from ha_panel_api_test.serving import Caller, Request, Route  # noqa: E402
 from ha_panel_api_test.store import EDITED, OLD_FORMAT, InvalidData, PanelStore, Section  # noqa: E402
 
 ALICE, BOB = Caller("alice", True), Caller("bob", False)
-RULES = json.dumps([{"ref": {"entityId": "sensor.example_temperature"}, "hidden": True}]).encode()
+RULES = json.dumps({"sensor.example_temperature": {"hidden": True}}).encode()
 
 
 class ExpectedRevisionTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         native = Section("example.yaml", lambda _: None, external_path=Path(folder.name).resolve() / "example.yaml")
         self.store = PanelStore(Path(folder.name).resolve() / "data", {"example": native, entity_policy.SECTION: entity_policy.DEFINITION})
         self.reconciler, self.home = Mock(reconcile=AsyncMock()), Mock()
-        self.api = api.PanelApi(self.home, self.store, {"entity-manager": self.reconciler}, AsyncMock(return_value={}), AsyncMock(return_value={}))
+        self.api = api.PanelApi(self.home, self.store, {"entities": self.reconciler}, AsyncMock(return_value={}), AsyncMock(return_value={}))
         self.offers = self.api.offers(None)
 
     async def call(self, method, path, caller=ALICE, params=None, **request):
@@ -44,7 +44,7 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         return await route.handle(Request(caller, params or {}, **fields))
 
     def document(self):
-        return {"section": "entity-manager", "filename": "entity-policy.json"}
+        return {"section": "entities", "filename": "entities.json"}
 
     async def test_a_repeated_save_gives_the_same_answer(self):
         read = await self.call("get", "/{section}/{filename}", BOB, self.document())
@@ -54,7 +54,7 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         first = await self.call("put", "/{section}/{filename}", content=RULES, **save)
         self.assertEqual(first.status, 204)
         self.assertEqual(await self.call("put", "/{section}/{filename}", content=RULES, **save), first)
-        self.assertEqual(changes, [{"section": "entity-manager"}] * 2)
+        self.assertEqual(changes, [{"section": "entities"}] * 2)
         self.assertEqual((await self.call("put", "/{section}/{filename}", content=b"[]", **save)).status, 412)
         cancel()
         cancel()
@@ -62,27 +62,27 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_document_is_read_as_the_home_has_it_with_the_stored_revision(self):
         stored = await self.call("get", "/{section}/{filename}", BOB, self.document())
-        self.api.actual = AsyncMock(return_value={"entity-manager": RULES})
+        self.api.actual = AsyncMock(return_value={"entities": RULES})
         read = await self.call("get", "/{section}/{filename}", BOB, self.document())
         self.assertEqual((read.content, read.headers["ETag"]), (RULES, stored.headers["ETag"]))
-        self.api.actual.assert_awaited_once_with("entity-manager")
+        self.api.actual.assert_awaited_once_with("entities")
         # What the home cannot tell completely is shown as stored.
-        self.api.actual = AsyncMock(return_value={"entity-manager": InvalidData("unreadable")})
+        self.api.actual = AsyncMock(return_value={"entities": InvalidData("unreadable")})
         self.assertEqual(await self.call("get", "/{section}/{filename}", BOB, self.document()), stored)
 
     async def test_refusals_have_their_own_status(self):
         put = ("put", "/{section}/{filename}")
         self.assertEqual((await self.call(*put, params=self.document(), content=RULES)).status, 428)
         version = {"If-Match": (await self.call("get", "/{section}/{filename}", params=self.document())).headers["ETag"]}
-        self.assertEqual((await self.call(*put, params=self.document(), headers=version, content=b"{}")).status, 400)
+        self.assertEqual((await self.call(*put, params=self.document(), headers=version, content=b"[]")).status, 400)
         self.assertEqual((await self.call("get", "/{section}/{filename}", params={"section": "none", "filename": "a.json"})).status, 404)
         native = {"section": "example", "filename": "example.yaml"}
         self.assertEqual((await self.call("get", "/{section}/{filename}", BOB, native)).status, 403)
 
     def test_only_what_every_page_shows_is_public(self):
-        definitions = {module.SECTION: module.DEFINITION for module in (accounts, entity_policy, environment, http_policy, registry_policy)}
+        definitions = {module.SECTION: module.DEFINITION for module in (accounts, entity_policy, environment, http_policy)} | registry_policy.DEFINITIONS
         definitions[devices.SECTION] = devices.DEFINITION
-        self.assertEqual({name for name, section in definitions.items() if section.public}, {"entity-manager", "environment"})
+        self.assertEqual({name for name, section in definitions.items() if section.public}, {"entities", "environment"})
 
     async def test_a_section_save_needs_distinct_named_files(self):
         for parts in ((), ((None, b""),), (("a.svg", b"1"), ("a.svg", b"2"))):
@@ -91,18 +91,18 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reply.status, 400)
 
     async def test_resolving_a_conflict_twice_succeeds(self):
-        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES}, EDITED)
-        version, = self.store.conflict_versions("entity-manager")
-        params = {"section": "entity-manager", "version": version}
+        self.store.preserve_conflict("entities", {"entities.json": RULES}, EDITED)
+        version, = self.store.conflict_versions("entities")
+        params = {"section": "entities", "version": version}
         self.assertEqual((await self.call("get", "/conflicts/{section}/{version}", params=params)).mime, "application/zip")
         for _ in range(2):
             self.assertEqual((await self.call("delete", "/conflicts/{section}/{version}", params=params)).status, 204)
         self.assertEqual((await self.call("get", "/conflicts/{section}/{version}", params=params)).status, 404)
 
     async def test_the_status_says_when_why_and_what_was_replaced_and_what_no_export_has(self):
-        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES}, EDITED)
-        self.api.left_out = AsyncMock(return_value={"entity-manager": [{"item": "Example", "options": ["one", "two"]}]})
-        state = json.loads((await self.call("get", "/configuration-status")).content)["entity-manager"]
+        self.store.preserve_conflict("entities", {"entities.json": RULES}, EDITED)
+        self.api.left_out = AsyncMock(return_value={"entities": [{"item": "Example", "options": ["one", "two"]}]})
+        state = json.loads((await self.call("get", "/configuration-status")).content)["entities"]
         copy, = state["conflicts"]
         self.assertGreater(copy["keptAt"], 1_700_000_000_000)
         self.assertEqual((copy["reason"], copy["differences"]), (EDITED, [{"what": "sensor.example_temperature, hidden", "kept": "true", "now": "–"}]))
@@ -110,23 +110,23 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_issue_holds_no_value_of_a_kept_copy(self):
         # Every signed-in user can read issues; the section may be for administrators only.
-        self.store.preserve_conflict("entity-manager", {"entity-policy.json": RULES}, EDITED)
+        self.store.preserve_conflict("entities", {"entities.json": RULES}, EDITED)
         self.home.local_time.return_value = "2026-01-02 03:04"
         conflicts.report_conflicts(self.home, conflicts.described(self.store))
         self.assertNotIn("sensor.example_temperature", str(self.home.report.call_args_list))
-        versions, shown = await conflicts.KeptCopies(self.home, self.store, self.api.actual).read("entity-manager")
-        self.assertEqual(versions, self.store.conflict_versions("entity-manager"))
+        versions, shown = await conflicts.KeptCopies(self.home, self.store, self.api.actual).read("entities")
+        self.assertEqual(versions, self.store.conflict_versions("entities"))
         self.assertIn("sensor.example_temperature", str(shown))
 
     def test_a_damaged_copy_does_not_keep_the_panel_from_starting(self):
-        folder = self.store.root / ".conflicts" / "entity-manager"
+        folder = self.store.root / ".conflicts" / "entities"
         folder.mkdir(parents=True)
-        good = self.store.package({"entity-manager": ({"entity-policy.json": RULES}, ())})
+        good = self.store.package({"entities": ({"entities.json": RULES}, ())})
         # One bit says that the file is encrypted; another method of compression is not supported.
         for damaged in (b"damaged", good.replace(b"PK\x01\x02\x14\x03\x14\x00\x00", b"PK\x01\x02\x14\x03\x14\x00\x01"), good.replace(b"\x08\x00", b"\x07\x00")):
             with self.subTest(damaged=damaged):
                 (folder / f"{'a' * 64}.zip").write_bytes(damaged)
-                copy, = conflicts.described(self.store)["entity-manager"]["conflicts"]
+                copy, = conflicts.described(self.store)["entities"]["conflicts"]
                 self.assertEqual((copy["reason"], copy["differences"]), ("The copy cannot be read.", None))
 
     def test_an_accounts_copy_in_an_older_format_is_still_compared(self):

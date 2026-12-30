@@ -1,6 +1,6 @@
 # Configuration model: one shape, one merge
 
-**Status: design of 2026-12-30. Step 1 is implemented, the rest is not.** The running code is described by
+**Status: design of 2026-12-30. Steps 1 and 2 are implemented, the rest is not.** The running code is described by
 [Startup and deployment](project.md#startup-and-deployment) and [contract.md](contract.md). A step that
 lands moves its part there and deletes it here; when all have, this file goes.
 
@@ -14,8 +14,8 @@ Configuration goes round: configuration repository, contract, home, export, impo
 - **An export is a state, not a change.** The importer compares it with the repository and cannot tell
   which side is newer. An old export undoes later work in the repository, such as a renamed label. It
   cannot tell "deleted in the home" from "not deployed yet" either, so a person decides each time.
-- **Each fact has several shapes.** The repository's values, the contract, the export and the panel's items
-  differ, so both repositories hold rules about what an item is, how it is named and how it compares.
+- **Each fact has several shapes.** The repository's values and the contract differ, so both repositories hold rules
+  about what an item is, how it is named and how it compares. Contract, export and store have one shape since step 2.
 - **The importer lists what it knows.** One non-empty section it does not know, such as `scripts`, makes it
   refuse the whole export.
 
@@ -71,23 +71,11 @@ deployment: when an item goes that HA itself keeps, such as a device's placement
   written stops no other, and returns in every export until it is dealt with.
 - **There is no `--remove`.** In the base but not in the home means deleted. In the contract but not in the base
   means not deployed.
-- **An automation, script or scene is one field, `entry`, of YAML text.** Its body is HA's format, not ours, and
-  the order of a mapping has a meaning: HA renders `variables` one after another. A renderer that sorts
-  mapping keys, as the repository's does, silently breaks an entry passed as a mapping. Verified on
-  2026-12-30. Text also keeps comments and values that only YAML has.
+- **The shape of each section** is in [contract.md](contract.md). The section decodes its document into items that are
+  applied apart: a setting of an entity, a part of a device.
 - **The export repeats the base's text for an entry that means the same.** The panel can parse YAML; the
   merge then compares text only.
-- **A device is one item.** Its connection (integration, host, options) and its placement (name, area, labels) are
-  fields of it; today they are two sections. Its address identifies it, its name in the document is the repository's
-  identifier.
-- **An entity's name is `<domain>/<platform>/<unique ID>`**, split at the first two slashes, as a unique ID may hold
-  more. An entity without a unique ID is named by its entity ID, which has no slash. A unique ID that
-  starts with a secret keeps the form [contract.md](contract.md) gives.
 - **Every label is exported, and each device and entity that has one**, as now (`Items.whole`, `belonging`).
-
-### Behaviour that changes
-
-- Exports, contracts and stored sections in the present formats are refused.
 
 ## Rejected
 
@@ -118,18 +106,14 @@ Rule 4 sees only exports older than one already imported. The importer shows the
 
 ## Open, to settle before the step that needs it
 
-1. **Renaming a device's identifier.** Taken as removal plus addition it would delete HA's config entry. Proposal:
-   the merge gets devices matched by address first, so a new identifier for a known address is a rename.
-2. **How the repository runs the command.** From the release package it deploys, from a checkout, or in HA's
+1. **How the repository runs the command.** From the release package it deploys, from a checkout, or in HA's
    container, where `check` already runs. Proposal: the release package. It must be the version that made the export.
-3. **Where the time of the last import is kept.** Proposal: beside the written values, set by the importer.
-4. **Entity IDs.** The home makes one up for every entity, and an export has them all. Only one that something refers to
+2. **Where the time of the last import is kept.** Proposal: beside the written values, set by the importer.
+3. **Entity IDs.** The home makes one up for every entity, and an export has them all. Only one that something refers to
    matters to a rebuilt home. The repository decides that now by searching the texts; the panel does not see
    what only the repository has, such as helpers.
-5. **Environment.** The record has only its revision, no content. It needs its items in the record like every other
+4. **Environment.** The record has only its revision, no content. It needs its items in the record like every other
    section. Proposal: layout and image are one item, compared whole.
-6. **The panel's frontend** reads and saves the present documents (`src/data/entity-policy.ts`,
-   `src/data/device-rules.ts`). Whether its API takes the new shape in the same step.
 
 ## Steps
 
@@ -137,10 +121,12 @@ Each is reviewed alone and keeps the behaviour of [What is reconciled](project.m
 listed above. Ask the user before each run environment, and before anything touches a real home.
 
 1. Done: the merge module with the simulation as its test; `reconcile.py` and `run.py` use it. Formats stay.
-2. The new shape in contract, record and sections: `contract.md`, `contracts/example`, `check`, frontend.
+2. Done: the new shape in contract, record, sections, export and frontend. The environment section stays as it was.
 3. The export with its base; the command that merges it.
 4. In the configuration repository: written values in the contract's shape, the thin importer; the old importer,
    its rules and their tests are deleted.
-5. Cut-over of a home. Its record is in the old format, so it has no base: bring every edit made in it into the
+5. Cut-over of a home. Its record is in the old format and is refused, so it has no base: bring every edit made in it into the
    repository, in the new shape, before the new panel starts. Never put an entry with ordered variables through
-   the old contract. Back up first; list what the first start will replace and wait for approval.
+   the old contract. Back up first. The old
+   `ha_panel/data/` has to make way for a new record, which is a destructive action of its own: list what it holds, its
+   `.conflicts/` too, and what the first start will replace, and wait for approval.

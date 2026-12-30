@@ -1,7 +1,7 @@
 import type { Connection } from "home-assistant-js-websocket";
 import { expect, it, vi } from "vitest";
 import fixtures from "../examples/registries.json";
-import { referenceFor } from "../src/data/entity-policy";
+import { entityName } from "../src/data/entity-policy";
 import { createRegistryModel } from "../src/data/registry-model";
 import { registryCollection, registryDefinitions } from "../src/ha/registries";
 import { createDistributionChoices } from "../src/pages/distribution/choices";
@@ -105,14 +105,10 @@ it("keeps a secret at the start of a unique ID to itself and names the entity by
   expect(JSON.stringify(entities)).not.toContain(secret);
   const id = "sensor.example_phone_battery";
   const found = createRegistryModel({ entities, devices, areas: [], floors: [], labels: [] });
-  expect(referenceFor(id, found)).toEqual({
-    domain: "sensor",
-    platform: "example_app",
-    uniqueId: "example-phone/battery_level",
-  });
+  expect(entityName(id, found)).toBe("sensor/example_app/example-phone/battery_level");
   // Without its device there is no such name; the entity ID holds no secret either.
   const alone = createRegistryModel({ entities, devices: [], areas: [], floors: [], labels: [] });
-  expect(referenceFor(id, alone)).toEqual({ entityId: id });
+  expect(entityName(id, alone)).toBe(id);
   expect(createDistributionChoices({}, found).forField("/ref")[0].value).toEqual({ entityId: id });
 });
 

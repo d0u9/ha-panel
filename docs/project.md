@@ -92,7 +92,7 @@ distribution configuration.
 The configuration repository places files; `ha_panel` does the rest inside Home Assistant. Nothing
 outside HA calls HA to set it up. This section is the design, and [its steps](#steps) are implemented.
 What comes after it, one shape and one merge for deployment and import, is designed in
-[Configuration model](configuration-model.md); of its steps only the merge is implemented.
+[Configuration model](configuration-model.md); of its steps the merge and the shape are implemented.
 
 ### Terms
 
@@ -282,19 +282,21 @@ panel save ---------------------------^
   One that an undeclared object holds is reported, and nothing moves. What counts is the
   name an item has in HA, so this also holds for the default areas of a new home. An area or label
   that HA lacks is created under its ID even when another one is called like that ID.
+- **A device has parts.** Its connection, its name, area and labels, and its identifier are applied apart, since each can
+  wait or fail alone. What identifies them is the address, so another identifier for the same address changes nothing in HA.
+  The connection is removed first, so that HA remembers the rest.
 - **What HA does not have is not set back.** A device or entity removed from the contract while HA
   does not know it is done with: waiting for it would never end for a retired one. If it returns, HA
   brings back the name and area it remembers.
 
 How finely `changes` compares:
 
-| Section                                     | Unit                                               |
-| ------------------------------------------- | -------------------------------------------------- |
-| accounts, registry, entity-manager, devices | each field of each item; each setting of an entity |
-| automations, scenes                         | the whole entry, by `id`; one without is refused   |
-| scripts                                     | the whole entry, by its name                       |
-| environment, http                           | the whole section                                  |
-| integrations                                | each setting, and the names of the secrets         |
+| Section                                    | Unit                                               |
+| ------------------------------------------ | -------------------------------------------------- |
+| accounts, areas, labels, devices, entities | each field of each item; each setting of an entity |
+| automations, scripts, scenes               | the whole entry, by its ID                         |
+| environment, http                          | the whole section                                  |
+| integrations                               | each setting, and the names of the secrets         |
 
 What a removal from the contract does:
 
@@ -320,6 +322,8 @@ What a removal from the contract does:
 - When HA had no owner at this start (`created` or `missing`), HA is new or was reset, so the
   recorded items are ignored and everything is applied again. The test is the owner, not whether
   onboarding is complete: a new HA release may add an onboarding step to an existing home.
+- A record that names a section the panel does not know comes from an older format. It is refused as a whole and left
+  as it is, and nothing is applied: its items must not be mixed with the present ones.
 - Change-driven sections neither read nor change the earlier `.applied-desired.json`. Only the
   environment section still uses it. The first start with the new record
   applies the whole contract and removes nothing. What it replaces goes to `data/.conflicts/`.
@@ -332,8 +336,8 @@ What a removal from the contract does:
 HA may differ from what the panel stored, so an export reads the actual values back for accounts,
 areas, labels, devices, entity settings, integrations and the proxy. An item that is still pending
 exports its stored value. An object the contract or panel never declared is not exported, except in
-automations, scripts and scenes: HA's editor is where they are written, so the whole file is exported,
-with the changes that are still pending. An area that an exported device or entity refers to is exported
+automations, scripts and scenes: HA's editor is where they are written, so every entry of its file is exported,
+with the changes that are still pending. An entry without an ID of its own cannot be, and is named in `not-exported.json`. An area that an exported device or entity refers to is exported
 too, though it was made only in HA: a home made from the export could not apply the reference without it.
 Every label is exported, also one made only in HA that nothing has. So is each device and entity that has a
 label, with its labels only, though nobody declared it: labelling in HA is how an administrator gives a
@@ -784,7 +788,7 @@ independence, reconciliation and persistence rules in [AGENTS.md](../AGENTS.md).
 
 - [x] Show devices with their entities below them, child devices under their parent, and entities without
       a device at the end; group entities by any field instead. A device without entities is listed too.
-- [x] Edit the name, area and labels of devices, alone and in bulk, as declarations in the `registry` section.
+- [x] Edit the name, area and labels of devices, alone and in bulk, as declarations in the `devices` section.
 - [x] Choose existing labels for a row, a selection or as a filter. New labels are declared in the configuration.
 - [x] Choose the columns.
 
@@ -814,11 +818,11 @@ here. An empty list of labels or a null name saved in the panel takes away what 
 - [x] Verify discovery, registry changes, reconnect and administrator permissions.
 
 Entity Manager stores only authored rules under the existing panel data store
-(`/config/ha_panel/data/entity-manager/entity-policy.json`). Registered references use HA's domain,
-integration platform and unique ID. Where that starts with a secret, as a phone's sensor does with its
-webhook ID, the reference has the device's identifier in its place, as in `example-phone/battery_level`;
-`src/ha/registries.ts` and `integration/ha_panel/ha/entities.py` translate. Runtime-only references use an
-explicit entity ID. HA remains the source of current registry metadata and live state.
+(`/config/ha_panel/data/entities/entities.json`). A registered entity is named by HA's domain, integration
+platform and unique ID, `<domain>/<platform>/<unique ID>`. Where that starts with a secret, as a phone's sensor does with its
+webhook ID, the name has the device's identifier in its place, as in `example-phone/battery_level`;
+`src/ha/registries.ts` and `integration/ha_panel/ha/entities.py` translate. A runtime-only entity is named by
+its entity ID. HA remains the source of current registry metadata and live state.
 The integration applies requested HA settings once, as
 [Startup and deployment](#startup-and-deployment) defines, and waits for entities
 HA has not discovered. Visibility is evaluated from the current references across panel views.
@@ -921,12 +925,12 @@ migrated.
    proxy settings cannot follow: HA 2026.12 imports `http:` YAML once and
    then ignores it. Automations cannot either: their triggers expand label
    groups against the current entity registry. Both move to ha_panel with
-   the registry section.
+   the areas and labels.
 4. Move per-entity settings (disabled entities, automation group labels)
    and automations to ha_panel. Deferred to step 6: the entities exist only
    once their integration adds them, so they move with the integrations.
-5. Add a registry section (done): `registry/registry.json` declares areas
-   and labels by ID with name and icon, and devices by an HA identifier or
+5. Add areas, labels and devices (done): `areas/areas.json` and `labels/labels.json` declare them
+   by ID with name and icon, and `devices/devices.json` devices by an HA identifier or
    connection pair with name, area and labels. Only what changed is applied, as
    [Startup and deployment](#startup-and-deployment) defines. Undeclared areas
    and labels are left alone; missing devices are logged and applied when
@@ -944,7 +948,7 @@ migrated.
    service waits until it is registered; a failed reload is retried.
    Automations stay plain YAML in the deployment: HA 2026.12 entity-target
    triggers (such as `battery.level_crossed_threshold`) accept a `label_id`
-   target that HA resolves at run time, and the entity-manager section puts
+   target that HA resolves at run time, and the entities section puts
    the label members in. They fire once per threshold crossing.
    Each reconciler reports failed objects as one Repairs issue per section,
    retries on its registry events and on save, and clears the issue on the
@@ -974,7 +978,7 @@ migrated.
    asks for it, a changed address is reconfigured, `allow_actions` and `bluetooth_scanning_mode` are
    touched only when declared, and a device removed from the list loses its HA entry. Entity renames are dropped.
    The ESPHome Bluetooth adapter's child device keeps HA's name and no area.
-   Disabled entities moved to the entity-manager section. The integrations section
+   Disabled entities moved to the entities section. The integrations section
    declares MQTT broker and options form answers with a `secrets` list of credential
    names and reads their values from `credentials.json`. It exports the current public
    broker and options configuration from the HA config entry after successful application;

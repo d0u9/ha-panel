@@ -86,12 +86,18 @@ class OptionsFlow:
 
 
 def mqtt(broker=None, options=None, secrets=("password",)):
-    steps = {"broker": {"broker": "example.invalid", "port": 1883} | (broker or {})}
-    return {"mqtt": {"steps": steps | ({"options": options} if options else {}), "secrets": list(secrets)}}
+    settings = {"broker": "example.invalid", "port": 1883} | (broker or {})
+    return {"mqtt": {f"broker/{name}": value for name, value in settings.items()} | {f"options/{name}": value for name, value in (options or {}).items()} | {"secrets": list(secrets)}}
 
 
 class MqttTest(ContractCase):
     section, document = "integrations", "integrations.json"
+
+    def test_a_setting_belongs_to_a_step_that_is_known(self):
+        self.panel.section.validate(json.dumps(mqtt()).encode())
+        for field in ("broker", "broker/", "other/port", "steps"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.panel.section.validate(json.dumps({"mqtt": mqtt()["mqtt"] | {field: 1}}).encode())
 
     def setUp(self):
         super().setUp()

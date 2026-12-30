@@ -3,30 +3,25 @@ import { listenToPolicyStatus } from "../backend/api";
 import { type Channel, useShared } from "../core/channel";
 import { messageOf } from "../core/error";
 import { type Logger, useLogger } from "../core/log";
-import { isRecord } from "../core/record";
+import { isRecord, isTexts } from "../core/record";
 import { useChannel } from "../ha/channel";
 import text from "./en.json";
-import { referenceKey, validReference } from "./entity-policy";
 
 interface PolicyStatus {
   error?: string;
+  /** The messages about each entity, by its name in the policy. */
   failures: Readonly<Record<string, readonly string[]>>;
 }
 
 const waiting: PolicyStatus = { failures: {} };
 
 export function decodePolicyStatus(value: unknown): PolicyStatus {
-  if (!isRecord(value) || !Array.isArray(value.failures)) throw new Error("Invalid policy status.");
+  if (!isRecord(value) || !isRecord(value.failures)) throw new Error("Invalid policy status.");
   const failures = Object.fromEntries(
-    value.failures.map((failure) => {
-      if (
-        !isRecord(failure) ||
-        !validReference(failure.ref) ||
-        !isRecord(failure.errors) ||
-        Object.values(failure.errors).some((message) => typeof message !== "string")
-      )
-        throw new Error("Invalid policy status.");
-      return [referenceKey(failure.ref), Object.values(failure.errors) as string[]];
+    Object.entries(value.failures).map(([name, errors]) => {
+      const messages = isRecord(errors) ? Object.values(errors) : undefined;
+      if (!isTexts(messages)) throw new Error("Invalid policy status.");
+      return [name, messages];
     }),
   );
   return { error: typeof value.error === "string" ? value.error : undefined, failures };

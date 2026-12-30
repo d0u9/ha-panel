@@ -9,7 +9,7 @@ import sys
 import tempfile
 from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 import zipfile
 
 
@@ -37,6 +37,11 @@ def read_yaml(content):
 YAML = module("yaml", load=lambda content, Loader: read_yaml(content), dump=lambda value, **_: json.dumps(value), SafeLoader=None, SafeDumper=None, YAMLError=ValueError)
 
 
+# A kind of object an invented home has none of.
+SILENT = SimpleNamespace(listen=lambda _hass, _run: [], ensure=AsyncMock(return_value=None), look=AsyncMock(return_value=None), drop=AsyncMock(return_value=None),
+                         after_onboarding=False, belongings=None, unfinished=None)
+
+
 class ContractCase(unittest.IsolatedAsyncioTestCase):
     """Drives one change-driven section from an invented contract, through the store, to an invented home.
 
@@ -56,6 +61,10 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
     def definition(self):
         return self.panel.section.DEFINITION
 
+    def definitions(self):
+        """The sections the store has; a test may bring what its own section refers to."""
+        return {self.section: self.definition()}
+
     def declare(self, document, secrets=None):
         (self.contract / "desired" / self.section / self.document).write_text(json.dumps(document))
         (self.contract / "credentials.json").write_text(json.dumps({self.section: secrets or {}}))
@@ -66,7 +75,7 @@ class ContractCase(unittest.IsolatedAsyncioTestCase):
             # Home Assistant stopped in order; it saved everything.
             await self.runner.record_saved()
         self.issues.reset_mock()
-        self.store = self.panel.store.PanelStore(self.root / "data", {self.section: self.definition()})
+        self.store = self.panel.store.PanelStore(self.root / "data", self.definitions())
         secrets = partial(self.panel.credentials.read_secret, self.contract / "credentials.json")
         pending = self.panel.reconcile.reconcile(self.contract if contract else None, self.store, owner)
         self.store.create_record()
@@ -102,7 +111,11 @@ def load_panel(section, modules):
     # No section switches an entity.
     modules[f"{name}.ha.switches"] = Mock(KINDS={})
     with patch.dict(sys.modules, modules | {"yaml": YAML}):
-        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing", "conflicts")}
+        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing", "conflicts", "registry_policy")}
         loaded |= {part: importlib.import_module(f"{name}.ha.{part}") for part in ("entities", "registries")}
         loaded["ha"] = importlib.import_module(f"{name}.ha")
-        return SimpleNamespace(Home=importlib.import_module(f"{name}.ha.home").Home, section=importlib.import_module(f"{name}.{section}"), **loaded)
+        home = importlib.import_module(f"{name}.ha.home")
+        for kind in ("ConnectedDevice", "Device", "Area", "Label"):
+            # A device's section follows all of these, though a test may bring only some; the others say nothing.
+            home.KINDS.setdefault(getattr(loaded["wanted"], kind), SILENT)
+        return SimpleNamespace(Home=home.Home, section=importlib.import_module(f"{name}.{section}"), **loaded)

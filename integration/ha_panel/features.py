@@ -2,11 +2,11 @@
 
 from . import accounts, devices, entity_policy, environment, http_policy, integrations, native_yaml, registry_policy, views
 
-# In the order they are applied: entity settings name areas and labels.
+# In the order they are applied: devices and entity settings name areas and labels.
 # What every section is and which documents it accepts; needs no running home.
-DEFINITIONS = {
+DEFINITIONS = {environment.SECTION: environment.DEFINITION} | registry_policy.DEFINITIONS | {
     feature.SECTION: feature.DEFINITION
-    for feature in (environment, registry_policy, entity_policy, http_policy, accounts, devices, integrations, views)
+    for feature in (devices, entity_policy, http_policy, accounts, integrations, views)
 } | native_yaml.DEFINITIONS
 
 

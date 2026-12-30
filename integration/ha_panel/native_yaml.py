@@ -1,11 +1,12 @@
 """The home's own YAML documents: automations, scripts and scenes, applied entry by entry.
 
-The home's file is the only place that holds them. An item is a whole entry, kept as YAML text: its
-order has a meaning, and YAML has values that JSON has not.
+The home's file is the only place that holds them. An item is a whole entry, declared and kept as YAML text: its
+order has a meaning, which not every program keeps in a mapping, and YAML has values that JSON has not.
 """
 
 from collections import Counter
 from functools import partial
+import json
 
 import yaml
 
@@ -54,23 +55,51 @@ def joined(pairs, shape):
     return as_text(dict(pairs) if shape is dict else [entry for _, entry in pairs]).encode()
 
 
+def body(entry):
+    """Return an entry without its id, which is the item's name."""
+    return {field: value for field, value in entry.items() if field != "id"} if isinstance(entry, dict) else entry
+
+
+def bodies(content, shape):
+    """Return the (key, text of the entry) pairs of a file; a script's id is its key, so it has nothing to leave out."""
+    return [(key, as_text(entry if shape is dict else body(entry))) for key, entry in keyed(parse(content, shape))]
+
+
 def entries(content, shape):
     """Return the items of a file the home's editors write; an entry without an id of its own is none."""
+    pairs = bodies(content, shape)
+    times = Counter(key for key, _ in pairs)
+    return {key: {"entry": text} for key, text in pairs if key and times[key] == 1}
+
+
+def unnamed(content, shape):
+    """Name the entries of a file that are no items, for want of an id of their own."""
     pairs = keyed(parse(content, shape))
     times = Counter(key for key, _ in pairs)
-    return {key: {"entry": as_text(entry)} for key, entry in pairs if key and times[key] == 1}
+    return [str(entry.get("alias") or entry.get("name") or key or position) if isinstance(entry, dict) else str(position)
+            for position, (key, entry) in enumerate(pairs, 1) if not key or times[key] > 1]
 
 
 def decode(content, shape):
-    """Return the items of a declared document, in which every entry has an id of its own."""
-    keys = [key for key, _ in keyed(parse(content, shape))]
-    if None in keys or len(keys) != len(set(keys)):
-        raise InvalidData("Every entry needs an id of its own.")
-    return entries(content, shape)
+    """Return the items of a declared document, {id: {"entry": YAML text}}; the same entry has the same text."""
+    try:
+        document = json.loads(content)
+        if any(not key or set(item) != {"entry"} or not isinstance(item["entry"], str) for key, item in document.items()):
+            raise ValueError()
+    except (ValueError, TypeError, AttributeError) as error:
+        raise InvalidData("Every entry needs an id and its YAML text.") from error
+    return {key: {"entry": as_text(declared(item["entry"], shape))} for key, item in document.items()}
 
 
-def encode(items, shape):
-    return joined([(key, load(item["entry"])) for key, item in items.items()], shape)
+def declared(text, shape):
+    entry = parse(text, dict)
+    if shape is list and "id" in entry:
+        raise InvalidData("The id of an entry is its name and not part of its text.")
+    return entry
+
+
+def encode(items):
+    return json.dumps(items, ensure_ascii=False).encode()
 
 
 def edit(content, change, shape):
@@ -80,17 +109,18 @@ def edit(content, change, shape):
     """
     document = parse(content, shape)
     pairs = keyed(document)
-    found = [entry for key, entry in pairs if key == change.key]
+    found = [text for key, text in bodies(content, shape) if key == change.key]
     if len(found) > 1:
         raise InvalidData("Home Assistant's file has this entry more than once.")
-    declared = [] if change.after is None else [load(change.after["entry"])]
-    if [as_text(entry) for entry in found] == [as_text(entry) for entry in declared]:
+    texts = [] if change.after is None else [change.after["entry"]]
+    if found == texts:
         return content, False
+    new = [({} if shape is dict else {"id": change.key}) | load(text) for text in texts]
     changed = []
     for key, entry in pairs:
-        changed += [(key, other) for other in declared] if key == change.key else [(key, entry)]
+        changed += [(key, other) for other in new] if key == change.key else [(key, entry)]
     if not found:
-        changed += [(change.key, entry) for entry in declared]
+        changed += [(change.key, entry) for entry in new]
     # Writing a value keeps each # in it, so one that is missing then began a comment.
     return joined(changed, shape), content.count(b"#") > as_text(document).encode().count(b"#")
 
@@ -105,11 +135,11 @@ def wanted(name, _change, _secrets):
 
 
 ITEMS = {
-    name: Items(partial(decode, shape=shape), partial(encode, shape=shape), item_changes, partial(wanted, name), dict, (LoadedDocument,),
-                entries=partial(entries, shape=shape), edit=partial(edit, shape=shape))
+    name: Items(partial(decode, shape=shape), encode, item_changes, partial(wanted, name), dict, (LoadedDocument,),
+                entries=partial(entries, shape=shape), unnamed=partial(unnamed, shape=shape), edit=partial(edit, shape=shape))
     for name, shape in SHAPES.items()
 }
-DEFINITIONS = {name: Section(f"{name}.yaml", partial(validate, shape=shape), default=str(shape()).encode(), items=ITEMS[name]) for name, shape in SHAPES.items()}
+DEFINITIONS = {name: Section(f"{name}.json", partial(validate, shape=shape), default=b"{}", items=ITEMS[name]) for name, shape in SHAPES.items()}
 
 
 def sections(home):

@@ -16,9 +16,9 @@ package = ModuleType("store_ha_panel")
 package.__path__ = [str(ROOT / "integration/ha_panel")]
 sys.modules[package.__name__] = package
 
-from store_ha_panel import entity_policy, environment, http_policy, registry_policy, store as store_module  # noqa: E402
+from store_ha_panel import devices, entity_policy, environment, http_policy, registry_policy, store as store_module  # noqa: E402
 
-SECTIONS = {module.SECTION: module.DEFINITION for module in (environment, entity_policy, registry_policy, http_policy)}
+SECTIONS = {module.SECTION: module.DEFINITION for module in (environment, entity_policy, devices, http_policy)} | registry_policy.DEFINITIONS
 Conflict = store_module.Conflict
 InvalidData = store_module.InvalidData
 SAMPLES = ROOT / "contracts/homedash/layout"
@@ -142,57 +142,64 @@ class StoreTest(unittest.TestCase):
     def test_policy_defaults_without_writing_and_saves_conditionally(self):
         section, filename = entity_policy.SECTION, entity_policy.FILE
         content, version, _ = self.store.read(section, filename)
-        self.assertEqual(content, b"[]")
+        self.assertEqual(content, b"{}")
         self.assertFalse((self.section.parent / section).exists())
-        rule = {"ref": {"domain": "sensor", "platform": "example", "uniqueId": "example-unique"}, "hidden": True}
-        saved = json.dumps([rule]).encode()
+        saved = json.dumps({"sensor/example/example-unique": {"hidden": True}}).encode()
         new_version = self.store.save(section, filename, saved, version)
         self.assertEqual(PanelStore(self.section.parent).read(section, filename)[:2], (saved, new_version))
         with self.assertRaises(Conflict):
-            self.store.save(section, filename, b"[]", version)
+            self.store.save(section, filename, b"{}", version)
         with self.assertRaises(InvalidData):
-            self.store.save(section, filename, json.dumps([rule, rule]).encode(), new_version)
+            self.store.save(section, filename, b"[]", new_version)
         self.assertEqual(self.store.read(section, filename)[0], saved)
 
     def test_policy_rejects_invalid_settings_and_symlinks(self):
         section, filename = entity_policy.SECTION, entity_policy.FILE
         _, version, _ = self.store.read(section, filename)
-        for rule in (
-            {"ref": {"entityId": "future.example"}, "settings": {"name": "Example"}},
-            {"ref": {"domain": "sensor", "platform": "example", "uniqueId": "example"}, "settings": {"new_entity_id": None}},
-            {"ref": {"entityId": "invalid"}, "hidden": True},
+        for name, entity in (
+            ("future.example", {"name": "Example"}),
+            ("sensor/example/example", {"new_entity_id": None}),
+            ("sensor/example/example", {"new_entity_id": "light.example"}),
+            ("sensor/example/example", {"other": "x"}),
+            ("sensor/example/example", {"hidden": False}),
+            ("sensor/example/example", ["hidden"]),
+            ("sensor/example", {"hidden": True}),
+            ("sensor//example", {"hidden": True}),
+            ("invalid", {"hidden": True}),
         ):
-            with self.subTest(rule=rule), self.assertRaises(InvalidData):
-                self.store.save(section, filename, json.dumps([rule]).encode(), version)
+            with self.subTest(name=name, entity=entity), self.assertRaises(InvalidData):
+                self.store.save(section, filename, json.dumps({name: entity}).encode(), version)
         (self.section.parent / section).symlink_to(self.section, target_is_directory=True)
         with self.assertRaises(FileNotFoundError):
-            self.store.save(section, filename, b"[]", version)
+            self.store.save(section, filename, b"{}", version)
 
-    def test_registry_accepts_its_contract_and_rejects_the_rest(self):
-        section, filename = registry_policy.SECTION, registry_policy.FILE
-        _, version, _ = self.store.read(section, filename)
-        device = {"ref": {"identifier": ["example", "node-1"]}, "area_id": "area_a", "labels": ["label_a"]}
-        valid = {"areas": {"area_a": {"name": "Area A"}}, "labels": {}, "devices": [device]}
-        version = self.store.save(section, filename, json.dumps(valid).encode(), version)
-        for document in (
-            dict(valid, areas={"Area A": {"name": "Area A"}}),
-            dict(valid, labels={"label_a": {"name": " "}}),
-            dict(valid, labels={"label_a": {"name": "Label A", "color": "red;"}}),
-            dict(valid, areas={"area_a": {"name": "Area A", "color": "red"}}),
-            dict(valid, devices=[device, device]),
-            dict(valid, devices=[device | {"labels": ["Label A"]}]),
-            dict(valid, devices=[{"ref": {"identifier": ["example", "node-1"]}}]),
-            dict(valid, devices=[{"ref": {"serial": ["example", "1"]}, "name": "Example"}]),
-            {"areas": {}, "labels": {}},
+    def test_areas_and_labels_accept_their_contract_and_reject_the_rest(self):
+        for section, valid, broken in (
+            ("areas", {"area_a": {"name": "Area A", "icon": "mdi:sofa"}}, ({"Area A": {"name": "Area A"}}, {"area_a": {"name": "Area A", "color": "red"}}, {"area_a": {}}, [])),
+            ("labels", {"label_a": {"name": "Label A", "color": "red"}}, ({"label_a": {"name": " "}}, {"label_a": {"name": "Label A", "color": "red;"}}, {"label_a": "Label A"})),
         ):
-            with self.subTest(document=document), self.assertRaises(InvalidData):
-                self.store.save(section, filename, json.dumps(document).encode(), version)
+            filename = f"{section}.json"
+            version = self.store.save(section, filename, json.dumps(valid).encode(), self.store.read(section, filename)[1])
+            for document in broken:
+                with self.subTest(document=document), self.assertRaises(InvalidData):
+                    self.store.save(section, filename, json.dumps(document).encode(), version)
+
+    def test_a_record_of_a_section_that_is_no_more_is_refused_and_left_alone(self):
+        path = self.section.parent / store_module.RECORD_FILE
+        old = json.dumps({"sections": {"registry": {"items": {"area/area_a": {"name": "Area A"}}}}})
+        path.write_text(old)
+        store = PanelStore(self.section.parent)
+        with self.assertRaisesRegex(InvalidData, "unsupported format"):
+            store.recorded_items("areas")
+        with self.assertRaises(InvalidData):
+            store.record_item("areas", "area_a", {"name": "Area A"})
+        self.assertEqual(path.read_text(), old)
 
     def test_http_accepts_its_contract_and_rejects_the_rest(self):
         section, filename = http_policy.SECTION, http_policy.FILE
         _, version, _ = self.store.read(section, filename)
         valid = {"use_x_forwarded_for": True, "trusted_proxies": ["10.0.0.0/24", "fd00::1/128"]}
-        version = self.store.save(section, filename, json.dumps(valid).encode(), version)
+        version = self.store.save(section, filename, json.dumps({"proxy": valid}).encode(), version)
         for document in (
             dict(valid, trusted_proxies=["10.0.0.5/24"]),
             dict(valid, trusted_proxies=["proxy.example"]),
@@ -201,15 +208,9 @@ class StoreTest(unittest.TestCase):
             dict(valid, server_port=8124),
         ):
             with self.subTest(document=document), self.assertRaises(InvalidData):
-                self.store.save(section, filename, json.dumps(document).encode(), version)
-
-    def test_legacy_mqtt_policy_requires_migration(self):
-        section, filename = entity_policy.SECTION, entity_policy.FILE
-        _, version, _ = self.store.read(section, filename)
-        rule = {"ref": {"entityId": "sensor.example"}, "mqtt": {"enabled": True}}
-        with self.assertRaisesRegex(InvalidData, "Legacy MQTT rules must be migrated"):
-            self.store.save(section, filename, json.dumps([rule]).encode(), version)
-        self.assertEqual(self.store.read(section, filename)[1], version)
+                self.store.save(section, filename, json.dumps({"proxy": document}).encode(), version)
+        with self.assertRaises(InvalidData):
+            self.store.save(section, filename, json.dumps(valid).encode(), version)
 
     def test_shared_layout_contract(self):
         for path in (SAMPLES / "valid").glob("*.json"):

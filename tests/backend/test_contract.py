@@ -21,6 +21,7 @@ with patch.dict(sys.modules, {"yaml": YAML}):
     from contract_ha_panel import check as command, contract, features  # noqa: E402
 
 MAC = "02:00:00:00:00:0a"
+REF = {"connection": ["mac", MAC]}
 ACCOUNTS = {"alice": {"name": "Alice", "group": "owner"}, "bob": {"name": "Bob", "group": "user"}}
 PASSWORDS = {"alice": "a-pass", "bob": "b-pass"}
 
@@ -53,14 +54,12 @@ class ContractTest(unittest.TestCase):
     def test_every_section_may_be_declared(self):
         self.section("environment", "layout.json", (ROOT / "contracts/homedash/layout/valid/home.json").read_text())
         (contract.desired_folder(self.contract) / "environment/floorplan.svg").write_text("<svg/>")
-        self.section("entity-manager", features.DEFINITIONS["entity-manager"].document, features.DEFINITIONS["entity-manager"].default.decode())
-        self.section("registry", "registry.json", features.DEFINITIONS["registry"].default.decode())
-        self.section("http", "http.json", {"use_x_forwarded_for": True, "trusted_proxies": ["192.0.2.0/24"]})
-        self.section("devices", "devices.json", {"esphome": [{"mac": MAC, "encrypted": True}]})
-        self.section("integrations", "integrations.json", {"mqtt": {"steps": {"broker": {"broker": "mqtt.example.com"}}, "secrets": ["password"]}})
-        self.section("automations", "automations.yaml", [{"id": "1", "alias": "Example"}])
-        self.section("scripts", "scripts.yaml", "{}")
-        self.section("scenes", "scenes.yaml", "[]")
+        for name in ("areas", "labels", "entities", "scripts", "scenes"):
+            self.section(name, features.DEFINITIONS[name].document, features.DEFINITIONS[name].default.decode())
+        self.section("http", "http.json", {"proxy": {"use_x_forwarded_for": True, "trusted_proxies": ["192.0.2.0/24"]}})
+        self.section("devices", "devices.json", {"example-board": {"ref": REF, "integration": "esphome", "encrypted": True}})
+        self.section("integrations", "integrations.json", {"mqtt": {"broker/broker": "mqtt.example.com", "secrets": ["password"]}})
+        self.section("automations", "automations.json", {"1": {"entry": json.dumps({"alias": "Example"})}})
         # A MAC names its secret in either case.
         self.credentials({"accounts": PASSWORDS, "esphome": {MAC.upper(): "key"}, "mqtt": {"password": "m-pass"}})
         self.assertEqual(self.problems(), [])
@@ -90,7 +89,7 @@ class ContractTest(unittest.TestCase):
 
     def test_every_invalid_section_is_named(self):
         self.section("http", "other.json", {})
-        self.section("scenes", "scenes.yaml", "{}")
+        self.section("scenes", "scenes.json", {"1": {"entry": "[]"}})
         self.section("environment", "layout.json", (ROOT / "contracts/homedash/layout/valid/home.json").read_text())
         self.assertEqual(self.problems(), [
             "environment: Document must reference an allowed asset.",
@@ -98,13 +97,14 @@ class ContractTest(unittest.TestCase):
             "scenes: Invalid YAML document shape.",
         ])
 
-    def test_list_entries_need_an_id_of_their_own(self):
-        for entries in ([{"alias": "Example"}], [{"id": 1}, {"id": "1"}], ["example"]):
-            self.section("automations", "automations.yaml", entries)
-            self.assertEqual(self.problems(), ["automations: Every entry needs an id of its own."])
+    def test_a_contract_in_the_old_format_is_refused(self):
+        self.section("registry", "registry.json", {"areas": {}, "labels": {}, "devices": []})
+        self.section("devices", "devices.json", {"esphome": [{"mac": MAC}]})
+        self.section("automations", "automations.yaml", [{"id": "1", "alias": "Example"}])
+        self.assertEqual(self.problems(), ["automations: Package has no document.", "devices: Invalid device configuration.", "registry: Unknown section."])
 
     def test_missing_secrets_are_named_and_never_quoted(self):
-        self.section("devices", "devices.json", {"xiaomi_miio": [{"mac": MAC, "host": "192.0.2.20"}]})
+        self.section("devices", "devices.json", {"example-plug": {"ref": REF, "integration": "xiaomi_miio", "host": "192.0.2.20"}})
         self.credentials({"accounts": {"alice": "a-pass", "bob": ""}})
         self.assertEqual(self.problems(), ["credentials: accounts/bob is missing.", f"credentials: xiaomi_miio/{MAC} is missing."])
         contract.credentials_file(self.contract).write_text('{"accounts": "a-pass"')

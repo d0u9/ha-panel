@@ -1,5 +1,31 @@
 {
-  "esphome": [{ "mac": "02:00:00:00:00:0a", "encrypted": true, "bluetooth_scanning_mode": "auto" }],
-  "xiaomi_miio": [{ "mac": "02:00:00:00:00:0b", "host": "192.0.2.20" }],
-  "bthome": [{ "mac": "02:00:00:00:00:0c" }]
+  "example-board": {
+    "ref": {
+      "connection": ["mac", "02:00:00:00:00:0a"]
+    },
+    "name": "Example sensor",
+    "area_id": "living_room",
+    "integration": "esphome",
+    "encrypted": true,
+    "bluetooth_scanning_mode": "auto"
+  },
+  "example-plug": {
+    "ref": {
+      "connection": ["mac", "02:00:00:00:00:0b"]
+    },
+    "integration": "xiaomi_miio",
+    "host": "192.0.2.20"
+  },
+  "example-thermometer": {
+    "ref": {
+      "connection": ["bluetooth", "02:00:00:00:00:0C"]
+    },
+    "integration": "bthome"
+  },
+  "example-phone": {
+    "ref": {
+      "identifier": ["mobile_app", "example-phone"]
+    },
+    "labels": ["battery"]
+  }
 }

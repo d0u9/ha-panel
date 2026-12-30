@@ -133,13 +133,15 @@ class PanelStore:
     def read(self, section, filename):
         path = self.path(section, filename)
         definition = self.sections[section]
-        if path.is_file():
+        if definition.external_path:
+            content = definition.items.encode(self.entries(section))
+        elif path.is_file():
             content = path.read_bytes()
         elif not path.exists() and filename == definition.document and definition.default is not None:
             content = definition.default
         else:
             raise FileNotFoundError(filename)
-        mime = mimetypes.guess_type(path.name)[0]
+        mime = mimetypes.guess_type(filename)[0]
         return content, revision(content), mime
 
     def save(self, section, filename, content, expected):
@@ -268,8 +270,7 @@ class PanelStore:
     def items_status(self, section, files, conflicts):
         """Compare the stored items with the contract last merged."""
         definition = self.sections[section]
-        read = definition.items.entries or definition.items.decode
-        stored = read(files.get(definition.document, definition.default))
+        stored = definition.items.decode(files.get(definition.document, definition.default))
         # Nothing stored and nothing declared is the same, whether or not there is a document.
         return "conflict" if conflicts else "consistent" if (stored or {}) == (self.recorded_contract(section) or {}) else "modified"
 
@@ -370,7 +371,8 @@ class PanelStore:
                 record = json.loads(path.read_bytes()) if path.exists() else {"sections": {}}
             except ValueError as error:
                 raise InvalidData("The record of applied items is not readable.") from error
-            if not valid_record(record):
+            if not valid_record(record) or not record["sections"].keys() <= self.sections.keys():
+                # A section that is not known comes from an older format, whose items must not be mixed with the present ones.
                 raise InvalidData("The record of applied items has an unsupported format.")
             self.record = record
         return self.record
@@ -465,8 +467,15 @@ class PanelStore:
 
     def entries(self, section):
         """Return the items in the home's own file of this section."""
-        definition = self.sections[section]
-        return definition.items.entries(self.read(section, definition.document)[0])
+        return self.sections[section].items.entries(self.external_file(section))
+
+    def unnamed(self, section):
+        """Name what the home's own file of this section has that is no item."""
+        return self.sections[section].items.unnamed(self.external_file(section))
+
+    def external_file(self, section):
+        path = self.path(section, self.sections[section].document)
+        return path.read_bytes() if path.is_file() else b""
 
     def edit_entry(self, section, change, seen):
         """Make one change in the home's own file; return whether the file changed.
@@ -475,14 +484,14 @@ class PanelStore:
         """
         definition = self.sections[section]
         with self.lock:
-            content = self.read(section, definition.document)[0]
+            content = self.external_file(section)
             if definition.items.entries(content).get(change.key) != seen:
                 raise InvalidData("The entry was edited just now.")
             changed, loses_comments = definition.items.edit(content, change)
             if changed == content:
                 return False
             if loses_comments:
-                self.preserve_conflict(section, {definition.document: content}, COMMENTS)
+                self.preserve_conflict(section, {definition.external_path.name: content}, COMMENTS)
             self.atomic_write(self.path(section, definition.document), changed)
             return True
 

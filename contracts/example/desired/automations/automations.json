@@ -1,0 +1,5 @@
+{
+  "example-automation": {
+    "entry": "{\n  \"alias\": \"Example\",\n  \"triggers\": [],\n  \"actions\": [\n    {\n      \"variables\": {\n        \"second\": \"{{ 1 }}\",\n        \"first\": \"{{ second + 1 }}\"\n      }\n    }\n  ]\n}"
+  }
+}

@@ -27,11 +27,11 @@ def validate(content):
 
 
 def decode(content):
-    return {name: ADAPTERS[name].fields(declaration) for name, declaration in decode_integrations(content).items()}
+    return {name: ADAPTERS[name].normal(item) for name, item in decode_integrations(content).items()}
 
 
 def encode(items):
-    return json.dumps({name: ADAPTERS[name].declaration(item) for name, item in items.items()}).encode()
+    return json.dumps({name: {field: value for field, value in item.items() if value is not None} for name, item in items.items()}).encode()
 
 
 def wanted(change, secrets):
