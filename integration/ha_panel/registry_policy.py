@@ -153,5 +153,5 @@ def fields(found):
 
 
 ITEMS = Items(decode, encode, changes, wanted, fields, (Area, Label, Device), references=references, belonging=belonging, unique=lambda key: None if key.startswith("device/") else "name",
-              whole=(Label,), title=title)
+              whole=(Label,), sets=lambda key: ("labels",) if key.startswith("device/") else (), title=title)
 DEFINITION = Section(FILE, validate_registry, default=EMPTY, items=ITEMS)

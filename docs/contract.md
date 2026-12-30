@@ -31,6 +31,8 @@ is a complete, invented contract; a test keeps it valid.
 - Every other section is optional. Without its folder a section is not managed.
 - A label may have an `icon` and a `color`: the name of a color of HA's theme, such as `orange` or
   `deep-purple`, or `#rrggbb`. An area may have an `icon`.
+- The `labels` of a device or an entity are those the contract adds. Others, added in HA, stay; an empty list or a
+  removed device takes away only what the contract had declared before.
 - `views` is the panel's own, local to an installation; a contract that has it is refused.
 - An unknown section folder is refused, so a misspelt name cannot be ignored silently. Files directly
   in `desired/` are ignored: an export has some.

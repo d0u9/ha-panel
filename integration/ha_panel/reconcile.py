@@ -5,6 +5,7 @@ from functools import partial
 from .contract import credentials_file, desired_folder
 from .credentials import read_secret
 from .items import Pending, outstanding
+from .merge import merge
 from .store import OLD_FORMAT, REPLACED, InvalidData, PanelStore, error_text
 from .wanted import EXISTING, REFUSED
 
@@ -53,7 +54,10 @@ def merge_section(packages, store, section):
         return
     before = store.section_files(section)
     stored = readable(definition, before)
-    merged, displaced = merge(definition.items.changes(base or {}, declared), stored or {})
+    # Where nothing can be read back, the whole contract counts as new: only its changes would leave the rest out, and so remove it.
+    merged, clashes = merge(base if base and stored is not None else {}, declared, stored or {}, True, definition.items.sets)
+    # What was deleted in the panel has no version to keep.
+    displaced = any(field is not None or there is not None for _, field, _, there in clashes)
     if displaced or (stored is None and before):
         store.preserve_conflict(section, before, REPLACED if displaced else OLD_FORMAT)
     # The contract's own text where nothing else is stored, so its revision is the contract's.
@@ -68,21 +72,3 @@ def readable(definition, files):
         return definition.items.decode(files[definition.document]) if files else None
     except InvalidData:
         return None
-
-
-def merge(changes, stored):
-    """Apply the contract's changes to the stored items, field by field.
-
-    Return the result and whether it displaced a value that was edited in the panel.
-    """
-    merged, displaced = dict(stored), False
-    for change in changes:
-        current = merged.get(change.key)
-        if current is not None:
-            displaced |= any(current.get(field) not in ((change.before or {}).get(field), (change.after or {}).get(field)) for field in change.fields)
-        if change.after is None:
-            merged.pop(change.key, None)
-            continue
-        kept = {name: value for name, value in (current or change.after).items() if name not in change.fields}
-        merged[change.key] = kept | {name: value for name, value in change.after.items() if name in change.fields}
-    return merged, displaced

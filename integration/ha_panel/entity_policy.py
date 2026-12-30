@@ -144,5 +144,6 @@ def status(pending):
 
 ITEMS = Items(decode, encode, item_changes, wanted, fields, (EntitySetting, Area, Label), references=references, generated=lambda key: key.endswith("/new_entity_id"),
               unique=lambda key: "value" if key.endswith("/new_entity_id") else None, subject=lambda key: key.rpartition("/")[0],
-              absent=lambda setting: not setting.known, belonging=belonging, title=title)
+              absent=lambda setting: not setting.known, belonging=belonging,
+              sets=lambda key: ("value",) if key.endswith("/labels") else (), title=title)
 DEFINITION = Section(FILE, validate_policy, default=EMPTY, public=True, items=ITEMS)

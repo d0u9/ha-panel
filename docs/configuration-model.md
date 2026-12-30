@@ -1,6 +1,6 @@
 # Configuration model: one shape, one merge
 
-**Status: design of 2026-12-30, nothing of it is implemented.** The running code is described by
+**Status: design of 2026-12-30. Step 1 is implemented, the rest is not.** The running code is described by
 [Startup and deployment](project.md#startup-and-deployment) and [contract.md](contract.md). A step that
 lands moves its part there and deletes it here; when all have, this file goes.
 
@@ -19,8 +19,8 @@ Configuration goes round: configuration repository, contract, home, export, impo
 - **The importer lists what it knows.** One non-empty section it does not know, such as `scripts`, makes it
   refuse the whole export.
 
-The panel already merges the right way in one direction: `merge` in `reconcile.py` brings the changes
-between the last contract and the new one onto the stored items. `.applied.json` holds that base, per item.
+The panel already merges the right way in one direction: at startup it brings the changes between the last
+contract and the new one onto the stored items. `.applied.json` holds that base, per item.
 
 ## Model
 
@@ -53,43 +53,8 @@ After a deployment the contract becomes the base. An import changes neither home
 4. **An export older than the last imported one is refused.** Its changes were taken already; taking them again
    undoes what was changed since.
 
-Reference implementation, as simulated. `new_wins` is true for a deployment.
-
-```python
-def merge(base, new, onto, new_wins, sets=("labels",)):
-    """Return onto with the changes between base and new, and the clashes as (name, field or None, new, onto)."""
-    result, clashes = dict(onto), []
-    for name in sorted(base.keys() | new.keys()):
-        before, after, there = base.get(name), new.get(name), onto.get(name)
-        if after in (before, there):
-            continue
-        if before is not None and (after is None or there is None):
-            if there != before:
-                clashes.append((name, None, after, there))
-                if not new_wins:
-                    continue
-            result.pop(name, None)
-            if after is not None:
-                result[name] = after
-            continue
-        before, item = before or {}, dict(there or {})
-        for field in sorted(before.keys() | after.keys()):
-            old, value, current = before.get(field), after.get(field), item.get(field)
-            if value in (old, current):
-                continue
-            if field in sets:
-                old, value, current = (set(one or ()) for one in (old, value, current))
-                value = sorted((current | (value - old)) - (old - value)) or None
-            elif current != old:
-                clashes.append((name, field, value, current))
-                if not new_wins:
-                    continue
-            item.pop(field, None)
-            if value is not None:
-                item[field] = value
-        result[name] = item
-    return result, clashes
-```
+Rules 1 to 3 are `merge` in `integration/ha_panel/merge.py`; `new_wins` is true for a deployment. One difference at
+deployment: when an item goes that HA itself keeps, such as a device's placement, the labels added in HA stay with it.
 
 ## Decisions
 
@@ -122,8 +87,6 @@ def merge(base, new, onto, new_wins, sets=("labels",)):
 
 ### Behaviour that changes
 
-- Deploying no longer removes a label somebody added in HA to a declared device or entity.
-- For the same reason `labels: []` no longer clears labels set in HA. Import first, then remove them.
 - Exports, contracts and stored sections in the present formats are refused.
 
 ## Rejected
@@ -140,7 +103,7 @@ def merge(base, new, onto, new_wins, sets=("labels",)):
 ## What was checked
 
 A simulation ran 20,000 random histories of 25 steps (edit either side, deploy, export, import any earlier export)
-and 200,000 single rounds. It held these, which the tests of the merge must hold again:
+and 200,000 single rounds. `tests/backend/test_merge.py` holds the same on fewer:
 
 - An import changes no item the home did not change since its base.
 - The same import twice changes nothing the second time.
@@ -173,7 +136,7 @@ Rule 4 sees only exports older than one already imported. The importer shows the
 Each is reviewed alone and keeps the behaviour of [What is reconciled](project.md#what-is-reconciled) except as
 listed above. Ask the user before each run environment, and before anything touches a real home.
 
-1. The merge module with the simulation as its test; `reconcile.py` uses it. Formats stay.
+1. Done: the merge module with the simulation as its test; `reconcile.py` and `run.py` use it. Formats stay.
 2. The new shape in contract, record and sections: `contract.md`, `contracts/example`, `check`, frontend.
 3. The export with its base; the command that merges it.
 4. In the configuration repository: written values in the contract's shape, the thin importer; the old importer,

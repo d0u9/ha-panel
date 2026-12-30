@@ -92,7 +92,7 @@ distribution configuration.
 The configuration repository places files; `ha_panel` does the rest inside Home Assistant. Nothing
 outside HA calls HA to set it up. This section is the design, and [its steps](#steps) are implemented.
 What comes after it, one shape and one merge for deployment and import, is designed in
-[Configuration model](configuration-model.md) and not implemented.
+[Configuration model](configuration-model.md); of its steps only the merge is implemented.
 
 ### Terms
 
@@ -220,6 +220,12 @@ panel save ---------------------------^
   edit made in HA survives restarts, reinstalls and HA upgrades.
 - **Only the changed part is applied.** An item HA has but the contract never declared is never
   touched.
+- **Every merge is the same one.** `merge.py` brings what changed between two versions onto a third, item by
+  item, then field by field: startup merges the contract into the stored sections with it, and `run` what is
+  pending into what HA has.
+- **Labels are merged one by one.** The contract adds and removes the labels it changed. One that was added to
+  the device or entity in HA stays, also when the contract no longer has that device or entity, and is no conflict. So an
+  empty list in the contract takes away only what the contract had declared; the panel, which shows what HA has, can take away any.
 - **Each change is applied once.** After that HA may be edited freely. A device that is not
   discovered yet stays pending until it appears, is set once and is then left alone.
 - **The contract wins a conflict.** There is one when the contract changes or removes something that
@@ -317,7 +323,7 @@ What a removal from the contract does:
 - Change-driven sections neither read nor change the earlier `.applied-desired.json`. Only the
   environment section still uses it. The first start with the new record
   applies the whole contract and removes nothing. What it replaces goes to `data/.conflicts/`.
-- A stored section in an older format is replaced by the contract, and the file goes to
+- A stored section in an older format is replaced by the whole contract, and the file goes to
   `data/.conflicts/`. Accepted on 2026-12-24 as an exception to refusing old data: the contract is
   the source of the section, and nothing of the old file is read into the new one.
 
@@ -793,7 +799,7 @@ installation: no contract may declare it, and neither the export nor the configu
 
 A device is declared by a reference that finds it in another home too. The backend says which it has; a
 device without one, such as a service whose only identifier is that of its config entry, cannot be changed
-here. An empty list of labels or a null name takes away what was set in HA; once applied, neither is exported.
+here. An empty list of labels or a null name saved in the panel takes away what was set in HA; once applied, neither is exported.
 
 - [x] Add an administrator-only standalone Entity Manager page.
 - [x] Discover all entities, including hidden, disabled and unavailable entries,

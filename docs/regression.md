@@ -6,22 +6,22 @@ All of them passed on 2026-12-25 with Home Assistant 2026.12.3; the version case
 
 ## When to run which
 
-| Change                                                                                      | Run                                             |
-| ------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `onboard.py`, `installed.py`, `ha/onboarding.py`, `ha/accounts.py`                          | P, N, K, W, V, C, A, R, D                       |
-| `run.py`, `items.py`, `reconcile.py`, `store.py`, `ha/home.py`, `ha/serve.py`, `serving.py` | Everything                                      |
-| `ha/esphome.py`, `ha/connections.py`, `ha/flows.py`, `devices.py`                           | E, B, I, X, D                                   |
-| `ha/miio.py`, `ha/generic.py`                                                               | I, B, X, D                                      |
-| `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                                          | M, X, D                                         |
-| `ha/matter.py`, `matter_adapter.py`                                                         | T, X, D                                         |
-| `registry_policy.py`, `entity_policy.py` and their `ha/` modules                            | C, S, R, D                                      |
-| `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`                                  | V                                               |
-| `missing.py`, `ha/entities.py`                                                              | C, S, R, D                                      |
-| `http_policy.py`, `ha/proxy.py`                                                             | P, N, C                                         |
-| `native_yaml.py`, `ha/documents.py`                                                         | C, D                                            |
-| `controls.py`, `ha/switches.py`                                                             | I13, C18                                        |
-| A new Home Assistant release series                                                         | Everything, before it is added to `tested.json` |
-| `preflight` or the way the contract is mounted                                              | P, N, C                                         |
+| Change                                                                                                  | Run                                             |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `onboard.py`, `installed.py`, `ha/onboarding.py`, `ha/accounts.py`                                      | P, N, K, W, V, C, A, R, D                       |
+| `run.py`, `items.py`, `merge.py`, `reconcile.py`, `store.py`, `ha/home.py`, `ha/serve.py`, `serving.py` | Everything                                      |
+| `ha/esphome.py`, `ha/connections.py`, `ha/flows.py`, `devices.py`                                       | E, B, I, X, D                                   |
+| `ha/miio.py`, `ha/generic.py`                                                                           | I, B, X, D                                      |
+| `ha/mqtt.py`, `mqtt_adapter.py`, `integrations.py`                                                      | M, X, D                                         |
+| `ha/matter.py`, `matter_adapter.py`                                                                     | T, X, D                                         |
+| `registry_policy.py`, `entity_policy.py` and their `ha/` modules                                        | C, S, R, D                                      |
+| `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`                                              | V                                               |
+| `missing.py`, `ha/entities.py`                                                                          | C, S, R, D                                      |
+| `http_policy.py`, `ha/proxy.py`                                                                         | P, N, C                                         |
+| `native_yaml.py`, `ha/documents.py`                                                                     | C, D                                            |
+| `controls.py`, `ha/switches.py`                                                                         | I13, C18                                        |
+| A new Home Assistant release series                                                                     | Everything, before it is added to `tested.json` |
+| `preflight` or the way the contract is mounted                                                          | P, N, C                                         |
 
 ## Setup
 

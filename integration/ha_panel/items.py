@@ -90,6 +90,8 @@ class Items(NamedTuple):
     belonging: Callable | None = None
     # The kinds an export has every object of, though nobody declared it; belonging tells the item of each.
     whole: tuple = ()
+    # sets(key) returns the fields of an item whose value is a set: each element is added or removed on its own.
+    sets: Callable = lambda _key: ()
     # Whether applying one restarts the home; such items come after all others.
     restarts: bool = False
     # For a section kept only in a file of the home's own, whose other entries are not the panel's:

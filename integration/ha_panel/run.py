@@ -5,6 +5,7 @@ import asyncio
 from .conflicts import described, report_conflicts
 from .credentials import hash_secret
 from .items import Change, Pending, alike, as_secret, item_secrets, outstanding
+from .merge import merge_fields
 from .retry import PendingRetry
 from .store import EDITED, InvalidData, error_text
 from .wanted import APPLIED, FAILED, REFUSED, WAITING, Outcome
@@ -87,9 +88,22 @@ class Runner:
                 current = applied if key in waiting else await self.current(items, key, applied)
                 if current != applied:
                     await asyncio.to_thread(self.store.record_item, section, key, current)
+            await self.adopt_sets(section, waiting)
         except (OSError, ValueError):
             # The comparison that follows reports the unreadable record.
             return
+
+    async def adopt_sets(self, section, waiting):
+        """Do so for the sets of what is declared for the first time: an element the save left out was taken away."""
+        definition = self.sections[section]
+        recorded = (await asyncio.to_thread(self.store.recorded_items, section))[0]
+        stored = {} if definition.external_path else definition.items.decode((await asyncio.to_thread(self.store.read, section, definition.document))[0]) or {}
+        for key, item in stored.items():
+            sets = [field for field in definition.items.sets(key) if field in item]
+            if sets and key not in recorded and key not in waiting:
+                current = await self.present(Pending(section, key, Change(key, None, item)))
+                if had := {field: current[field] for field in sets if current.get(field)}:
+                    await asyncio.to_thread(self.store.record_item, section, key, had)
 
     async def record_saved(self):
         """Record what was applied. Until the home saved it, an interruption loses it and the next start must apply it again."""
@@ -286,11 +300,12 @@ class Runner:
                 found, lacking = await asyncio.to_thread(item_secrets, items, item.key, change.after, self.secrets)
                 if lacking:
                     return Outcome(REFUSED, "Its secret is missing in the credentials file.")
+            change = await self.with_sets(item)
             wanted = items.wanted(change, found)
             if wanted is None:
                 outcome = Outcome(APPLIED)
             else:
-                outcome = await self.bring(item, wanted)
+                outcome = await self.bring(item._replace(change=change), wanted)
             if outcome.state != APPLIED:
                 return outcome
             changed_secret = await asyncio.to_thread(hash_secret, as_secret(found)) if change.secret and found else None
@@ -303,6 +318,18 @@ class Runner:
         if outcome.change:
             self.log_change(item, outcome.change)
         return outcome
+
+    async def with_sets(self, item):
+        """Return the item's change with its sets as the home shall have them: what was added there stays, also when the item goes."""
+        change = item.change
+        sets = change.fields.intersection(self.sections[item.section].items.sets(item.key))
+        if not sets:
+            return change
+        before, after, current = ({field: value for field, value in (one or {}).items() if field in sets} for one in (change.before, change.after, await self.present(item)))
+        merged, _ = merge_fields(before, after, current, True, sets)
+        if change.after is None:
+            return change._replace(after=dict.fromkeys(change.before) | merged) if any(merged.values()) else change
+        return change._replace(after=change.after | merged)
 
     async def bring(self, item, wanted):
         """Make the change in the home, or in its own file, which it then loads."""
@@ -353,8 +380,8 @@ class Runner:
         before, after = change.before or {}, change.after or {}
         # A value cleared in the home is an edit too, unless it never had one; one the home cannot tell is not in current.
         own = items.by_itself(before, current)
-        displaced = any(field in current and current[field] not in (before.get(field), after.get(field)) and (field in before or current[field])
-                        for field in change.fields - own)
+        _, clashes = merge_fields(before, after, current, True, items.sets(item.key))
+        displaced = any(field in current and field not in own and (field in before or current[field]) for field in clashes)
         return {item.key: {field: value for field, value in current.items() if field not in own}} if displaced else {}
 
     async def left_by_failure(self, item):

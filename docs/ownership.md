@@ -57,6 +57,7 @@ something without a row adds the row and its owner in the same change.
 | Export what nobody declared                                                 | `Items.whole` and `Items.belonging` of the section, `belongings` of the kind in `integration/ha_panel/ha/`; `Runner.add_belongings` joins them             | registry scans or label rules in a section or the exporter          |
 | Find declared entities the home does not have, and remind of them           | `Runner.absent` in `integration/ha_panel/run.py`; `integration/ha_panel/missing.py`                                                                        | lookups or issues of a section's own                                |
 | Merge a changed contract into the stored sections                           | `reconcile` in `integration/ha_panel/reconcile.py`                                                                                                         | replacing a stored section                                          |
+| Bring what changed between two versions onto a third                        | `merge` and `merge_fields` in `integration/ha_panel/merge.py`; a section says in `Items.sets` which fields are sets                                        | comparing before, after and present values elsewhere                |
 | Apply, retry and report what is pending                                     | `run` in `integration/ha_panel/run.py`                                                                                                                     | a reconciler, retry or HA subscription in a section                 |
 | Read or change the record of applied items                                  | `PanelStore.recorded_items` and `PanelStore.record_item` in `integration/ha_panel/store.py`                                                                | another file or marker                                              |
 | Know when Home Assistant saved a change, before it is recorded              | `Home.when_saved` in `integration/ha_panel/ha/home.py`, used by `Runner.record_saved`                                                                      | recording at once, or a timer of its own                            |
@@ -248,6 +249,8 @@ Guarded now:
   failures stay pending. The first also interrupts the creation of an account at each step.
 - `tests/backend/test_registry_policy.py` checks that an export has every label and each device with one, but no label
   that waits to be removed; `tests/backend/test_entity_policy.py` checks the labels of an entity nobody declared.
+- `tests/backend/test_merge.py` checks each rule of the merge, and on random histories of a contract and a home that an
+  import changes only what the home changed, that both agree afterwards and that nothing is lost unasked.
 - `tests/backend/test_guards.py` fixes the handoff functions, keeps startup modules out of runtime
   ones, and keeps watching and retrying out of change-driven sections.
 - `tests/backend/test_pause.py` checks which starts are paused, that a pause tries and watches nothing

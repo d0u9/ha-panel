@@ -178,6 +178,20 @@ class EntityTest(ContractCase):
         await self.start()
         self.assertEqual((self.written(), entry.name, self.preserved()), ({"labels": {"a"}, "icon": "mdi:eye"}, "Edited", []))
 
+    async def test_a_label_added_in_the_home_stays_and_one_taken_away_in_the_panel_goes(self):
+        entry = self.discover(disabled_by=None)
+        self.declare([rule(labels=["a"])])
+        await self.start()
+        entry.labels = {"a", "c"}
+        for rules, expected in (([rule(labels=["b"])], {"b", "c"}), ([], {"c"})):
+            self.declare(rules)
+            await self.start()
+            self.assertEqual((entry.labels, self.runner.pending, self.preserved()), (expected, [], []))
+        # Nothing declares it, and the panel shows what the home has: an empty list there takes the label away.
+        self.store.save("entity-manager", self.document, json.dumps([rule(labels=[])]).encode(), self.store.current_revision("entity-manager", self.document))
+        await self.runner.saved("entity-manager")
+        self.assertEqual((entry.labels, self.runner.pending), (set(), []))
+
     async def test_the_contract_wins_a_conflict_and_the_edit_is_preserved(self):
         entry = self.discover(disabled_by=None)
         self.declare([rule(name="One", disabled_by=None)])
@@ -186,6 +200,12 @@ class EntityTest(ContractCase):
         self.declare([rule(name="Two", disabled_by=None)])
         await self.start()
         self.assertEqual((entry.name, [json.loads(document) for document in self.preserved()]), ("Two", [[rule(name="Edited")]]))
+
+    async def test_an_empty_value_nobody_declared_is_no_edit(self):
+        entry = self.discover(name="")
+        self.declare([rule(name="One")])
+        await self.start()
+        self.assertEqual((entry.name, self.preserved()), ("One", []))
 
     async def test_a_setting_first_declared_as_none_keeps_a_copy_of_what_it_clears(self):
         self.discover()

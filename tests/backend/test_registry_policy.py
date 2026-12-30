@@ -491,6 +491,53 @@ class RegistryTest(ContractCase):
         home = self.panel.Home(self.hass)
         self.assertEqual(await home.device_references(["phone-1", "service-1", "gone"]), {"phone-1": [{"identifier": list(phone)}], "service-1": []})
 
+    async def test_a_label_added_in_the_home_stays_when_the_contract_changes_or_removes_the_device(self):
+        labels = {f"label_{key}": {"name": f"Label {key}"} for key in "abc"}
+        plug = lambda *names: PLUG | {"labels": [f"label_{key}" for key in names]}
+        self.plug()
+        self.declare(changed(labels=labels, devices=[plug("a")]))
+        await self.start()
+        self.plug().labels = {"label_a", "label_c"}
+        for devices, expected in (([plug("b")], {"label_b", "label_c"}), ([plug("b") | {"name": "Lamp"}], {"label_b", "label_c"}),
+                                  ([plug()], {"label_c"}), ([plug("a")], {"label_a", "label_c"}), ([PLUG], {"label_c"}), ([plug("b")], {"label_b", "label_c"}), ([], {"label_c"})):
+            with self.subTest(devices=devices):
+                self.declare(changed(labels=labels, devices=devices))
+                await self.start()
+                self.assertEqual((self.plug().labels, self.runner.pending, self.preserved()), (expected, [], []))
+                await self.start(contract=False)
+                self.assertEqual((self.plug().labels, len(self.devices.updates)), (expected, 0))
+        self.assertIsNone(self.plug().name_by_user)
+
+    async def test_a_label_taken_away_in_the_panel_goes_though_the_home_added_it(self):
+        labels = {"label_a": {"name": "Label a"}, "label_b": {"name": "Label b"}}
+        self.plug()
+        self.declare(changed(labels=labels, devices=[PLUG | {"labels": ["label_a"]}]))
+        await self.start()
+        self.plug().labels = {"label_a", "label_b"}
+        shown = json.loads((await self.runner.actual("registry"))["registry"])
+        self.assertEqual(shown["devices"][0]["labels"], ["label_a", "label_b"])
+        shown["devices"][0]["labels"] = ["label_a"]
+        self.store.save("registry", "registry.json", json.dumps(shown).encode(), self.store.current_revision("registry", "registry.json"))
+        await self.runner.saved("registry")
+        self.assertEqual((self.plug().labels, self.runner.pending), ({"label_a"}, []))
+
+    async def test_a_contract_brings_back_what_the_panel_deleted_and_keeps_no_copy_of_nothing(self):
+        await self.installed()
+        self.store.save("registry", "registry.json", json.dumps(changed(labels={})).encode(), self.store.current_revision("registry", "registry.json"))
+        await self.runner.saved("registry")
+        self.assertIsNone(self.labels.get("label_a"))
+        self.declare(changed(labels={"label_a": {"name": "Label One"}}))
+        await self.start()
+        self.assertEqual((self.labels.get("label_a").name, self.preserved()), ("Label One", []))
+
+    async def test_a_contract_over_an_unreadable_stored_document_removes_nothing_it_still_declares(self):
+        await self.installed()
+        self.store.path("registry", "registry.json").write_bytes(b"[]")
+        self.declare(changed(areas={"area_a": {"name": "Den", "icon": "mdi:sofa"}}))
+        await self.start()
+        self.assertEqual((self.areas.get("area_a").name, self.labels.get("label_a").name, self.plug().name_by_user), ("Den", "Label A", "Example Plug"))
+        self.assertEqual((self.stored()["labels"], self.preserved()), (DOCUMENT["labels"], ["[]"]))
+
     async def test_a_label_that_is_missing_sets_nothing_of_the_device(self):
         self.plug()
         self.declare(changed(devices=[PLUG | {"labels": ["label_b"]}]))
