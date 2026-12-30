@@ -26,10 +26,12 @@ def read_export(path):
             files = {name: archive.read(name) for name in archive.namelist()}
         about = json.loads(files[EXPORT_FILE])
         datetime.fromisoformat(about["exportedAt"])
+        if not isinstance(about["base"], dict | None):
+            raise ValueError()
     except (KeyError, ValueError, TypeError, zipfile.BadZipFile) as error:
         raise InvalidData("This is no full export of ha_panel, or one of another format.") from error
     if about["base"] is None:
-        raise InvalidData("The home could not read what was last deployed to it, so its changes cannot be told.")
+        raise InvalidData(f"The home could not read what was last deployed to it, so its changes cannot be told: {about.get('error')}")
     sections = {}
     for name, content in files.items():
         section, slash, filename = name.partition("/")
@@ -90,6 +92,9 @@ class Merged:
             return [content.decode(errors="replace") for content in self.home.values()]
         return [json.dumps(item, ensure_ascii=False) for key, item in self.merged.items() if not (self.items.generated and self.items.generated(key))]
 
+    def document(self, items):
+        return json.loads(self.items.encode(items))
+
     def title(self, key):
         return self.items.title(key) if self.items else key
 
@@ -129,7 +134,9 @@ def merge_export(export, contract, texts=(), after=None):
         "changes": changes,
         "clashes": [clash for section in sections for clash in section.asked()],
         # The whole new document of each changed section; of one without items, the files to take from the export.
-        "documents": {section.section: json.loads(section.items.encode(section.merged)) for section in changed if section.items},
+        "documents": {section.section: section.document(section.merged) for section in changed if section.items},
+        # The same as the contract has them now, laid out alike: what differs between the two is all there is to write.
+        "present": {section.section: section.document(section.contract) for section in changed if section.items},
         "files": {section.section: sorted(section.home) for section in changed if not section.items},
         "unusedEntityIds": unused,
         "unreadable": about["errors"],

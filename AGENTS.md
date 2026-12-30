@@ -372,7 +372,8 @@ registry).
   `src/backend/`; `src/backend/` only `src/core/` and `src/ha/channel.ts`;
   `src/ha/` only `src/core/`.
 - **Backend modules, from the bottom up.** `wanted.py`, `serving.py` and `retry.py` hold the
-  panel's terms and mechanisms and import nothing of the panel. `store.py` owns files and knows no
+  panel's terms and mechanisms and import nothing of the panel. `merge.py` is the one merge of two versions
+  onto a third and imports nothing of the panel. `store.py` owns files and knows no
   feature. `ha/` imports only `wanted.py` and `serving.py`. A feature module (`environment.py`,
   `entity_policy.py`, `registry_policy.py`, `http_policy.py`, `accounts.py`, `devices.py`,
   `integrations.py`, `native_yaml.py`, `views.py`) owns its section: its rules, its `Section` and its
@@ -383,7 +384,8 @@ registry).
   setup of a new home, `reconcile.py` (startup) merges the contract,
   `run.py` (runtime) applies what is pending, and `missing.py` reminds of entities the home does not have. `api.py`, `controls.py`
   (what a user operates) and `distribution.py` serve the frontend. `features.py` alone lists the features. `contract.py` validates a contract with them
-  and `check.py` is its command; neither needs a running HA. `installed.py` marks an installation
+  and `check.py` is its command; neither needs a running HA. `import_export.py` is the command that merges an
+  export into a contract; it needs no running HA either. `installed.py` marks an installation
   that is not new, and `pause.py` decides whether the panel leaves a home on an untested release alone.
   `__init__.py` connects everything; `repairs.py` is where HA looks for the fix of an issue.
 - **Three parts, one meeting place each.** Frontend, backend and Home Assistant

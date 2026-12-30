@@ -29,6 +29,8 @@ STARTUP = {"check", "contract", "import_export", "onboard", "reconcile"}
 CHANGE_DRIVEN = {"accounts.py", "registry_policy.py", "http_policy.py", "entity_policy.py", "devices.py", "integrations.py", "native_yaml.py"}
 # What the layer may know of the panel: the terms the panel states its needs in.
 PANEL_TERMS = {"serving", "wanted"}
+# The panel's terms and mechanisms, which every other module may build on.
+LOWEST = ("merge.py", "retry.py", "serving.py", "wanted.py")
 
 
 def imports(path):
@@ -83,13 +85,18 @@ class GuardTest(unittest.TestCase):
         self.assertEqual({path.name for path, call in calls() if getattr(call.func, "attr", "") in PROCESS_STARTS}, set())
 
     def test_the_store_names_no_feature(self):
-        sections = set()
+        # The example contract has every section; test_contract.py keeps it complete.
+        sections = {path.name for path in (ROOT.parents[1] / "contracts/example/desired").iterdir() if path.is_dir()}
         for path in ROOT.glob("*.py"):
             sections |= set(re.findall(r'^SECTION = "([^"]+)"', path.read_text(), re.M))
-        self.assertGreaterEqual(len(sections), 7)
+        self.assertGreaterEqual(sections, {"areas", "labels", "devices", "entities", "automations", "scripts", "scenes"})
         source = (ROOT / "store.py").read_text()
         self.assertEqual({name for name in sections if f'"{name}"' in source}, set())
         self.assertEqual({name for level, name in imports(ROOT / "store.py") if level}, set())
+
+    def test_the_lowest_modules_import_nothing_of_the_panel(self):
+        self.assertEqual({(name, imported) for name in LOWEST for level, imported in imports(ROOT / name) if level}, set())
+        self.assertEqual(set(imports(ROOT / "merge.py")), set())
 
     def test_no_absolute_host_path_in_the_code(self):
         found = {(path.name, node.value) for path in ROOT.rglob("*.py") for node in ast.walk(ast.parse(path.read_text()))

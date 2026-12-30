@@ -231,7 +231,8 @@ Guarded now:
   that is never edited here.
 
 - `tests/backend/test_guards.py` also confines the logging library to the entry point and
-  file changes to `store.py`, keeps feature names out of the store, and rejects absolute host
+  file changes to `store.py`, keeps feature names out of the store, keeps `merge.py`, `retry.py`, `serving.py` and
+  `wanted.py` from importing anything of the panel, and rejects absolute host
   paths, processes, functions over 60 lines and function bodies written twice.
 - `tests/backend/test_rules.py` checks that every file the rules and this document name
   exists, that the functions the table names are in their files, that every guard is listed here, that repository text is English, and that shell

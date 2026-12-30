@@ -1,21 +1,21 @@
 # Configuration model: one shape, one merge
 
-**Status: design of 2026-12-30. Steps 1 to 3 are implemented, the rest is not.** The running code is described by
-[Startup and deployment](project.md#startup-and-deployment) and [contract.md](contract.md). A step that
-lands moves its part there and deletes it here; when all have, this file goes.
+**Status: implemented in both repositories; the [cut-over](#cut-over) of a running home is left.** This file says why
+it is so and what was rejected. How it behaves is described by [Startup and deployment](project.md#startup-and-deployment)
+and [contract.md](contract.md), which win where they differ from it.
 
 Written for an agent that continues without the conversation that led here. Read it whole before the
 first change. The user allows a large refactoring and wants no compatibility with the present formats.
 
 ## Problem
 
-Configuration goes round: configuration repository, contract, home, export, import, repository.
+This is what the model replaced. Configuration goes round: configuration repository, contract, home, export, import, repository.
 
 - **An export is a state, not a change.** The importer compares it with the repository and cannot tell
   which side is newer. An old export undoes later work in the repository, such as a renamed label. It
   cannot tell "deleted in the home" from "not deployed yet" either, so a person decides each time.
 - **Each fact has several shapes.** The repository's values and the contract differ, so both repositories hold rules
-  about what an item is, how it is named and how it compares. Contract, export and store have one shape since step 2.
+  about what an item is, how it is named and how it compares.
 - **The importer lists what it knows.** One non-empty section it does not know, such as `scripts`, makes it
   refuse the whole export.
 
@@ -61,13 +61,18 @@ deployment: when an item goes that HA itself keeps, such as a device's placement
 - **The merge lives in the panel only**, as one pure module that needs neither HA nor a package outside the
   standard library. Startup uses it to deploy, and the command [import_export](contract.md#import_export) to import. The configuration
   repository holds no rule about HA: no section list, no key names, no comparison.
+- **The repository gets the command from the release package it deploys**, unpacked without `__init__.py`. It must be the
+  version that made the export.
+- **The time of the last import stands beside the written values.** The importer sets it, also when an export changes
+  nothing else, and gives it to the command as `--after`.
 - **The repository's importer is thin.** Render the contract, run the command, write the changed values in
   place so that comments stay, render again and run the command once more: it must find nothing left to write.
 - **A value in the repository is either written or computed.** Written ones have the contract's own shape, word for
   word, in one subtree; the import may change these. Computed ones (addresses, accounts, connections) come from
   templates. No list says which is which: what the second run still finds is computed elsewhere, and is reported.
 - **Nothing is dropped silently.** Each change ends as written, as a clash or as reported. One that cannot be
-  written stops no other, and returns in every export until it is dealt with.
+  written stops no other, and returns in every export until it is dealt with. Only when the repository does not render with the
+  changes at all is nothing written, and its reason is shown.
 - **There is no `--remove`.** In the base but not in the home means deleted. In the contract but not in the base
   means not deployed.
 - **The shape of each section** is in [contract.md](contract.md). The section decodes its document into items that are
@@ -101,26 +106,10 @@ covers neither the real sections nor YAML, secrets, pending items or a rebuilt h
 Limit that stays: importing an export that is not the newest can bring back an edit the home has since undone.
 Rule 4 sees only exports older than one already imported. The importer shows the time of the export.
 
-## Open, to settle before the step that needs it
+## Cut-over
 
-1. **How the repository gets the command.** Proposal: from the release package it deploys, unpacked without `__init__.py`.
-   It must be the version that made the export.
-2. **Where the time of the last import is kept.** The command takes it as `--after`. Proposal: beside the written values,
-   set by the importer.
-
-## Steps
-
-Each is reviewed alone and keeps the behaviour of [What is reconciled](project.md#what-is-reconciled) except as
-listed above. Ask the user before each run environment, and before anything touches a real home.
-
-1. Done: the merge module with the simulation as its test; `reconcile.py` and `run.py` use it. Formats stay.
-2. Done: the new shape in contract, record, sections, export and frontend. The environment section stays as it was.
-3. Done: the export with its base; the command that merges it. The files of `environment` are one item, told apart by
-   their revision; the command decides which entity IDs are worth keeping.
-4. In the configuration repository: written values in the contract's shape, the thin importer; the old importer,
-   its rules and their tests are deleted.
-5. Cut-over of a home. Its record is in the old format and is refused, so it has no base: bring every edit made in it into the
-   repository, in the new shape, before the new panel starts. Never put an entry with ordered variables through
-   the old contract. Back up first. The old
-   `ha_panel/data/` has to make way for a new record, which is a destructive action of its own: list what it holds, its
-   `.conflicts/` too, and what the first start will replace, and wait for approval.
+The record of a home that ran before this model is in the old format and is refused, so it has no base: bring every edit made in that home into the
+repository, in the new shape, before the new panel starts. Never put an entry with ordered variables through
+the old contract. Back up first. The old
+`ha_panel/data/` has to make way for a new record, which is a destructive action of its own: list what it holds, its
+`.conflicts/` too, and what the first start will replace, and wait for approval.

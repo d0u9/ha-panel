@@ -118,6 +118,7 @@ The result:
 | Field             | Holds                                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------- |
 | `documents`       | the whole new document of each section that changes                                                     |
+| `present`         | the same documents as the contract has them now, laid out alike: what differs is all there is to write  |
 | `files`           | for `environment`, the files to take from the export                                                    |
 | `changes`         | each item of these, for a person                                                                        |
 | `clashes`         | what the home and the contract both changed; `documents` has the contract's version, a person decides   |

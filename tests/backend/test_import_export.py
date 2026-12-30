@@ -62,6 +62,7 @@ class ImportTest(unittest.TestCase):
         result = self.merged()
         self.assertEqual(result["documents"], {"labels": {"new_name": {"name": "New name"}, "made": {"name": "Made"}}, "scripts": {"added": entry("d: 1")},
                                                "automations": {"1": entry("a: 2"), "later": entry("e: 1"), "new": entry("c: 1")}})
+        self.assertEqual(result["present"], {"labels": {"new_name": {"name": "New name"}}, "scripts": {}, "automations": {"1": entry("a: 2"), "gone": entry("b: 1"), "later": entry("e: 1")}})
         self.assertEqual((result["clashes"], result["exportedAt"]), ([], MADE_AT))
         self.assertEqual({(change["section"], change["item"], change["change"]) for change in result["changes"]},
                          {("labels", "label made", "added"), ("scripts", "added", "added"), ("automations", "gone", "removed"), ("automations", "new", "added")})
@@ -136,10 +137,11 @@ class ImportTest(unittest.TestCase):
         self.result.unlink()
         with self.assertRaisesRegex(SystemExit, "later export"):
             self.run_command("--after", "2026-01-02T03:04:06+00:00")
-        self.export(None, {})
-        with self.assertRaisesRegex(SystemExit, "last deployed"):
+        self.export(None, {}, {"export.json": json.dumps({"exportedAt": MADE_AT, "base": None, "error": "Not readable."})})
+        with self.assertRaisesRegex(SystemExit, "last deployed.*Not readable"):
             self.run_command()
-        for files in ({"future/one.json": "{}"}, {"areas/areas.json": "[]"}, {"export.json": "{}"}, {"export.json": '{"exportedAt": "soon", "base": {}}'}):
+        for files in ({"future/one.json": "{}"}, {"areas/areas.json": "[]"}, {"export.json": "{}"}, {"export.json": '{"exportedAt": "soon", "base": {}}'},
+                      {"export.json": json.dumps({"exportedAt": MADE_AT, "base": []})}):
             with self.subTest(files=files):
                 self.export({}, {}, files)
                 with self.assertRaises(SystemExit):
