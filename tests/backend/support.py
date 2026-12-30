@@ -111,7 +111,7 @@ def load_panel(section, modules):
     # No section switches an entity.
     modules[f"{name}.ha.switches"] = Mock(KINDS={})
     with patch.dict(sys.modules, modules | {"yaml": YAML}):
-        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing", "conflicts", "registry_policy")}
+        loaded = {part: importlib.import_module(f"{name}.{part}") for part in ("reconcile", "run", "store", "credentials", "wanted", "items", "missing", "conflicts", "registry_policy", "import_export")}
         loaded |= {part: importlib.import_module(f"{name}.ha.{part}") for part in ("entities", "registries")}
         loaded["ha"] = importlib.import_module(f"{name}.ha")
         home = importlib.import_module(f"{name}.ha.home")

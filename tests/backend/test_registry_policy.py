@@ -621,6 +621,31 @@ class RegistryTest(ContractCase):
             self.assertEqual(await self.panel.Home(self.hass).belongings(self.panel.wanted.Label("label_a", "Label A")), [setting])
             found.assert_called_once_with(self.hass, "label_a")
 
+    async def test_an_export_brings_the_edits_of_the_home_into_a_contract_that_changed_too(self):
+        labels = {"label_a": {"name": "Label A"}, "label_b": {"name": "Label B"}}
+        self.plug()
+        self.declare(changed(labels=labels, devices=[PLUG | {"labels": ["label_a"]}]))
+        await self.start()
+        # In the home: a room renamed, a label made and given, another taken away. In the contract: the plug renamed, a room added.
+        self.areas.get("area_a").name = "Den"
+        self.labels.async_create("made_here")
+        self.plug().labels = {"made_here"}
+        self.declare(changed(labels=labels, areas=DOCUMENT["areas"] | {"area_b": {"name": "Attic"}}, devices=[PLUG | {"name": "Lamp", "labels": ["label_a", "label_b"]}]))
+        archive = self.root / "export.zip"
+        info = self.store.export_info("2026-01-02T03:04:05+00:00")
+        archive.write_bytes(self.store.export_package(None, await self.runner.actual(), {}, info))
+        result = self.panel.import_export.merge_export(archive, self.contract)
+        self.assertEqual((result["clashes"], result["unreadable"]), ([], {}))
+        expected = {"areas": {"area_a": {"name": "Den", "icon": "mdi:sofa"}, "area_b": {"name": "Attic"}}, "labels": labels | {"made_here": {"name": "made_here"}},
+                    "devices": {"example-plug": PLUG | {"name": "Lamp", "labels": ["label_b", "made_here"]}}}
+        self.assertEqual(result["documents"], expected)
+        self.declare(expected | {"devices": list(expected["devices"].values())})
+        # The same export again finds nothing to do, and a deployment makes both agree without a copy of anything.
+        self.assertEqual(self.panel.import_export.merge_export(archive, self.contract)["changes"], [])
+        await self.start()
+        self.assertEqual((await self.exported(), self.preserved(), self.runner.pending), (expected | {"devices": list(expected["devices"].values())}, [], []))
+        self.assertEqual((self.areas.get("area_a").name, self.plug().name_by_user, self.plug().labels), ("Den", "Lamp", {"label_b", "made_here"}))
+
     async def test_an_edit_survives_while_the_area_is_missing_and_is_preserved_when_replaced(self):
         for owner in ("existing", "missing"):
             with self.subTest(owner=owner):

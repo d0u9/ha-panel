@@ -1,6 +1,6 @@
 # Configuration model: one shape, one merge
 
-**Status: design of 2026-12-30. Steps 1 and 2 are implemented, the rest is not.** The running code is described by
+**Status: design of 2026-12-30. Steps 1 to 3 are implemented, the rest is not.** The running code is described by
 [Startup and deployment](project.md#startup-and-deployment) and [contract.md](contract.md). A step that
 lands moves its part there and deletes it here; when all have, this file goes.
 
@@ -59,22 +59,19 @@ deployment: when an item goes that HA itself keeps, such as a device's placement
 ## Decisions
 
 - **The merge lives in the panel only**, as one pure module that needs neither HA nor a package outside the
-  standard library. Startup uses it to deploy. A command beside `check` uses it to import. The configuration
+  standard library. Startup uses it to deploy, and the command [import_export](contract.md#import_export) to import. The configuration
   repository holds no rule about HA: no section list, no key names, no comparison.
 - **The repository's importer is thin.** Render the contract, run the command, write the changed values in
-  place so that comments stay, render again. The second render must equal the merged contract.
+  place so that comments stay, render again and run the command once more: it must find nothing left to write.
 - **A value in the repository is either written or computed.** Written ones have the contract's own shape, word for
   word, in one subtree; the import may change these. Computed ones (addresses, accounts, connections) come from
-  templates. No list says which is which: what the second render still lacks is computed elsewhere, and is
-  reported with its value.
+  templates. No list says which is which: what the second run still finds is computed elsewhere, and is reported.
 - **Nothing is dropped silently.** Each change ends as written, as a clash or as reported. One that cannot be
   written stops no other, and returns in every export until it is dealt with.
 - **There is no `--remove`.** In the base but not in the home means deleted. In the contract but not in the base
   means not deployed.
 - **The shape of each section** is in [contract.md](contract.md). The section decodes its document into items that are
   applied apart: a setting of an entity, a part of a device.
-- **The export repeats the base's text for an entry that means the same.** The panel can parse YAML; the
-  merge then compares text only.
 - **Every label is exported, and each device and entity that has one**, as now (`Items.whole`, `belonging`).
 
 ## Rejected
@@ -106,14 +103,10 @@ Rule 4 sees only exports older than one already imported. The importer shows the
 
 ## Open, to settle before the step that needs it
 
-1. **How the repository runs the command.** From the release package it deploys, from a checkout, or in HA's
-   container, where `check` already runs. Proposal: the release package. It must be the version that made the export.
-2. **Where the time of the last import is kept.** Proposal: beside the written values, set by the importer.
-3. **Entity IDs.** The home makes one up for every entity, and an export has them all. Only one that something refers to
-   matters to a rebuilt home. The repository decides that now by searching the texts; the panel does not see
-   what only the repository has, such as helpers.
-4. **Environment.** The record has only its revision, no content. It needs its items in the record like every other
-   section. Proposal: layout and image are one item, compared whole.
+1. **How the repository gets the command.** Proposal: from the release package it deploys, unpacked without `__init__.py`.
+   It must be the version that made the export.
+2. **Where the time of the last import is kept.** The command takes it as `--after`. Proposal: beside the written values,
+   set by the importer.
 
 ## Steps
 
@@ -122,7 +115,8 @@ listed above. Ask the user before each run environment, and before anything touc
 
 1. Done: the merge module with the simulation as its test; `reconcile.py` and `run.py` use it. Formats stay.
 2. Done: the new shape in contract, record, sections, export and frontend. The environment section stays as it was.
-3. The export with its base; the command that merges it.
+3. Done: the export with its base; the command that merges it. The files of `environment` are one item, told apart by
+   their revision; the command decides which entity IDs are worth keeping.
 4. In the configuration repository: written values in the contract's shape, the thin importer; the old importer,
    its rules and their tests are deleted.
 5. Cut-over of a home. Its record is in the old format and is refused, so it has no base: bring every edit made in it into the

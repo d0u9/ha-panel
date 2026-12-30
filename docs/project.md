@@ -92,7 +92,7 @@ distribution configuration.
 The configuration repository places files; `ha_panel` does the rest inside Home Assistant. Nothing
 outside HA calls HA to set it up. This section is the design, and [its steps](#steps) are implemented.
 What comes after it, one shape and one merge for deployment and import, is designed in
-[Configuration model](configuration-model.md); of its steps the merge and the shape are implemented.
+[Configuration model](configuration-model.md); of its steps only those in the configuration repository and the cut-over are left.
 
 ### Terms
 
@@ -351,6 +351,11 @@ another one, and automations and the floor plan would refer to nothing. Left out
 ID another home would not have, labels included, and an ID that a pending item wants. An entity the home had
 and lost is left out when nothing but its entity ID is declared; with any other setting it stays, as somebody
 wrote that.
+
+A full export also has `export.json`: when it was made, and the contract the home merged last as its `base`. For
+`environment` that is the revision of its files. An entry of YAML that means the same as in the base has the base's
+words, so that a comment is no change. [import_export](contract.md#import_export) tells from the base what was changed in the home
+and merges that into the present contract. A home whose record cannot be read exports no base, and says why.
 
 ### Entities HA does not have
 

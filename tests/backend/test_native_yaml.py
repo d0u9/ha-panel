@@ -275,6 +275,24 @@ class AutomationsTest(NativeCase):
         self.edit([entry("1", "Edited"), entry("home")])
         self.assertEqual(await self.exported(), ([entry("1", "Edited"), entry("home"), entry("2")], {}))
 
+    async def test_an_export_has_the_words_of_the_contract_for_what_did_not_change(self):
+        text = lambda alias: "# Why it is so.\n" + json.dumps({"alias": alias}, indent=2)
+        contract = {key: {"entry": text("Example")} for key in ("1", "2")}
+        self.edit([])
+        ContractCase.declare(self, contract)
+        await self.start()
+        self.edit([entry("1"), entry("2", "Edited")])
+        exported = json.loads((await self.runner.actual())[self.section])
+        self.assertEqual(exported, {"1": contract["1"], "2": {"entry": json.dumps({"alias": "Edited"})}})
+        self.assertEqual(self.store.export_info("")["base"], {self.section: contract})
+        # Other words for the same change nothing in the home, and are the base from then on.
+        self.edit([entry("1"), entry("2")])
+        before = self.file.read_bytes()
+        ContractCase.declare(self, declared([entry("1"), entry("2")]))
+        await self.start()
+        self.assertEqual((self.file.read_bytes(), self.runner.pending, self.store.statuses()[self.section]["status"]), (before, [], "consistent"))
+        self.assertEqual(self.store.export_info("")["base"], {self.section: declared([entry("1"), entry("2")])})
+
     async def test_an_export_leaves_out_an_entry_that_waits_to_be_removed(self):
         await self.installed(entry("1"), entry("2"))
         self.declare([entry("2")])

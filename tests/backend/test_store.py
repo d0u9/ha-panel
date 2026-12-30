@@ -329,6 +329,16 @@ class DesiredPackageTest(unittest.TestCase):
         with self.assertRaises(InvalidData):
             self.store.export_package("environment", actual)
 
+    def test_a_full_export_says_when_it_was_made_and_what_was_deployed_last(self):
+        self.store.apply_desired(self.desired.parent)
+        info = self.store.export_info("2026-01-02T03:04:05+00:00")
+        self.assertEqual(info, {"exportedAt": "2026-01-02T03:04:05+00:00", "base": {"environment": self.store.content_revision("environment", self.store.section_files("environment"))}})
+        with zipfile.ZipFile(io.BytesIO(self.store.export_package(info=info))) as archive:
+            self.assertEqual(json.loads(archive.read("export.json")), info)
+        (self.store.root / store_module.RECORD_FILE).write_text("{broken")
+        info = PanelStore(self.store.root).export_info("")
+        self.assertEqual((info["base"], info["error"]), (None, "The record of applied items is not readable."))
+
     def test_an_export_has_a_section_only_the_home_has_something_of(self):
         with zipfile.ZipFile(io.BytesIO(self.store.export_package(actual={"environment": self.layout}))) as archive:
             self.assertEqual(archive.read("environment/layout.json"), self.layout)

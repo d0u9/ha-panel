@@ -1,5 +1,7 @@
 """Drive the panel API with a real store and no Home Assistant."""
 
+from datetime import datetime, timedelta
+import io
 import json
 from pathlib import Path
 import sys
@@ -7,6 +9,7 @@ import tempfile
 from types import ModuleType
 import unittest
 from unittest.mock import AsyncMock, Mock
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2] / "integration/ha_panel"
 package = ModuleType("ha_panel_api_test")
@@ -107,6 +110,15 @@ class PanelApiTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(copy["keptAt"], 1_700_000_000_000)
         self.assertEqual((copy["reason"], copy["differences"]), (EDITED, [{"what": "sensor.example_temperature, hidden", "kept": "true", "now": "–"}]))
         self.assertEqual(state["notExported"], ["Example: one, two"])
+
+    async def test_only_a_full_export_can_be_imported(self):
+        for query, expected in (({}, True), ({"section": "entities"}, False)):
+            reply = await self.call("get", "/export", query=query)
+            with self.subTest(query=query), zipfile.ZipFile(io.BytesIO(reply.content)) as archive:
+                self.assertEqual("export.json" in archive.namelist(), expected)
+                if expected:
+                    info = json.loads(archive.read("export.json"))
+                    self.assertEqual((info["base"], datetime.fromisoformat(info["exportedAt"]).utcoffset()), ({}, timedelta(0)))
 
     async def test_an_issue_holds_no_value_of_a_kept_copy(self):
         # Every signed-in user can read issues; the section may be for administrators only.

@@ -8,7 +8,11 @@ from collections import Counter
 from functools import partial
 import json
 
-import yaml
+try:
+    import yaml
+except ImportError:
+    # An export is merged where there may be none; that compares texts and reads no YAML.
+    yaml = None
 
 from .items import Items, item_changes
 from .store import InvalidData, Section
@@ -19,13 +23,13 @@ from .wanted import LoadedDocument
 SHAPES = {"scenes": list, "scripts": dict, "automations": list}
 
 
-# The home's file is read for every change, which the loader and dumper written in C make fast enough; not every platform has them.
-LOADER = getattr(yaml, "CSafeLoader", None) or yaml.SafeLoader
-DUMPER = getattr(yaml, "CSafeDumper", None) or yaml.SafeDumper
+def fastest(name):
+    """The home's file is read for every change, which what is written in C makes fast enough; not every platform has it."""
+    return getattr(yaml, f"C{name}", None) or getattr(yaml, name)
 
 
 def load(content):
-    return yaml.load(content, Loader=LOADER)
+    return yaml.load(content, Loader=fastest("SafeLoader"))
 
 
 def parse(content, shape):
@@ -41,7 +45,7 @@ def parse(content, shape):
 
 
 def as_text(value):
-    return yaml.dump(value, Dumper=DUMPER, sort_keys=False, allow_unicode=True)
+    return yaml.dump(value, Dumper=fastest("SafeDumper"), sort_keys=False, allow_unicode=True)
 
 
 def keyed(document):
@@ -80,15 +84,20 @@ def unnamed(content, shape):
             for position, (key, entry) in enumerate(pairs, 1) if not key or times[key] > 1]
 
 
-def decode(content, shape):
-    """Return the items of a declared document, {id: {"entry": YAML text}}; the same entry has the same text."""
+def written(content):
+    """Return the items of a declared document, {id: {"entry": YAML text}}, as somebody wrote them."""
     try:
         document = json.loads(content)
         if any(not key or set(item) != {"entry"} or not isinstance(item["entry"], str) for key, item in document.items()):
             raise ValueError()
     except (ValueError, TypeError, AttributeError) as error:
         raise InvalidData("Every entry needs an id and its YAML text.") from error
-    return {key: {"entry": as_text(declared(item["entry"], shape))} for key, item in document.items()}
+    return document
+
+
+def decode(content, shape):
+    """Return the same with one text for all that mean the same."""
+    return {key: {"entry": as_text(declared(item["entry"], shape))} for key, item in written(content).items()}
 
 
 def declared(text, shape):
@@ -136,7 +145,7 @@ def wanted(name, _change, _secrets):
 
 ITEMS = {
     name: Items(partial(decode, shape=shape), encode, item_changes, partial(wanted, name), dict, (LoadedDocument,),
-                entries=partial(entries, shape=shape), unnamed=partial(unnamed, shape=shape), edit=partial(edit, shape=shape))
+                written=written, entries=partial(entries, shape=shape), unnamed=partial(unnamed, shape=shape), edit=partial(edit, shape=shape))
     for name, shape in SHAPES.items()
 }
 DEFINITIONS = {name: Section(f"{name}.json", partial(validate, shape=shape), default=b"{}", items=ITEMS[name]) for name, shape in SHAPES.items()}

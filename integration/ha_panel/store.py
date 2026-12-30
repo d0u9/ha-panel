@@ -68,6 +68,10 @@ RECORD_FILE = ".applied.json"
 
 # Beside the section's folder in the zip of a kept copy: why it was kept.
 ABOUT_FILE = "about.json"
+# In a full export, beside the folders of the sections: when it was made and what was last deployed to the home; the sections it lacks, and why; what of the others it lacks.
+EXPORT_FILE = "export.json"
+ERRORS_FILE = "export-errors.json"
+LEFT_OUT_FILE = "not-exported.json"
 REPLACED = "The deployed configuration replaced settings that were changed in the panel."
 OLD_FORMAT = "The deployed configuration replaced a stored one in an older format."
 EDITED = "The declared configuration replaced settings that were changed in Home Assistant."
@@ -399,9 +403,40 @@ class PanelStore:
         with self.lock:
             self.change_record(release=series)
 
-    def recorded_contract(self, section):
+    def written_contract(self, section):
+        """Return the items of the contract last merged as they were written, or None."""
         with self.lock:
             return self.recorded()["sections"].get(section, {}).get("contract")
+
+    def recorded_contract(self, section):
+        """Return them in the form items are compared in."""
+        written, items = self.written_contract(section), self.sections[section].items
+        return items.decode(items.encode(written)) if written is not None and items.written else written
+
+    def as_written(self, section, found):
+        """Return the found items with the contract's own words for those that mean the same."""
+        try:
+            written, same = self.written_contract(section) or {}, self.recorded_contract(section) or {}
+        except (OSError, ValueError):
+            # Without a readable record there are no such words; the export says that it has no base.
+            return found
+        return {key: written[key] if item == same.get(key) else item for key, item in found.items()}
+
+    def export_info(self, made_at):
+        """Return what a full export says of itself: when it was made, and the base its changes are told from, or None and why."""
+        try:
+            with self.lock:
+                applied = self.applied()
+                base = {}
+                for name, definition in self.portable().items():
+                    if not definition.items:
+                        if record := self.applied_record(applied, name):
+                            base[name] = record["actual"]
+                    elif (written := self.written_contract(name)) is not None:
+                        base[name] = json.loads(definition.items.encode(written))
+        except (OSError, ValueError) as error:
+            return {"exportedAt": made_at, "base": None, "error": error_text(error)}
+        return {"exportedAt": made_at, "base": base}
 
     def record_contract(self, section, document):
         with self.lock:
@@ -495,8 +530,8 @@ class PanelStore:
             self.atomic_write(self.path(section, definition.document), changed)
             return True
 
-    def export_package(self, section=None, actual=None, left_out=None):
-        """Pack one section or all; actual gives the documents of sections whose values the home has, left_out what an export cannot have."""
+    def export_package(self, section=None, actual=None, left_out=None, info=None):
+        """Pack one section or all; actual gives the documents of sections whose values the home has, left_out what an export cannot have, info what export_info says."""
         if section is not None and section not in self.portable():
             raise FileNotFoundError(section)
         with self.lock:
@@ -514,14 +549,14 @@ class PanelStore:
                     if section is not None:
                         raise
                     errors[name] = error_text(error)
-            return self.package(sections, errors, {name: found for name, found in (left_out or {}).items() if name in sections})
+            return self.package(sections, errors, {name: found for name, found in (left_out or {}).items() if name in sections}, info=info)
 
     def export_section(self, section, files):
         definition = self.sections[section]
         required = definition.items.needed(files[definition.document]) if definition.items and definition.document in files else ()
         return files, required
 
-    def package(self, sections, errors=None, left_out=None, about=None):
+    def package(self, sections, errors=None, left_out=None, about=None, info=None):
         buffer = BytesIO()
         required = set()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -530,7 +565,7 @@ class PanelStore:
                     archive.writestr(f"{section}/{name}", content)
                 required.update(secrets)
             archive.writestr("secrets-required", "\n".join(sorted(required)))
-            for name, content in (("export-errors.json", errors), ("not-exported.json", left_out), (ABOUT_FILE, about)):
+            for name, content in ((ERRORS_FILE, errors), (LEFT_OUT_FILE, left_out), (ABOUT_FILE, about), (EXPORT_FILE, info)):
                 if content:
                     archive.writestr(name, json.dumps(content, sort_keys=True))
         return buffer.getvalue()

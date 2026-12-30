@@ -101,6 +101,35 @@ invalid one. It needs the HA image, the integration under `/config/custom_compon
 contract, all of which may be read-only, and neither a running HA nor a network. Reasons name a
 missing secret and never quote one. Whether an entity or device exists is not checked.
 
+## import_export
+
+```
+python3 -m ha_panel.import_export <export.zip> <contract folder> <result.json> [--after <time>] [--mentions <file>]...
+```
+
+It brings what was changed in the home onto the present contract, and only that: a full export holds the contract the
+home merged last, so an old name in it undoes no new one, and what the home does not have was either deleted
+there or not deployed yet. The contract folder is only read. It needs Python and no other package. Outside
+Home Assistant's image unpack the release package without its `__init__.py`, which needs Home Assistant, into a folder
+`ha_panel` and run the command beside it. Take the release that made the export.
+
+The result:
+
+| Field             | Holds                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `documents`       | the whole new document of each section that changes                                                     |
+| `files`           | for `environment`, the files to take from the export                                                    |
+| `changes`         | each item of these, for a person                                                                        |
+| `clashes`         | what the home and the contract both changed; `documents` has the contract's version, a person decides   |
+| `unusedEntityIds` | IDs the home made up that nothing refers to; `--mentions` names more files that may                     |
+| `unreadable`      | the sections the home could not tell, and why; they are left alone                                      |
+| `notExported`     | what the home has and no export can hold                                                                |
+| `exportedAt`      | when the export was made; give it as `--after` the next time, so that no older one undoes what followed |
+
+Write `documents` where the contract comes from, make the contract again and run the command once more. A change
+it still names comes from another place, such as a computed address, and is changed there. It exits with 0
+also when there are clashes, and with 1 and the reason on standard error when there is no result.
+
 ## preflight
 
 It belongs to the configuration repository and runs in the container before HA starts, every time:

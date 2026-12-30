@@ -19,6 +19,7 @@ the documents of the contract got their present shape.
 | `pause.py`, `repairs.py`, `ha/release.py`, `ha/repairs.py`                                              | V                                               |
 | `missing.py`, `ha/entities.py`                                                                          | C, S, R, D                                      |
 | `http_policy.py`, `ha/proxy.py`                                                                         | P, N, C                                         |
+| `import_export.py`                                                                                      | None: it runs outside HA                        |
 | `native_yaml.py`, `ha/documents.py`                                                                     | C, D                                            |
 | `controls.py`, `ha/switches.py`                                                                         | I13, C18                                        |
 | A new Home Assistant release series                                                                     | Everything, before it is added to `tested.json` |

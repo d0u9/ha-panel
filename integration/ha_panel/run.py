@@ -551,7 +551,7 @@ class Runner:
                 found.pop(item.key, None)
                 if item.change.after is not None:
                     found[item.key] = item.change.after
-        return section.items.encode(found)
+        return section.items.encode(self.store.as_written(name, found))
 
     async def found(self, items, key, declared):
         """Return the object an item is about as the home has it, or None."""

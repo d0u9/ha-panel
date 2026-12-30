@@ -24,7 +24,7 @@ HANDOFF = {
     ("run.py", "run"): ["pending", "home", "store", "secrets", "settings", "logger"],
     ("items.py", "item_changes"): ["before", "after"],
 }
-STARTUP = {"check", "contract", "onboard", "reconcile"}
+STARTUP = {"check", "contract", "import_export", "onboard", "reconcile"}
 # Sections applied change by change; they only compute.
 CHANGE_DRIVEN = {"accounts.py", "registry_policy.py", "http_policy.py", "entity_policy.py", "devices.py", "integrations.py", "native_yaml.py"}
 # What the layer may know of the panel: the terms the panel states its needs in.

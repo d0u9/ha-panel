@@ -101,6 +101,8 @@ class Items(NamedTuple):
     entries: Callable | None = None
     # unnamed(content) names the entries of that file that are no items, which an export leaves out.
     unnamed: Callable | None = None
+    # written(content) returns the items of a declared document word for word, where decode brings what means the same into one form.
+    written: Callable | None = None
     # edit(content, change) returns the file's content with one change made, and whether that loses comments.
     edit: Callable | None = None
 

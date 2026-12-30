@@ -45,12 +45,13 @@ def merge_section(packages, store, section):
     files = packages.package_files(folder)
     packages.check_package(section, files)
     declared = definition.items.decode(files[definition.document])
-    base = store.recorded_contract(section)
-    if declared == base:
+    written = definition.items.written(files[definition.document]) if definition.items.written else declared
+    if written == store.written_contract(section):
         return
+    base = store.recorded_contract(section)
     if definition.external_path:
         # Nothing of it is stored in the panel; runtime changes the entries in the home's file.
-        store.record_contract(section, declared)
+        store.record_contract(section, written)
         return
     before = store.section_files(section)
     stored = readable(definition, before)
@@ -63,7 +64,7 @@ def merge_section(packages, store, section):
     # The contract's own text where nothing else is stored, so its revision is the contract's.
     content = files[definition.document] if merged == declared else definition.items.encode(merged)
     store.save_section(section, {definition.document: content}, store.current_revision(section, definition.document))
-    store.record_contract(section, declared)
+    store.record_contract(section, written)
 
 
 def readable(definition, files):

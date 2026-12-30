@@ -1,6 +1,7 @@
 """The panel API: every path and message the frontend may use for panel data."""
 
 import asyncio
+from datetime import UTC, datetime
 from functools import wraps
 import json
 import re
@@ -126,7 +127,9 @@ class PanelApi:
     @answered
     async def export(self, request):
         section = request.query.get("section")
-        content = await asyncio.to_thread(self.store.export_package, section, await self.actual(), await self.left_out())
+        actual, left_out = await self.actual(), await self.left_out()
+        info = None if section else await asyncio.to_thread(self.store.export_info, datetime.now(UTC).isoformat(timespec="seconds"))
+        content = await asyncio.to_thread(self.store.export_package, section, actual, left_out, info)
         # The browser names the file: it knows the user's local time.
         return Reply(content=content, mime="application/zip", headers=NO_STORE | {"Content-Disposition": "attachment"})
 
